@@ -1,0 +1,76 @@
+# NamiBar 0.2.1 cho Windows x64
+
+Mở **NamiBar.exe**, rồi đưa chuột lên thanh nổi. Hồ sơ mới đặt thanh ở giữa cạnh trên. Nút ghim bên phải giữ bảng mở trong lúc bạn làm việc. Bấm biểu tượng lưới trên thanh điều hướng để về **Trang chủ**.
+
+![Trang chủ với dữ liệu mẫu](docs/namibar/office.png)
+
+## Tránh che tab Chrome
+
+Mở **Thiết lập nhanh → Vị trí NamiBar**. Bảng 3 × 3 có chín điểm neo. **Giữa trái** hoặc **Giữa phải** giúp chừa hàng tab cho trình duyệt. Vị trí giữa và dưới dùng kiểu nổi. Chọn kiểu cổ điển sẽ đưa thanh về cạnh trên.
+
+Muốn chỉnh tự do, kéo logo hoặc sáu chấm cạnh tên NamiBar trên Trang chủ. Cũng có thể giữ **Alt** rồi kéo thanh. Thả chuột để lưu. Trong **Cài đặt → Giao diện**, chọn màn hình và bấm **Đặt lại** để xóa phần dịch chuyển so với vị trí neo.
+
+## Thao tác hằng ngày
+
+| Bạn muốn làm gì? | Cách thực hiện |
+|---|---|
+| Thêm việc | Chọn **Hôm nay**, nhập việc rồi nhấn Enter. Mở **Lịch** để đổi ngày hoặc đặt giờ. Trang chủ ưu tiên việc quá hạn, tiếp theo đến việc có giờ sớm nhất. |
+| Bắt đầu phiên tập trung | Bấm nút phát trên thẻ **Tập trung**. Bấm lần nữa để tạm dừng. Bấm vào số phút để mở trang Pomodoro. |
+| Tìm lại đoạn đã chép | Chọn **Nhớ tạm** và gõ một phần nội dung. Tìm kiếm phân biệt dấu tiếng Việt, bỏ qua hoa thường và tìm cả phần nằm ngoài dòng xem trước. |
+| Chuyển bảng sang Excel | Chọn chính dòng văn bản để chép lại các dấu tab và xuống dòng, rồi nhấn Ctrl+V trong Excel. NamiBar lưu văn bản thuần, không giữ định dạng, công thức hay kiểu ô của bảng gốc. |
+| Đưa địa chỉ hoặc đoạn PDF vào một ô | Chọn **1 dòng** bên cạnh nội dung có tab hoặc xuống dòng. NamiBar thay các cụm khoảng trắng bằng một dấu cách, giữ mục gốc trong lịch sử. |
+| Ghi chú | Chọn **Ghi chú AI** rồi nhập nội dung. Bấm **Lưu máy** để lưu riêng. Bấm **Đã lưu** để mở danh sách và chọn **AI** cạnh một ghi chú cũ. |
+| Giữ tệp tạm | Kéo tệp vào thanh. Mở **Kệ tệp** để kéo tiếp sang ứng dụng khác. Gỡ thẻ khỏi kệ vẫn giữ nguyên tệp gốc. |
+| Đọc chữ trong ảnh | Bấm **Chụp OCR**, khoanh vùng, chọn **Đọc chữ**, soát kết quả rồi sao chép. |
+| Xem thêm | Bấm **Tiện ích** để xem lịch, hệ thống và các tiện ích cũ. Bấm hai mũi tên trên từng ô để đổi nội dung. |
+| Thoát | Nhấp phải biểu tượng NamiBar ở khay hệ thống rồi chọn **Thoát**. |
+
+![Lịch sử và lệnh sao chép một dòng](docs/namibar/clipboard.png)
+
+## Bảng điều khiển
+
+Mở **Bảng điều khiển** ở chân Trang chủ. Cuộn chuột trong từng cột hoặc kéo thanh cuộn dọc. Màn hình hẹp dùng hai thẻ **Điều khiển** và **Thiết lập**. Nút **Tất cả cài đặt** và bánh răng trên thanh điều hướng mở cửa sổ đầy đủ.
+
+![Các điều khiển và thiết lập nhanh](docs/namibar/controls.png)
+
+- **Âm thanh** cho phép kéo âm lượng tổng, bấm biểu tượng loa để tắt tiếng và kéo thanh của từng ứng dụng. Nhả chuột để áp dụng mức riêng. Bấm tên ứng dụng để tắt hoặc bật lại tiếng của riêng ứng dụng đó. Nhấn **Mic bật** để tắt mic liên lạc mặc định của Windows. Ứng dụng họp dùng mic khác có thể vẫn thu tiếng.
+- **Thiết bị phát** cho phép chọn thiết bị mặc định cho nhạc và âm thanh hệ thống. NamiBar giữ nguyên thiết bị liên lạc dành cho cuộc gọi. Bấm tiêu đề nhóm để mở cài đặt âm thanh của Windows hoặc **Ghép tai nghe, loa mới** để mở Bluetooth. Nhấn nút làm mới cạnh tiêu đề bảng sau khi cắm thiết bị.
+- **Độ sáng** dùng DDC/CI khi màn hình của NamiBar hỗ trợ. Nếu không, bấm lối tắt đến cài đặt màn hình Windows.
+- Ba nút tròn **Lời nhạc**, **Thông báo**, **Tai nghe** đưa đến nhóm thiết lập tương ứng. Có thể chọn tên bài, đĩa nhạc, lời đồng bộ, chỉnh độ lệch theo bước 0,1 giây và lấy màu nền từ ảnh bìa. Tra lời trực tuyến là tùy chọn riêng, mặc định tắt.
+- **Bộ nhớ tạm gần đây** hiển thị ba mục. Bấm ảnh để xem lớn hoặc biểu tượng sao chép để lấy lại ảnh gốc. Sau khi chụp bằng NamiBar, bấm **Đã chụp màn hình** để xem ảnh vừa chép hoặc mở tệp PNG đã lưu. Thông báo không hiện hình thu nhỏ của tài liệu.
+- **Im lặng** tạm dừng thông báo thường của NamiBar trong lần chạy này. Thông báo của Windows, nhắc việc, uống nước và Pomodoro vẫn hoạt động. **Hẹn giờ** trên Trang chủ có các mức 5, 15, 30 và 60 phút. Bấm lại để hủy. Khi im lặng, bộ đếm vẫn báo hết giờ bằng hình ảnh.
+- **Báo của máy và tai nghe** có các công tắc riêng cho mở ứng dụng, mic, âm lượng, RAM, mạng và ảnh chụp. Báo mở ứng dụng chỉ xét tiến trình mới ra trước trong 15 giây đầu, bỏ qua các lần chuyển cửa sổ lặp lại. Cảnh báo RAM xuất hiện sau 10 giây liên tục từ 90%, chờ RAM giảm xuống 85% và cách lần trước ít nhất 5 phút để báo tiếp. Bấm cảnh báo để xem hệ thống. Dùng **Thử cảnh báo RAM** để xem mẫu mà không cần làm đầy RAM.
+- **Hiện thông báo ứng dụng** mặc định tắt. Nếu bật, có thể ẩn riêng tên ứng dụng hoặc cả tiêu đề và nội dung tin nhắn. Xem thử sử dụng dữ liệu mẫu. NamiBar không thay đổi cài đặt thông báo Windows.
+
+![Thiết bị phát, clipboard và tùy chọn hệ thống](docs/namibar/controls-bottom.png)
+
+## Ghi chú vào phiên AI
+
+1. Bấm **Ghi chú AI**. Nhập hoặc dán tối đa 300 ký tự. Có thể chọn lại ghi chú đã lưu bằng nút **AI** khi ô nháp trống.
+2. Chọn **Codex** hoặc **Claude Code**, tìm theo tên, thư mục dự án hoặc mã phiên trong tối đa 100 phiên gần đây. Dùng nút làm mới nếu vừa tạo phiên.
+3. Chọn dòng đích rồi bấm **Xem trước**. Đối chiếu tên, dự án và sáu ký tự cuối mã phiên. Dùng con lăn nếu ghi chú dài. Enter không gửi.
+4. Chỉ bấm nút xác nhận khi muốn chuyển nội dung. Khi giao nhận chưa được xác nhận, hãy kiểm tra phiên trước khi thử lại. Bản nháp chưa lưu chỉ giữ trong lần chạy hiện tại.
+
+![Bộ chọn phiên với dữ liệu mẫu](docs/namibar/sessions.png)
+
+**Codex** dùng [App Server](https://learn.chatgpt.com/docs/app-server) để đưa ghi chú vào ngữ cảnh của phiên đã chọn. Không khởi chạy lượt trả lời và không hiện bong bóng chat. Nên chọn phiên đang nghỉ. Phiên đang mở trong cửa sổ khác có thể cần mở lại trước lượt tiếp theo để nạp dữ liệu mới.
+
+**Claude Code** dùng [CLI](https://code.claude.com/docs/en/cli-reference) trên máy, tiếp tục đúng mã phiên và yêu cầu hồi đáp ngắn với công cụ bị tắt. **Gửi Claude · 1 lượt** dùng hạn mức của tài khoản và có thể gửi ngữ cảnh cho nhà cung cấp theo cấu hình Claude. NamiBar chặn phiên Claude được nhận diện là đang mở. Danh sách phiên phụ thuộc vào công cụ cài trên máy và hồ sơ Windows hiện hành.
+
+## Cài đặt nên biết
+
+- **Chung** cho phép chọn trang mặc định, sắp xếp hoặc tắt từng trang. Tên của Trang chủ trong danh sách cài đặt là **Tổng quan**.
+- **Giao diện** cho phép đổi vị trí, kích cỡ và hiệu ứng. Hồ sơ mới dùng kính lỏng và thanh nổi. Tỷ lệ mặc định là 150% khi cạnh dài của màn hình từ 3.600 pixel, các màn hình còn lại dùng 115%. Để khúc xạ nền, ứng dụng lấy mẫu vùng màn hình sau thanh ngay trên máy và yêu cầu Windows ẩn thanh khi chụp hoặc chia sẻ màn hình. Nếu tắt **Khi chụp và chia sẻ màn hình** hoặc phần cứng không hỗ trợ, ứng dụng dùng nền kính khói. Cách hiển thị khi chia sẻ còn phụ thuộc ứng dụng họp.
+- **Thông báo và HUD** có công tắc **Báo sao chép, ẩn nội dung**. Khi thanh đóng, thông báo chỉ cho biết vừa chép văn bản hay hình ảnh. Ứng dụng tôn trọng cờ loại trừ của clipboard. Cần tránh sao chép bí mật từ ứng dụng không đặt cờ này.
+- **Quay/Chụp màn hình** hiển thị hai phím đang dùng. Khi tạo hồ sơ mới, NamiBar thử Ctrl+Alt+A để chụp ẩn thanh và Ctrl+Alt+S để chụp kèm thanh. Nếu bị chiếm, ứng dụng thử thêm Shift. Nếu cả hai lựa chọn cho một thao tác đều bận, phím đó để trống. Nút chụp trên Trang chủ vẫn dùng được.
+- **OCR trên máy mới** cần tải gói Việt / Anh / Latin trong Quay/Chụp màn hình. Gói này được lưu riêng trong hồ sơ người dùng. Sau khi tải, OCR xử lý ảnh cục bộ.
+
+![Thanh thu gọn và thông báo sao chép](docs/namibar/compact.png)
+
+## Dữ liệu và phiên bản
+
+NamiBar lưu thiết lập, công việc và ghi chú trong `%APPDATA%\NamiBar`. Bộ nhớ đệm và nhật ký ở `%LOCALAPPDATA%\NamiBar`. Mặc định lịch sử sao chép chỉ nằm trong bộ nhớ trong lúc chạy. Dữ liệu văn bản trong lịch sử giới hạn 16.000 ký tự mỗi mục. Cài đặt thời tiết, lấy lời nhạc trực tuyến, phản chiếu thông báo ứng dụng, tự khởi động cùng Windows và lưu lịch sử xuống đĩa đều tắt khi tạo hồ sơ.
+
+Nếu thấy hai thanh cùng hiện, hãy thoát thanh còn lại ở khay hệ thống. NamiBar không tự tắt MuBar hay NotchNeik. Bản này không lấy bản cập nhật từ kho gốc.
+
+Mã nền là [NotchNeik v2.2.3](https://github.com/toolbykien/NotchNeik/tree/v2.2.3) phát hành theo [MIT](https://github.com/toolbykien/NotchNeik/blob/v2.2.3/LICENSE). NamiBar dùng bộ vẽ Windows của dự án, không cần trình giả lập Android. Ảnh minh họa được kết xuất từ mã giao diện bằng Direct2D với dữ liệu mẫu và nền cố định.

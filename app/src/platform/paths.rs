@@ -1,0 +1,93 @@
+//! Nơi NamiBar lưu trữ các tệp của mình.
+//!
+//! - Thiết lập và dữ liệu: `%APPDATA%\NamiBar\` (đồng bộ cùng hồ sơ người dùng)
+//! - Bộ nhớ đệm và log:   `%LOCALAPPDATA%\NamiBar\`
+//!
+//! `NAMIBAR_HOME` thay thế cho cả hai (dành cho kiểm thử cô lập).
+//! NamiBar không tiếp quản dữ liệu của các ứng dụng khác.
+
+use std::path::PathBuf;
+
+const APP_DIR: &str = "NamiBar";
+
+fn home_override() -> Option<PathBuf> {
+    std::env::var_os("NAMIBAR_HOME").map(PathBuf::from)
+}
+
+fn env_dir(var: &str) -> PathBuf {
+    std::env::var_os(var)
+        .map(PathBuf::from)
+        .or_else(|| std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())))
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+pub fn data_dir() -> PathBuf {
+    home_override().unwrap_or_else(|| env_dir("APPDATA").join(APP_DIR))
+}
+
+pub fn cache_dir() -> PathBuf {
+    home_override()
+        .map(|h| h.join("cache"))
+        .unwrap_or_else(|| env_dir("LOCALAPPDATA").join(APP_DIR))
+}
+
+pub fn settings_path() -> PathBuf {
+    data_dir().join("settings.json")
+}
+
+pub fn store_path() -> PathBuf {
+    data_dir().join("data.json")
+}
+
+/// Lịch sử bảng nhớ tạm, chỉ lưu khi bật "Lưu lịch sử" (D142).
+pub fn clipboard_path() -> PathBuf {
+    data_dir().join("clipboard.json")
+}
+
+/// Thư mục lưu ảnh PNG của lịch sử bảng nhớ tạm khi bật "Lưu lịch sử".
+pub fn clip_images_dir() -> PathBuf {
+    data_dir().join("clipboard_images")
+}
+
+/// Thư mục tạm chứa ảnh PNG khi kéo-thả mục ảnh từ lịch sử bảng nhớ tạm ra ngoài.
+pub fn clip_drag_dir() -> PathBuf {
+    cache_dir().join("clip_drag")
+}
+
+pub fn log_path() -> PathBuf {
+    cache_dir().join("namibar.log")
+}
+
+#[allow(dead_code)] // được dùng cho kế hoạch lời bài hát
+pub fn lyrics_cache_dir() -> PathBuf {
+    cache_dir().join("lyrics")
+}
+
+/// Nơi lưu tạm các tệp nhận từ điện thoại qua tính năng LAN Drop.
+pub fn landrop_dir() -> PathBuf {
+    cache_dir().join("landrop")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folders_carry_the_product_name() {
+        assert_eq!(APP_DIR, "NamiBar");
+    }
+
+    #[test]
+    fn default_dirs_end_with_app_folder() {
+        // Khi không có NAMIBAR_HOME (các test không đặt biến này), đường dẫn nằm dưới thư mục app.
+        if std::env::var_os("NAMIBAR_HOME").is_some() {
+            return;
+        }
+        assert!(data_dir().ends_with(APP_DIR), "{:?}", data_dir());
+        assert!(cache_dir().ends_with(APP_DIR), "{:?}", cache_dir());
+        assert_eq!(settings_path().file_name().unwrap(), "settings.json");
+        assert_eq!(store_path().file_name().unwrap(), "data.json");
+        assert_eq!(log_path().file_name().unwrap(), "namibar.log");
+        assert_eq!(lyrics_cache_dir().file_name().unwrap(), "lyrics");
+    }
+}

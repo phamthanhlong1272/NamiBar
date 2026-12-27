@@ -1,0 +1,29 @@
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Không dùng action bên thứ ba: rustup đã có sẵn trên windows-latest.
+      - name: Cài đặt Rust stable
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+      - name: Kiểm tra định dạng
+        run: cargo fmt --check
+      - name: Kiểm tra Clippy
+        run: cargo clippy --workspace --locked -- -D warnings
+      - name: Chạy kiểm thử
+        run: cargo test --workspace --locked
+      - name: Kiểm tra tệp chạy NamiBar x64
+        run: cargo check --locked --bin namibar

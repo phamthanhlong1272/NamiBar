@@ -1,0 +1,528 @@
+//! Trang Dashboard dạng lưới 2 cột Carousel: mỗi ô xoay vòng độc lập qua
+//! 6 mini-widget (Thời tiết, Telemetry, Pomodoro, Uống nước, Lịch & Âm lịch,
+//! Thiết bị) bằng con lăn chuột hoặc nút mũi tên nhỏ.
+
+use crate::commands::{Command, PomodoroCmd};
+use crate::gfx::{TextStyle, Weight};
+use crate::icons::Icon;
+use crate::state::AppState;
+use crate::ui::{wid, wid_n, CursorKind, Ui};
+use notchneik_core::datetime::{fmt_countdown, Date};
+use notchneik_core::geom::{palette, Color, Point, Rect};
+use notchneik_core::i18n::Text;
+use notchneik_core::lunar;
+use notchneik_core::pomodoro::phase_name;
+use notchneik_core::telemetry::fmt_speed;
+use notchneik_core::water::{fmt_liters, today_ml};
+use notchneik_core::weather;
+
+const WEATHER_TITLE: Text = Text::new("Weather", "Thời tiết");
+const TELEMETRY_TITLE: Text = Text::new("System", "Hệ thống");
+const POMO_TITLE: Text = Text::new("Pomodoro", "Pomodoro");
+const WATER_TITLE: Text = Text::new("Water", "Nước");
+const CAL_TITLE: Text = Text::new("Calendar", "Lịch");
+const DEV_TITLE: Text = Text::new("Devices", "Thiết bị");
+const LOADING: Text = Text::new("Loading…", "Đang tải…");
+const NO_DEVICES: Text = Text::new("No wireless devices", "Không có thiết bị");
+const LUNAR_SUFFIX: Text = Text::new("Lunar", "ÂL");
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MiniWidget {
+    Weather,
+    Telemetry,
+    Pomodoro,
+    Water,
+    Calendar,
+    Devices,
+}
+
+impl MiniWidget {
+    pub const ALL: [MiniWidget; 6] = [
+        MiniWidget::Weather,
+        MiniWidget::Telemetry,
+        MiniWidget::Pomodoro,
+        MiniWidget::Water,
+        MiniWidget::Calendar,
+        MiniWidget::Devices,
+    ];
+
+    fn title(self) -> &'static str {
+        match self {
+            MiniWidget::Weather => WEATHER_TITLE.get(),
+            MiniWidget::Telemetry => TELEMETRY_TITLE.get(),
+            MiniWidget::Pomodoro => POMO_TITLE.get(),
+            MiniWidget::Water => WATER_TITLE.get(),
+            MiniWidget::Calendar => CAL_TITLE.get(),
+            MiniWidget::Devices => DEV_TITLE.get(),
+        }
+    }
+
+    fn icon(self) -> (Icon, Color) {
+        match self {
+            MiniWidget::Weather => (Icon::Cloud, palette::AURORA_SKY),
+            MiniWidget::Telemetry => (Icon::Activity, palette::AURORA_CYAN),
+            MiniWidget::Pomodoro => (Icon::Timer, Color::hex(0xFF7A59)),
+            MiniWidget::Water => (Icon::Drop, palette::WATER),
+            MiniWidget::Calendar => (Icon::Calendar, palette::AURORA_VIOLET),
+            MiniWidget::Devices => (Icon::Battery, palette::GREEN),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct DashboardUi {
+    pub launches: crate::services::fullscreen::Launches,
+    pub memory: MemoryAlert,
+    pub widgets: bool,
+    pub quiet: bool,
+    pub choosing_timer: bool,
+    pub timer_end: Option<f64>,
+    pub timer_done: bool,
+    pub left: usize,
+    pub right: usize,
+}
+
+impl DashboardUi {
+    pub fn finish_timer(&mut self, now: f64) -> bool {
+        if self.timer_end.is_some_and(|end| now >= end) {
+            self.timer_end = None;
+            self.timer_done = true;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+impl Default for DashboardUi {
+    fn default() -> Self {
+        Self {
+            left: 4,
+            right: 1,
+            launches: Default::default(),
+            memory: MemoryAlert::default(),
+            widgets: false,
+            quiet: false,
+            choosing_timer: false,
+            timer_end: None,
+            timer_done: false,
+        }
+    }
+}
+
+/// Xoay vòng chỉ số carousel trong `[0, len)`.
+pub fn cycle_index(idx: usize, delta: isize, len: usize) -> usize {
+    if len == 0 {
+        return 0;
+    }
+    ((idx as isize + delta).rem_euclid(len as isize)) as usize
+}
+
+pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
+    if st.ui.controls.open {
+        super::controls::draw(ui, st, body);
+        return;
+    }
+    if !st.ui.dashboard.widgets {
+        super::office::draw(ui, st, body);
+        return;
+    }
+    let pad_x = 16.0;
+    let gap = 10.0;
+    let top = body.y + 38.0;
+    let h = (body.bottom() - 8.0 - top).max(76.0);
+    let card_w = (body.w - pad_x * 2.0 - gap) / 2.0;
+    let left_r = Rect::new(body.x + pad_x, top, card_w, h);
+    let right_r = Rect::new(left_r.right() + gap, top, card_w, h);
+    let len = MiniWidget::ALL.len();
+
+    for (slot, rect) in [(0usize, left_r), (1usize, right_r)] {
+        let cur = if slot == 0 {
+            &mut st.ui.dashboard.left
+        } else {
+            &mut st.ui.dashboard.right
+        };
+        let idx = *cur % len;
+        *cur = idx;
+        let kind = MiniWidget::ALL[idx];
+
+        ui.c.fill_rrect(rect, 14.0, palette::SURFACE);
+        ui.c.stroke_rrect(rect.inset(0.5, 0.5), 13.5, Color::white(0.10), 1.0);
+
+        // Header mini: icon + tiêu đề + nút < > xoay vòng carousel.
+        let (ico, col) = kind.icon();
+        ui.c.icon(ico, Rect::new(rect.x + 10.0, rect.y + 9.0, 12.0, 12.0), col);
+        ui.c.text(
+            kind.title(),
+            Rect::new(rect.x + 26.0, rect.y + 6.0, rect.w - 72.0, 18.0),
+            &TextStyle::new(11.0).weight(Weight::Semibold).color(palette::TEXT_DIM),
+        );
+        let prev_r = Rect::new(rect.right() - 40.0, rect.y + 6.0, 16.0, 16.0);
+        let next_r = Rect::new(rect.right() - 22.0, rect.y + 6.0, 16.0, 16.0);
+        if ui
+            .icon_button(wid_n("dash.prev", slot as u64), prev_r, Icon::ChevronLeft, palette::TEXT_DIM, 11.0)
+            .clicked
+        {
+            let cur = if slot == 0 {
+                &mut st.ui.dashboard.left
+            } else {
+                &mut st.ui.dashboard.right
+            };
+            *cur = cycle_index(*cur, -1, len);
+        }
+        if ui
+            .icon_button(wid_n("dash.next", slot as u64), next_r, Icon::ChevronRight, palette::TEXT_DIM, 11.0)
+            .clicked
+        {
+            let cur = if slot == 0 {
+                &mut st.ui.dashboard.left
+            } else {
+                &mut st.ui.dashboard.right
+            };
+            *cur = cycle_index(*cur, 1, len);
+        }
+
+        let inner = Rect::new(rect.x + 10.0, rect.y + 26.0, rect.w - 20.0, (rect.h - 32.0).max(20.0));
+        match kind {
+            MiniWidget::Weather => draw_weather(ui, st, inner, slot),
+            MiniWidget::Telemetry => draw_telemetry(ui, st, inner),
+            MiniWidget::Pomodoro => draw_pomodoro(ui, st, inner),
+            MiniWidget::Water => draw_water(ui, st, inner),
+            MiniWidget::Calendar => draw_calendar(ui, st, inner, slot),
+            MiniWidget::Devices => draw_devices(ui, st, inner),
+        }
+
+        // Chấm chỉ báo vị trí carousel ở mép dưới thẻ.
+        let dot_gap = 6.0;
+        let total_w = (len - 1) as f32 * dot_gap;
+        let dx0 = rect.center().x - total_w / 2.0;
+        let dy = rect.bottom() - 6.0;
+        for i in 0..len {
+            let active = i == idx;
+            ui.c.fill_circle(
+                Point::new(dx0 + i as f32 * dot_gap, dy),
+                if active { 2.0 } else { 1.3 },
+                if active { col } else { Color::white(0.22) },
+            );
+        }
+    }
+}
+
+fn draw_weather(ui: &mut Ui, st: &mut AppState, r: Rect, slot: usize) {
+    if !st.settings.weather_enabled {
+        let text = notchneik_core::t!("Enable in Settings", "Bật trong Cài đặt");
+        if ui
+            .pill(
+                wid_n("dash.weather.settings", slot as u64),
+                Rect::from_center(r.center(), 142.0, 26.0),
+                text,
+                Some(Icon::Gear),
+                crate::ui::PillStyle::Neutral,
+            )
+            .clicked
+        {
+            st.cmd(Command::OpenSettings);
+        }
+        return;
+    }
+    let Some(w) = st.weather.as_ref() else {
+        ui.c.text(&LOADING, r, &TextStyle::new(11.5).color(palette::TEXT_DIM).center());
+        let refresh_r = Rect::new(r.right() - 18.0, r.bottom() - 20.0, 18.0, 18.0);
+        if ui
+            .icon_button(
+                wid_n("dash.wx.refresh", slot as u64),
+                refresh_r,
+                Icon::Reset,
+                palette::TEXT_DIM,
+                11.0,
+            )
+            .clicked
+        {
+            st.cmds.push(Command::RefreshWeather);
+        }
+        return;
+    };
+    let temp = format!("{:.0}°", w.temp_c);
+    ui.c.text(
+        &temp,
+        Rect::new(r.x, r.y + 2.0, 68.0, 32.0),
+        &TextStyle::new(26.0).weight(Weight::Bold).tabular().color(palette::TEXT),
+    );
+    let cond = weather::condition_label(w.code);
+    ui.c.text(
+        cond,
+        Rect::new(r.x + 68.0, r.y + 4.0, (r.w - 68.0).max(20.0), 16.0),
+        &TextStyle::new(11.0).weight(Weight::Semibold).color(palette::AURORA_SKY),
+    );
+    let hl = match (w.high_c, w.low_c) {
+        (Some(hi), Some(lo)) => format!("H:{hi:.0}°  L:{lo:.0}°"),
+        _ => String::new(),
+    };
+    if !hl.is_empty() {
+        ui.c.text(
+            &hl,
+            Rect::new(r.x + 68.0, r.y + 20.0, (r.w - 68.0).max(20.0), 14.0),
+            &TextStyle::new(10.0).color(palette::TEXT_DIM).tabular(),
+        );
+    }
+    let city = if w.city.is_empty() { "—" } else { &w.city };
+    ui.c.text(
+        city,
+        Rect::new(r.x, r.y + 38.0, r.w - 22.0, 14.0),
+        &TextStyle::new(10.5).color(palette::TEXT_DIM),
+    );
+    let refresh_r = Rect::new(r.right() - 18.0, r.y + 35.0, 18.0, 18.0);
+    if ui
+        .icon_button(
+            wid_n("dash.wx.refresh", slot as u64),
+            refresh_r,
+            Icon::Reset,
+            palette::TEXT_DIM,
+            11.0,
+        )
+        .clicked
+    {
+        st.cmds.push(Command::RefreshWeather);
+    }
+}
+
+fn draw_bar_row(ui: &mut Ui, label: &str, pct: f32, val: &str, row_r: Rect, col: Color) {
+    let (x, y, w) = (row_r.x, row_r.y, row_r.w);
+    ui.c.text(label, Rect::new(x, y, 30.0, 12.0), &TextStyle::new(9.5).color(palette::TEXT_DIM));
+    let bar = Rect::new(x + 32.0, y + 3.5, (w - 78.0).max(30.0), 4.5);
+    ui.c.fill_rrect(bar, 2.2, palette::TRACK);
+    let fill_w = bar.w * (pct / 100.0).clamp(0.0, 1.0);
+    if fill_w > 0.5 {
+        ui.c.fill_rrect(Rect::new(bar.x, bar.y, fill_w.max(4.0), bar.h), 2.2, col);
+    }
+    ui.c.text(
+        val,
+        Rect::new(x + w - 44.0, y, 44.0, 12.0),
+        &TextStyle::new(9.5).weight(Weight::Semibold).right().tabular().color(palette::TEXT),
+    );
+}
+
+fn draw_telemetry(ui: &mut Ui, st: &AppState, r: Rect) {
+    let t = &st.telemetry;
+    draw_bar_row(
+        ui,
+        "CPU",
+        t.cpu_pct,
+        &format!("{:.0}%", t.cpu_pct),
+        Rect::new(r.x, r.y, r.w, 12.0),
+        palette::AURORA_CYAN,
+    );
+    draw_bar_row(
+        ui,
+        "RAM",
+        t.ram_pct,
+        &format!("{:.0}%", t.ram_pct),
+        Rect::new(r.x, r.y + 14.0, r.w, 12.0),
+        palette::AURORA_VIOLET,
+    );
+    if let Some(vram) = t.gpu_vram_pct {
+        draw_bar_row(
+            ui,
+            "GPU",
+            vram,
+            &format!("{vram:.0}%"),
+            Rect::new(r.x, r.y + 28.0, r.w, 12.0),
+            palette::ORANGE,
+        );
+    }
+    let net_y = if t.gpu_vram_pct.is_some() { r.y + 42.0 } else { r.y + 30.0 };
+    let net = format!("↓ {}   ↑ {}", fmt_speed(t.net_down_kbps), fmt_speed(t.net_up_kbps));
+    ui.c.text(
+        &net,
+        Rect::new(r.x, net_y, r.w, 13.0),
+        &TextStyle::new(9.5).color(palette::TEXT_DIM).tabular(),
+    );
+}
+
+fn draw_pomodoro(ui: &mut Ui, st: &mut AppState, r: Rect) {
+    let rem = st.pomodoro.remaining(st.wall);
+    let frac = st.pomodoro.progress(st.wall);
+    let c = Point::new(r.x + 22.0, r.y + 26.0);
+    ui.c.ring(c, 18.0, 3.5, frac, palette::TRACK, Color::hex(0xFF7A59));
+    ui.c.text(
+        &fmt_countdown(rem),
+        Rect::new(r.x + 48.0, r.y + 6.0, r.w - 82.0, 22.0),
+        &TextStyle::new(18.0).weight(Weight::Bold).tabular().color(palette::TEXT),
+    );
+    let label = phase_name(&st.settings.pomodoro, st.pomodoro.phase);
+    ui.c.text(
+        label,
+        Rect::new(r.x + 48.0, r.y + 28.0, r.w - 82.0, 14.0),
+        &TextStyle::new(10.5).color(palette::TEXT_DIM),
+    );
+    let btn = Rect::new(r.right() - 28.0, r.y + 12.0, 26.0, 26.0);
+    let ico = if st.pomodoro.is_running() { Icon::Pause } else { Icon::Play };
+    if ui.icon_button(wid("dash.pomo.toggle"), btn, ico, palette::TEXT, 14.0).clicked {
+        st.cmds.push(Command::Pomodoro(PomodoroCmd::Toggle));
+    }
+}
+
+fn draw_water(ui: &mut Ui, st: &mut AppState, r: Rect) {
+    let cur = today_ml(&st.store.water, &st.local);
+    let goal = st.settings.water.goal_ml.max(1);
+    let frac = (cur as f32 / goal as f32).clamp(0.0, 1.0);
+    let main = format!("{} / {}", fmt_liters(cur), fmt_liters(goal));
+    ui.c.text(
+        &main,
+        Rect::new(r.x, r.y + 6.0, r.w - 34.0, 22.0),
+        &TextStyle::new(16.0).weight(Weight::Bold).tabular().color(palette::WATER),
+    );
+    let bar = Rect::new(r.x, r.y + 34.0, r.w - 36.0, 6.0);
+    ui.c.fill_rrect(bar, 3.0, palette::TRACK);
+    if frac > 0.0 {
+        ui.c.fill_rrect(Rect::new(bar.x, bar.y, (bar.w * frac).max(6.0), bar.h), 3.0, palette::WATER);
+    }
+    let add = Rect::new(r.right() - 26.0, r.y + 14.0, 24.0, 24.0);
+    if ui.icon_button(wid("dash.water.add"), add, Icon::Plus, palette::WATER, 14.0).clicked {
+        st.cmds.push(Command::Drink);
+    }
+}
+
+fn draw_calendar(ui: &mut Ui, st: &mut AppState, r: Rect, slot: usize) {
+    let today = Date {
+        year: st.local.year,
+        month: st.local.month,
+        day: st.local.day,
+    };
+    let resp = ui.interact(wid_n("dash.cal.open", slot as u64), r, CursorKind::Hand);
+    let solar = format!("{:02}/{:02}/{}", today.day, today.month, today.year);
+    ui.c.text(
+        &solar,
+        Rect::new(r.x, r.y + 4.0, r.w, 22.0),
+        &TextStyle::new(18.0).weight(Weight::Bold).tabular().color(palette::TEXT),
+    );
+    if st.settings.lunar_dashboard {
+        let l = lunar::solar_to_lunar(today);
+        let ltxt = format!("{} {LUNAR_SUFFIX}", lunar::format_short(l));
+        ui.c.text(
+            &ltxt,
+            Rect::new(r.x, r.y + 27.0, r.w, 14.0),
+            &TextStyle::new(11.0).color(palette::AURORA_CYAN),
+        );
+    }
+    let count = st.store.todo.day_view(today, today).len();
+    let tasks = notchneik_core::tf!("{count} task(s) today", "{count} việc hôm nay");
+    let tasks_y = if st.settings.lunar_dashboard { r.y + 41.0 } else { r.y + 30.0 };
+    ui.c.text(
+        &tasks,
+        Rect::new(r.x, tasks_y, r.w, 13.0),
+        &TextStyle::new(10.0).color(palette::TEXT_DIM),
+    );
+    if resp.clicked {
+        st.cmds.push(Command::OpenPlanner(None));
+    }
+}
+
+fn draw_devices(ui: &mut Ui, st: &AppState, r: Rect) {
+    let mut y = r.y + 2.0;
+    if let Some(pct) = st.power.percent.filter(|_| st.power.has_battery) {
+        draw_bar_row(
+            ui,
+            "PC",
+            pct as f32,
+            &format!("{pct}%"),
+            Rect::new(r.x, y, r.w, 12.0),
+            palette::GREEN,
+        );
+        y += 16.0;
+    }
+    let list = st.devices.visible(&st.settings.devices.hidden);
+    if list.is_empty() && !st.power.has_battery {
+        ui.c.text(&NO_DEVICES, r, &TextStyle::new(10.5).color(palette::TEXT_DIM).center());
+        return;
+    }
+    for d in list.into_iter().take(2) {
+        if let Some(b) = d.battery {
+            let short = d.name.chars().take(6).collect::<String>();
+            let col = if b.percent <= st.settings.devices.low_threshold {
+                palette::RED
+            } else {
+                palette::GREEN
+            };
+            draw_bar_row(
+                ui,
+                &short,
+                b.percent as f32,
+                &format!("{}%", b.percent),
+                Rect::new(r.x, y, r.w, 12.0),
+                col,
+            );
+            y += 16.0;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn carousel_wraps_both_ways() {
+        assert_eq!(MiniWidget::ALL.len(), 6);
+        assert_eq!(cycle_index(0, -1, 6), 5);
+        assert_eq!(cycle_index(5, 1, 6), 0);
+        assert_eq!(cycle_index(2, 1, 6), 3);
+        assert_eq!(cycle_index(0, 1, 0), 0);
+    }
+}
+
+/// One alert per sustained pressure episode. Brief peaks and gaps after sleep do not count.
+#[derive(Clone, Debug, Default)]
+pub struct MemoryAlert {
+    high_since: Option<f64>,
+    previous: Option<f64>,
+    last_alert: Option<f64>,
+    latched: bool,
+}
+impl MemoryAlert {
+    pub fn observe(&mut self, pct: f32, now: f64, can_show: bool) -> bool {
+        if self.previous.replace(now).is_some_and(|last| now - last > 6.0 || now < last) {
+            self.high_since = None;
+        }
+        if !pct.is_finite() || !(1.0..=100.0).contains(&pct) {
+            self.high_since = None;
+            return false;
+        }
+        if pct <= 85.0 {
+            self.latched = false;
+        }
+        if pct < 90.0 {
+            self.high_since = None;
+            return false;
+        }
+        let start = *self.high_since.get_or_insert(now);
+        if now - start < 10.0 || self.latched || !can_show || self.last_alert.is_some_and(|t| now - t < 300.0) {
+            return false;
+        }
+        self.latched = true;
+        self.last_alert = Some(now);
+        true
+    }
+}
+#[test]
+fn memory_alert_waits_for_sustained_pressure_and_a_quiet_window() {
+    let mut gate = MemoryAlert::default();
+    for t in 0..5 {
+        assert!(!gate.observe(96.0, (t * 2) as f64, true));
+    }
+    assert!(!gate.observe(89.0, 10.0, true));
+    for t in 6..12 {
+        assert!(!gate.observe(91.0, (t * 2) as f64, false));
+    }
+    assert!(gate.observe(93.0, 24.0, true));
+    for t in 13..200 {
+        assert!(!gate.observe(94.0, (t * 2) as f64, true));
+    }
+    assert!(!gate.observe(84.0, 400.0, true));
+    assert!(!gate.observe(91.0, 402.0, true));
+    assert!(!gate.observe(91.0, 800.0, true));
+    for t in 401..405 {
+        assert!(!gate.observe(92.0, (t * 2) as f64, true));
+    }
+    assert!(gate.observe(93.0, 810.0, true));
+}

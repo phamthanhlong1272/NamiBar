@@ -1,0 +1,600 @@
+//! Trang Bộ nhớ tạm & Ghi chú nhanh (spec `2026-12-21-rustyfiles-portapapeles-design.md`,
+//! 3; D142): chuyển đổi giữa lịch sử sao chép gần đây và ghi chú nhanh / bookmark.
+//! Nhấp vào hàng bộ nhớ tạm để sao chép lại; nhấp vào ghi chú để sao chép hoặc mở link.
+
+use crate::commands::{ClipCmd, Command, NoteCmd};
+use crate::gfx::TextStyle;
+use crate::icons::Icon;
+use crate::state::AppState;
+use crate::ui::{wid, wid_n, CursorKind, PillStyle, Ui};
+use notchneik_core::cliphist::{age_label, search_ids};
+use notchneik_core::geom::{palette, Color, Rect};
+use notchneik_core::i18n::Text;
+use notchneik_core::memo::Memo;
+
+// Văn bản giao diện (đủ 3 ngôn ngữ).
+const TAB_CLIP: Text = Text::new("Clipboard", "Nhớ tạm");
+const TAB_NOTES: Text = Text::new("Notes", "Ghi chú");
+const EMPTY: Text = Text::new("Nothing copied yet", "Chưa có nội dung nào được sao chép");
+const NOTES_EMPTY: Text = Text::new("Add a quick note or link", "Thêm ghi chú nhanh hoặc liên kết");
+const NOTE_PLACEHOLDER: Text = Text::new("Note or https:// link...", "Ghi chú hoặc link https://...");
+const ONE: Text = Text::new("1 copied", "1 mục");
+const MANY: Text = Text::new("copied", "mục");
+const NOTES_ONE: Text = Text::new("1 note", "1 ghi chú");
+const NOTES_MANY: Text = Text::new("notes", "ghi chú");
+const COPIED: Text = Text::new("Copied", "Đã sao chép");
+const IMG_LABEL: Text = Text::new("Image", "Ảnh");
+const CLEAR: Text = Text::new("Clear unpinned", "Xóa chưa ghim");
+const SEARCH: Text = Text::new("Find text…", "Tìm nội dung…");
+const NO_RESULTS: Text = Text::new("No matching text", "Không tìm thấy văn bản phù hợp");
+const SINGLE: Text = Text::new("1 line", "1 dòng");
+const FAILED: Text = Text::new("Copy failed", "Lỗi sao chép");
+const SURE: Text = Text::new("Sure?", "Chắc chắn?");
+
+/// Khoảng cách kéo chuột (dp) để kích hoạt kéo-thả OLE ra ứng dụng khác.
+const DRAG_START: f32 = 4.0;
+/// Kích thước thumbnail ảnh nhỏ trên mỗi hàng lịch sử.
+const THUMB_W: f32 = 30.0;
+const THUMB_H: f32 = 19.0;
+
+/// Hàng trên cùng và danh sách, tương đối theo phần thân 460×216 (lề đối xứng 24 dp).
+const TOP_ROW: Rect = Rect::new(20.0, 39.0, 420.0, 30.0);
+const LIST: Rect = Rect::new(20.0, 76.0, 420.0, 128.0);
+const NOTE_INPUT_ROW: Rect = Rect::new(20.0, 76.0, 420.0, 32.0);
+const NOTE_LIST: Rect = Rect::new(20.0, 111.0, 420.0, 92.0);
+const ROW_H: f32 = 30.0;
+const ROW_GAP: f32 = 1.5;
+const NOTE_ROW_GAP: f32 = 1.0;
+/// Số hàng vừa trong danh sách lịch sử và ghi chú.
+const VISIBLE: usize = 4;
+const NOTES_VISIBLE: usize = 3;
+const AGE_W: f32 = 50.0;
+const BTN: f32 = 26.0;
+const ICON: f32 = 14.0;
+const EMPTY_ICON: f32 = 20.0;
+const TEXT_SIZE: f32 = 13.0;
+const AGE_SIZE: f32 = 10.5;
+const PILL_H: f32 = 30.0;
+const ADD_W: f32 = 34.0;
+/// Thời gian chờ xác nhận Xóa tất cả và thời gian hiển thị "Đã sao chép".
+const CLEAR_ARM_S: f64 = 3.0;
+const COPIED_S: f64 = 1.5;
+
+/// Màu xanh của trang (giống màu nút gạt trong Cài đặt).
+pub const ACCENT: Color = Color::hex(0x0A84FF);
+
+/// Chế độ con của trang: Lịch sử sao chép hoặc Ghi chú nhanh & Bookmarks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ClipTab {
+    #[default]
+    History,
+    Notes,
+    Sessions,
+}
+
+/// Trạng thái tạm thời của trang.
+#[derive(Debug, Default)]
+pub struct ClipUi {
+    /// Chế độ đang chọn.
+    pub tab: ClipTab,
+    /// Hàng đầu tiên đang hiển thị ở lịch sử sao chép.
+    pub scroll: usize,
+    /// Thời điểm hết hạn xác nhận xóa khi nhấp Xóa tất cả (0: chưa kích hoạt).
+    pub clear_armed_until: f64,
+    /// Thời điểm hết hạn hiển thị "Đã sao chép" ở hàng trên cùng.
+    pub copied_until: f64,
+    pub(super) copy_failed: bool,
+    pub query: String,
+    matches: Memo<(String, Vec<u64>), Vec<u64>>,
+    /// Nội dung nháp đang gõ ở ô thêm ghi chú.
+    pub note_draft: String,
+    /// Hàng đầu tiên đang hiển thị ở danh sách ghi chú.
+    pub note_scroll: usize,
+    /// Id ghi chú vừa sao chép và thời điểm hết hạn nháy chữ "Đã sao chép".
+    pub note_copied: Option<(u64, f64)>,
+}
+
+impl ClipUi {
+    pub fn copy_result(&mut self, ok: bool, now: f64) {
+        self.copy_failed = !ok;
+        self.copied_until = now + COPIED_S;
+    }
+
+    pub fn reset_filter(&mut self) {
+        self.query.clear();
+        self.matches = Memo::default();
+        self.scroll = 0;
+        self.clear_armed_until = 0.0;
+        self.copied_until = 0.0;
+    }
+}
+
+/// Hàng đầu tiên hiển thị sau khi cuộn chuột `wheel` (dương: cuộn lên) với `n` hàng và số dòng `visible`.
+fn scrolled_with(scroll: usize, wheel: f32, n: usize, visible: usize) -> usize {
+    let max = n.saturating_sub(visible);
+    let to = if wheel > 0.0 { scroll.saturating_sub(1) } else { scroll + 1 };
+    to.min(max)
+}
+
+#[cfg(test)]
+fn scrolled(scroll: usize, wheel: f32, n: usize) -> usize {
+    scrolled_with(scroll, wheel, n, VISIBLE)
+}
+
+/// Nội dung hiển thị ở hàng trên cùng khi chỉ đếm số lượng bộ nhớ tạm.
+fn count_label(n: usize) -> String {
+    if n == 1 {
+        ONE.to_string()
+    } else {
+        format!("{n} {MANY}")
+    }
+}
+
+/// Nội dung hiển thị ở hàng trên cùng khi đếm ghi chú.
+fn notes_count_label(n: usize) -> String {
+    if n == 1 {
+        NOTES_ONE.to_string()
+    } else {
+        format!("{n} {NOTES_MANY}")
+    }
+}
+
+/// Vẽ thanh chuyển đổi chế độ `[ Nhớ tạm | Ghi chú ]` ở đầu hàng trên cùng.
+fn draw_mode_tabs(ui: &mut Ui, cu: &mut ClipUi, row: Rect) -> f32 {
+    let clip_label = TAB_CLIP.to_string();
+    let note_label = TAB_NOTES.to_string();
+    let clip_w = ui.pill_width(&clip_label, false, true).max(58.0);
+    let note_w = ui.pill_width(&note_label, false, true).max(54.0);
+    let seg_r = Rect::new(row.x, row.center().y - PILL_H / 2.0, clip_w + note_w + 4.0, PILL_H);
+    ui.c.fill_rrect(seg_r, PILL_H / 2.0, Color::white(0.06));
+    ui.c.stroke_rrect(seg_r.inset(0.5, 0.5), PILL_H / 2.0 - 0.5, Color::white(0.10), 1.0);
+
+    let r1 = Rect::new(seg_r.x + 2.0, seg_r.y + 2.0, clip_w, PILL_H - 4.0);
+    let r2 = Rect::new(r1.right(), seg_r.y + 2.0, note_w, PILL_H - 4.0);
+
+    let resp1 = ui.interact(wid("clip.tab.history"), r1, CursorKind::Hand);
+    let resp2 = ui.interact(wid("clip.tab.notes"), r2, CursorKind::Hand);
+
+    if cu.tab == ClipTab::History {
+        ui.c.fill_rrect(r1, r1.h / 2.0, ACCENT.with_alpha(0.32));
+        ui.c.stroke_rrect(r1.inset(0.5, 0.5), r1.h / 2.0 - 0.5, ACCENT.with_alpha(0.65), 1.0);
+    } else if resp1.hovered {
+        ui.c.fill_rrect(r1, r1.h / 2.0, Color::white(0.08));
+    }
+    if cu.tab == ClipTab::Notes {
+        ui.c.fill_rrect(r2, r2.h / 2.0, palette::AURORA_CYAN.with_alpha(0.28));
+        ui.c.stroke_rrect(r2.inset(0.5, 0.5), r2.h / 2.0 - 0.5, palette::AURORA_CYAN.with_alpha(0.65), 1.0);
+    } else if resp2.hovered {
+        ui.c.fill_rrect(r2, r2.h / 2.0, Color::white(0.08));
+    }
+
+    let c1 = if cu.tab == ClipTab::History {
+        palette::TEXT
+    } else {
+        palette::TEXT_DIM
+    };
+    let c2 = if cu.tab == ClipTab::Notes {
+        palette::TEXT
+    } else {
+        palette::TEXT_DIM
+    };
+    ui.c.text(&clip_label, r1, &TextStyle::new(12.0).color(c1).center());
+    ui.c.text(&note_label, r2, &TextStyle::new(12.0).color(c2).center());
+
+    if resp1.clicked {
+        cu.tab = ClipTab::History;
+        ui.blur();
+    } else if resp2.clicked {
+        cu.tab = ClipTab::Notes;
+        cu.reset_filter();
+        ui.blur();
+    }
+    seg_r.right() + 8.0
+}
+
+/// Vẽ trang trên `body` và xử lý tương tác đầu vào.
+pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
+    if st.ui.clipboard.tab == ClipTab::Sessions {
+        super::sessions::draw(ui, st, body);
+        return;
+    }
+    let at = |r: Rect| Rect::new(body.x + r.x, body.y + r.y, r.w, r.h);
+    let row = at(TOP_ROW);
+    let after_tabs_x = draw_mode_tabs(ui, &mut st.ui.clipboard, row);
+
+    match st.ui.clipboard.tab {
+        ClipTab::History => draw_history(ui, st, body, row, after_tabs_x),
+        ClipTab::Notes => draw_notes(ui, st, body, row, after_tabs_x),
+        ClipTab::Sessions => {}
+    }
+}
+
+fn draw_history(ui: &mut Ui, st: &mut AppState, body: Rect, row: Rect, after_tabs_x: f32) {
+    let at = |r: Rect| Rect::new(body.x + r.x, body.y + r.y, r.w, r.h);
+    let now = ui.now;
+    let wall = st.wall as i64;
+    let mut cmds = Vec::new();
+    let cu = &mut st.ui.clipboard;
+    if cu.clear_armed_until != 0.0 && now > cu.clear_armed_until {
+        cu.clear_armed_until = 0.0;
+    }
+
+    let field = Rect::new(after_tabs_x, row.y, 115.0, row.h);
+    let search = ui.text_field(wid("clip.search"), field, &mut cu.query, &SEARCH, 96);
+    if search.cancelled {
+        cu.reset_filter();
+    } else if search.changed {
+        cu.scroll = 0;
+        cu.clear_armed_until = 0.0;
+        cu.copied_until = 0.0;
+    }
+    let mut after_tabs_x = field.right() + 4.0;
+    if !cu.query.is_empty() {
+        let clear = Rect::new(after_tabs_x, row.y, 20.0, row.h);
+        if ui
+            .icon_button(wid("clip.reset"), clear, Icon::Close, palette::TEXT_DIM, 10.0)
+            .clicked
+        {
+            cu.reset_filter();
+        }
+        after_tabs_x = clear.right() + 3.0;
+    }
+    // Clip contents are immutable per id. Recompute only on edits, pin changes or new copies.
+    let key = (cu.query.clone(), st.clips.ordered().map(|c| c.id).collect());
+    let ids = cu.matches.get(key, || search_ids(&st.clips, &cu.query));
+    let n = ids.len();
+    let list = at(LIST);
+    if n == 0 {
+        cu.scroll = 0;
+        let icon = Rect::new(
+            list.center().x - EMPTY_ICON / 2.0,
+            list.center().y - EMPTY_ICON,
+            EMPTY_ICON,
+            EMPTY_ICON,
+        );
+        let filtering = !cu.query.trim().is_empty();
+        ui.c.icon(if filtering { Icon::Search } else { Icon::Clipboard }, icon, palette::TEXT_FAINT);
+        let text = Rect::new(list.x, icon.bottom() + 4.0, list.w, 16.0);
+        ui.c.text(
+            if filtering { &NO_RESULTS } else { &EMPTY },
+            text,
+            &TextStyle::new(TEXT_SIZE).color(palette::TEXT_DIM).center(),
+        );
+        return;
+    }
+
+    if n > VISIBLE {
+        let w = ui.wheel_in(list);
+        if w != 0.0 {
+            cu.scroll = scrolled_with(cu.scroll, w, n, VISIBLE);
+        }
+    }
+    cu.scroll = cu.scroll.min(n.saturating_sub(VISIBLE));
+    let first = cu.scroll;
+
+    for (row_i, clip) in ids.iter().skip(first).take(VISIBLE).filter_map(|id| st.clips.get(*id)).enumerate() {
+        let r = Rect::new(list.x, list.y + row_i as f32 * (ROW_H + ROW_GAP), list.w, ROW_H);
+        let id = clip.id;
+        let resp = ui.interact(wid_n("clip.row", id), r, CursorKind::Hand);
+        let pin_r = Rect::new(r.x + 4.0, r.center().y - BTN / 2.0, BTN, BTN);
+        let close_r = Rect::new(r.right() - BTN - 4.0, r.center().y - BTN / 2.0, BTN, BTN);
+        let over = resp.hovered || ui.hovered(pin_r) || ui.hovered(close_r);
+        if over {
+            ui.c.fill_rrect(r, 8.0, Color::white(0.08));
+            ui.c.stroke_rrect(r.inset(0.5, 0.5), 7.5, Color::white(0.10), 1.0);
+        }
+        if clip.pinned || over {
+            let (icon, color) = if clip.pinned {
+                (Icon::PinFill, ACCENT)
+            } else {
+                (Icon::Pin, palette::TEXT_DIM)
+            };
+            if ui.icon_button(wid_n("clip.pin", id), pin_r, icon, color, ICON).clicked {
+                cmds.push(Command::Clip(ClipCmd::Pin(id, !clip.pinned)));
+            }
+        }
+        let text_x = pin_r.right() + 4.0;
+        // Keep the copy action still when the remove button appears on hover.
+        let right = close_r.x - 4.0;
+        let flatten = !clip.is_image() && clip.text.contains(['\r', '\n', '\t']);
+        let flat_r = Rect::new(right - 51.0, r.y + 2.0, 51.0, r.h - 4.0);
+        let age_right = if flatten { flat_r.x - 6.0 } else { right };
+        let age_r = Rect::new(age_right - AGE_W, r.y, AGE_W, r.h);
+        if flatten && ui.pill(wid_n("clip.flat", id), flat_r, &SINGLE, None, PillStyle::Neutral).clicked {
+            cmds.push(Command::Clip(ClipCmd::CopyOneLine(id)));
+        }
+        if let Some(meta) = clip.image {
+            let thumb_r = Rect::new(text_x, r.center().y - THUMB_H / 2.0, THUMB_W, THUMB_H);
+            match st.clip_images.get(&id) {
+                Some(img) => ui.c.image(&img.thumb, thumb_r, 4.0),
+                None => {
+                    ui.c.fill_rrect(thumb_r, 4.0, palette::SURFACE);
+                    ui.c.icon(Icon::Monitor, Rect::from_center(thumb_r.center(), 10.0, 10.0), palette::TEXT_FAINT);
+                }
+            }
+            ui.c.stroke_rrect(thumb_r.inset(0.5, 0.5), 3.5, Color::white(0.18), 1.0);
+            let label_x = thumb_r.right() + 6.0;
+            let text_r = Rect::new(label_x, r.y, (age_r.x - 6.0 - label_x).max(0.0), r.h);
+            let label = format!("{} · {}×{}", IMG_LABEL, meta.width, meta.height);
+            ui.c.text(&label, text_r, &TextStyle::new(TEXT_SIZE).color(palette::TEXT));
+        } else {
+            let text_r = Rect::new(text_x, r.y, (age_r.x - 6.0 - text_x).max(0.0), r.h);
+            ui.c.text(&clip.line, text_r, &TextStyle::new(TEXT_SIZE).color(palette::TEXT));
+        }
+        ui.c.text(
+            &age_label(wall, clip.at),
+            age_r,
+            &TextStyle::new(AGE_SIZE).color(palette::TEXT_FAINT).right(),
+        );
+        if let Some((dx, dy)) = resp.drag {
+            if dx * dx + dy * dy >= DRAG_START * DRAG_START {
+                cmds.push(Command::Clip(ClipCmd::DragOut(id)));
+            }
+        }
+        let on_btn = ui.hovered(pin_r) || ui.hovered(close_r) || (flatten && ui.hovered(flat_r));
+        if over
+            && ui
+                .icon_button(wid_n("clip.close", id), close_r, Icon::Close, palette::TEXT_DIM, 8.0)
+                .clicked
+        {
+            cmds.push(Command::Clip(ClipCmd::Remove(id)));
+        } else if resp.clicked && !on_btn {
+            cmds.push(Command::Clip(ClipCmd::Copy(id)));
+        }
+    }
+
+    let cu = &mut st.ui.clipboard;
+    let mut right_limit = row.right();
+    if cu.query.is_empty() && now >= cu.copied_until && st.clips.items.iter().any(|c| !c.pinned) {
+        let armed = cu.clear_armed_until > 0.0;
+        let label = if armed { SURE } else { CLEAR };
+        let w = ui.pill_width(&label, false, true);
+        let r = Rect::new(row.right() - w, row.center().y - PILL_H / 2.0, w, PILL_H);
+        let style = if armed {
+            PillStyle::UtilityAccent(palette::RED)
+        } else {
+            PillStyle::Utility
+        };
+        if ui.pill(wid("clip.clear"), r, &label, None, style).clicked {
+            if armed {
+                cu.clear_armed_until = 0.0;
+                cu.scroll = 0;
+                cmds.push(Command::Clip(ClipCmd::Clear));
+            } else {
+                cu.clear_armed_until = now + CLEAR_ARM_S;
+            }
+        }
+        right_limit = r.x - 6.0;
+    }
+    let label_r = Rect::new(after_tabs_x, row.y, (right_limit - after_tabs_x).max(0.0), row.h);
+    if now < cu.copied_until {
+        let (msg, color) = if cu.copy_failed {
+            (FAILED, palette::RED)
+        } else {
+            (COPIED, palette::TEXT)
+        };
+        ui.c.text(&msg, label_r, &TextStyle::new(10.5).color(color).right());
+        ui.request_live_fps(4.0);
+    } else if label_r.w >= 25.0 {
+        let style = TextStyle::new(10.5).color(palette::TEXT_DIM).right();
+        let count = count_label(n);
+        if ui.c.measure(&count, &style, 100.0).0 <= label_r.w {
+            ui.c.text(&count, label_r, &style);
+        }
+    }
+
+    st.cmds.extend(cmds);
+}
+
+fn draw_notes(ui: &mut Ui, st: &mut AppState, body: Rect, row: Rect, after_tabs_x: f32) {
+    let at = |r: Rect| Rect::new(body.x + r.x, body.y + r.y, r.w, r.h);
+    let now = ui.now;
+    let mut cmds = Vec::new();
+    let cu = &mut st.ui.clipboard;
+    if cu.note_copied.is_some_and(|(_, until)| now >= until) {
+        cu.note_copied = None;
+    }
+
+    // Bộ đếm ghi chú ở bên phải thanh chuyển chế độ.
+    let n = st.store.notes.items.len();
+    let ai_r = Rect::new(row.right() - 100.0, row.y, 100.0, row.h);
+    if ui
+        .pill(
+            wid("note.sessions"),
+            ai_r,
+            notchneik_core::t!("AI notes", "Ghi chú AI"),
+            Some(Icon::Bubble),
+            PillStyle::Neutral,
+        )
+        .clicked
+    {
+        ui.blur();
+        cu.tab = ClipTab::Sessions;
+    }
+    let info_r = Rect::new(after_tabs_x, row.y, (ai_r.x - after_tabs_x - 6.0).max(0.0), row.h);
+    if n > 0 {
+        ui.c.text(
+            &notes_count_label(n),
+            info_r,
+            &TextStyle::new(10.5).color(palette::TEXT_DIM).right(),
+        );
+    }
+
+    // Hàng nhập ghi chú nhanh hoặc dán link.
+    let input_row = at(NOTE_INPUT_ROW);
+    let field_r = Rect::new(input_row.x, input_row.y, input_row.w - ADD_W - 5.0, input_row.h);
+    let add_r = Rect::new(field_r.right() + 5.0, input_row.y, ADD_W, input_row.h);
+    let placeholder = NOTE_PLACEHOLDER.to_string();
+    let resp = ui.text_field(
+        wid("note.input"),
+        field_r,
+        &mut cu.note_draft,
+        &placeholder,
+        notchneik_core::notes::MAX_NOTE_CHARS,
+    );
+    let can_add = !cu.note_draft.trim().is_empty();
+    let add_style = if can_add {
+        PillStyle::Primary(palette::AURORA_CYAN)
+    } else {
+        PillStyle::Utility
+    };
+    let add_clicked = ui.pill(wid("note.add"), add_r, "", Some(Icon::Plus), add_style).clicked;
+    if (resp.submitted || add_clicked) && can_add {
+        let text = std::mem::take(&mut cu.note_draft);
+        cmds.push(Command::Note(NoteCmd::Add(text)));
+        cu.note_scroll = 0;
+    }
+
+    let list = at(NOTE_LIST);
+    if n == 0 {
+        cu.note_scroll = 0;
+        let text = Rect::new(list.x, list.center().y - 8.0, list.w, 16.0);
+        ui.c.text(&NOTES_EMPTY, text, &TextStyle::new(10.5).color(palette::TEXT_FAINT).center());
+        st.cmds.extend(cmds);
+        return;
+    }
+
+    if n > NOTES_VISIBLE {
+        let w = ui.wheel_in(list);
+        if w != 0.0 {
+            cu.note_scroll = scrolled_with(cu.note_scroll, w, n, NOTES_VISIBLE);
+        }
+    }
+    cu.note_scroll = cu.note_scroll.min(n.saturating_sub(NOTES_VISIBLE));
+    let first = cu.note_scroll;
+
+    let copied_id = cu.note_copied.map(|(id, _)| id);
+    let ordered: Vec<_> = st
+        .store
+        .notes
+        .ordered()
+        .into_iter()
+        .skip(first)
+        .take(NOTES_VISIBLE)
+        .cloned()
+        .collect();
+    for (row_i, item) in ordered.iter().enumerate() {
+        let r = Rect::new(list.x, list.y + row_i as f32 * (ROW_H + NOTE_ROW_GAP), list.w, ROW_H);
+        let id = item.id;
+        let is_url = item.is_url();
+        let row_resp = ui.interact(wid_n("note.row", id), r, CursorKind::Hand);
+        let pin_r = Rect::new(r.x + 4.0, r.center().y - BTN / 2.0, BTN, BTN);
+        let close_r = Rect::new(r.right() - BTN - 4.0, r.center().y - BTN / 2.0, BTN, BTN);
+        let copy_r = Rect::new(close_r.x - BTN - 2.0, r.center().y - BTN / 2.0, BTN, BTN);
+        let over = row_resp.hovered || ui.hovered(pin_r) || ui.hovered(close_r) || (is_url && ui.hovered(copy_r));
+
+        if over {
+            ui.c.fill_rrect(r, 8.0, Color::white(0.08));
+            ui.c.stroke_rrect(r.inset(0.5, 0.5), 7.5, Color::white(0.10), 1.0);
+        } else if is_url {
+            ui.c.fill_rrect(r, 8.0, palette::AURORA_CYAN.with_alpha(0.06));
+        }
+
+        // Nút ghim bên trái.
+        if item.pinned || over {
+            let (icon, color) = if item.pinned {
+                (Icon::PinFill, palette::AURORA_CYAN)
+            } else {
+                (Icon::Pin, palette::TEXT_DIM)
+            };
+            if ui.icon_button(wid_n("note.pin", id), pin_r, icon, color, ICON).clicked {
+                cmds.push(Command::Note(NoteCmd::TogglePin(id)));
+            }
+        } else if is_url {
+            ui.c.icon(
+                Icon::Open,
+                Rect::from_center(pin_r.center(), 10.0, 10.0),
+                palette::AURORA_CYAN.with_alpha(0.8),
+            );
+        }
+
+        let text_x = pin_r.right() + 4.0;
+        let actions_x = if is_url { copy_r.x } else { close_r.x };
+        let ai_r = Rect::new(actions_x - 53.0, r.y + 1.0, 50.0, r.h - 2.0);
+        let reusable =
+            !st.ui.sessions.sending() && (st.ui.clipboard.note_draft.trim().is_empty() || st.ui.clipboard.note_draft == item.text);
+        let right = if reusable { ai_r.x - 4.0 } else { actions_x - 4.0 };
+        let text_r = Rect::new(text_x, r.y, (right - text_x).max(0.0), r.h);
+        if copied_id == Some(id) {
+            ui.c.text(&COPIED, text_r, &TextStyle::new(TEXT_SIZE).color(palette::AURORA_CYAN));
+        } else {
+            let tc = if is_url { palette::AURORA_CYAN } else { palette::TEXT };
+            let one_line = item.text.replace(['\r', '\n'], " ");
+            ui.c.text(&one_line, text_r, &TextStyle::new(TEXT_SIZE).color(tc));
+        }
+
+        let mut action_hit = false;
+        if reusable
+            && ui
+                .pill_button(
+                    wid_n("note.to_ai", id),
+                    ai_r,
+                    "AI",
+                    Some(Icon::ArrowUpRight),
+                    Color::white(0.09),
+                    palette::TEXT,
+                )
+                .clicked
+        {
+            st.ui.clipboard.note_draft.clone_from(&item.text);
+            st.ui.clipboard.tab = ClipTab::Sessions;
+            st.ui.sessions.leave();
+            ui.blur();
+            action_hit = true;
+        }
+        if over {
+            if is_url
+                && ui
+                    .icon_button(wid_n("note.copy", id), copy_r, Icon::Copy, palette::TEXT_DIM, 10.0)
+                    .clicked
+            {
+                cmds.push(Command::Note(NoteCmd::Copy(item.text.clone())));
+                st.ui.clipboard.note_copied = Some((id, now + COPIED_S));
+                action_hit = true;
+            }
+            if ui
+                .icon_button(wid_n("note.close", id), close_r, Icon::Close, palette::TEXT_DIM, 8.0)
+                .clicked
+            {
+                cmds.push(Command::Note(NoteCmd::Remove(id)));
+                action_hit = true;
+            }
+        }
+        if let Some((dx, dy)) = row_resp.drag {
+            if dx * dx + dy * dy >= DRAG_START * DRAG_START {
+                cmds.push(Command::Note(NoteCmd::DragOut(item.text.clone())));
+            }
+        }
+        let on_btn = ui.hovered(pin_r) || ui.hovered(close_r) || (is_url && ui.hovered(copy_r));
+        if row_resp.clicked && !action_hit && !on_btn {
+            if is_url {
+                cmds.push(Command::Note(NoteCmd::OpenUrl(item.text.clone())));
+            } else {
+                cmds.push(Command::Note(NoteCmd::Copy(item.text.clone())));
+                st.ui.clipboard.note_copied = Some((id, now + COPIED_S));
+            }
+        }
+    }
+
+    st.cmds.extend(cmds);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_wheel_moves_one_row_and_stays_inside() {
+        assert_eq!(scrolled(0, -1.0, 10), 1);
+        assert_eq!(scrolled(1, 1.0, 10), 0);
+        assert_eq!(scrolled(0, 1.0, 10), 0, "không vượt quá đầu");
+        assert_eq!(scrolled(6, -1.0, 10), 6, "không vượt quá cuối: 10 - 4");
+        assert_eq!(scrolled(0, -1.0, 2), 0, "vừa đủ tất cả");
+    }
+
+    #[test]
+    fn the_count_is_singular_for_one() {
+        assert_eq!(count_label(1), "1 copied");
+        assert_eq!(count_label(4), "4 copied");
+    }
+}

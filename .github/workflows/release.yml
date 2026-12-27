@@ -1,0 +1,33 @@
+name: NamiBar Windows x64
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Kiểm tra mã và đóng gói bản x64
+        shell: pwsh
+        run: |
+          cargo test --workspace --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./tools/package_namibar.ps1
+          $package = Get-ChildItem -Path 'dist/NamiBar-*-x64.zip'
+          if ($package.Count -ne 1) { throw 'Expected one Windows x64 package' }
+          $hash = (Get-FileHash -LiteralPath $package.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($package.Name)" | Set-Content 'dist/SHA256SUMS.txt' -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NamiBar-Windows-x64
+          path: |
+            dist/NamiBar-*-x64.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error

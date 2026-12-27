@@ -1,0 +1,623 @@
+//! Render the page functions into an off-screen Direct2D buffer using sample data only.
+use super::*;
+use crate::commands::{ClipCmd, Command, PomodoroCmd};
+use crate::pages::{self, PageKind};
+use crate::state::AppState;
+use crate::ui::{wid, wid_n, Hit, Input, MouseButton, Ui};
+use notchneik_core::datetime::{Date, LocalDateTime};
+
+fn fixture() -> AppState {
+    let mut st = AppState::new(crate::app::office_defaults(), Default::default());
+    st.local = LocalDateTime {
+        year: 2026,
+        month: 12,
+        day: 28,
+        hour: 9,
+        minute: 41,
+        second: 0,
+    };
+    st.wall = 10000.0;
+    st.now = 100.0;
+    st.page = PageKind::Dashboard;
+    st
+}
+
+fn render(st: &mut AppState, input: &mut Input, light: bool, scale: i32, name: &str) -> Vec<Hit> {
+    let mut gfx = Gfx::software(96.0 * scale as f32, HWND::default()).unwrap();
+    let height = pages::open_height(st.page, st);
+    let width = if st.page == PageKind::Dashboard && st.ui.controls.open {
+        st.ui.controls.width()
+    } else {
+        pages::PAGE_W
+    };
+    let (w, h) = ((width as i32 + 32) * scale, (height.ceil() as i32 + 70) * scale);
+    gfx.set_surface(w, h).unwrap();
+    let scheme = if light { &look::LIGHT } else { &look::SMOKE };
+    gfx.set_look(scheme);
+    let mut hits = Vec::new();
+    let body = Rect::new(16.0, 12.0, width, height);
+    let page = st.page;
+    for n in 0..15 {
+        {
+            let mut c = gfx
+                .begin(RECT {
+                    left: 0,
+                    top: 0,
+                    right: w,
+                    bottom: h,
+                })
+                .unwrap();
+            c.fill_rect(
+                Rect::new(0.0, 0.0, width + 32.0, height + 70.0),
+                Color::hex(if light { 0xdfe7ec } else { 0x132034 }),
+            );
+            c.notch(body, 32.0, 0.0, Color::black(1.0), Some(scheme.border));
+            hits.clear();
+            let mut ui = Ui::new(&mut c, input, &mut hits, 100.0 + n as f64 * 0.04);
+            pages::draw_open(&mut ui, st, body, page);
+            pages::header::draw_dock(&mut ui, st, body);
+        }
+        gfx.end().unwrap();
+        input.end_frame();
+    }
+    if !name.is_empty() {
+        export(&gfx, name);
+    }
+    hits
+}
+
+fn export(gfx: &Gfx, name: &str) {
+    if let Some(dir) = std::env::var_os("NAMIBAR_PREVIEWS") {
+        let (w, h) = (gfx.surf_w, gfx.surf_h);
+        let dir = std::path::PathBuf::from(dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut img = image::RgbaImage::new(w as u32, h as u32);
+        // The DIB has a padded stride. Read only the initialized test canvas.
+        assert!(!gfx.soft.bits.is_null());
+        assert!(w <= gfx.soft.cap_w && h <= gfx.soft.cap_h);
+        for (y, row) in img.rows_mut().enumerate() {
+            let pixels = unsafe { std::slice::from_raw_parts(gfx.soft.bits.add(y * gfx.soft.cap_w as usize * 4), w as usize * 4) };
+            for (p, c) in row.zip(pixels.chunks_exact(4)) {
+                let channel = |v: u8| (v as u32 * 255 / c[3].max(1) as u32).min(255) as u8;
+                *p = image::Rgba([channel(c[2]), channel(c[1]), channel(c[0]), c[3]]);
+            }
+        }
+        img.save(dir.join(format!("{name}.png"))).unwrap();
+    }
+}
+
+#[test]
+fn office_preview_cases() {
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    let mut input = Input::default();
+    render(&mut st, &mut input, false, 2, "empty");
+    let today = Some(Date::of(&st.local));
+    let t = st.store.todo.add("Gửi báo giá", today, st.local).unwrap();
+    st.store.todo.set_time(t, Some(630));
+    let d = st.store.todo.add("Đọc email", today, st.local).unwrap();
+    st.store.todo.check(d, st.local);
+    st.store.todo.add("Cập nhật dự toán", today, st.local);
+    st.pomodoro.start(st.wall - 183.0);
+    st.volume = crate::state::VolumeState {
+        level: 0.46,
+        muted: false,
+        known: true,
+    };
+    st.telemetry.cpu_pct = 18.0;
+    st.telemetry.ram_pct = 56.0;
+    st.telemetry.ram_total_gb = 32.0;
+    st.telemetry.net_down_kbps = 2475.0;
+    st.telemetry.net_up_kbps = 96.0;
+    render(&mut st, &mut input, false, 2, "office");
+    render(&mut st, &mut input, true, 2, "light");
+    st.ui.dashboard.choosing_timer = true;
+    render(&mut st, &mut input, false, 2, "timer");
+    st.ui.dashboard.choosing_timer = false;
+    if let Some(crate::events::AppEvent::Media(Some(mut m))) =
+        crate::sim::parse(r#"{"media":{"title":"Bản tin sáng","artist":"Kênh văn phòng","playing":true,"art":"square"}}"#)
+    {
+        m.app_name = "Podcast".into();
+        st.media = Some(m);
+    }
+    render(&mut st, &mut input, false, 2, "media");
+    st.media = None;
+    st.ui.dashboard.widgets = true;
+    render(&mut st, &mut input, false, 2, "widgets");
+    st.ui.dashboard.widgets = false;
+    st.page = PageKind::Clipboard;
+    st.clips.add("Bảng dự toán quý IV", 9700);
+    st.clips.add("Hà Nội\tĐà Nẵng\tTP. Hồ Chí Minh", 9900);
+    st.clips.add("Thông báo lịch họp\r\n    phòng Kinh doanh", 9990);
+    render(&mut st, &mut input, false, 2, "clipboard");
+    st.ui.clipboard.query = "Đà Nẵng".into();
+    let found = render(&mut st, &mut input, false, 2, "filtered");
+    assert!(!found.iter().any(|hit| hit.id == wid("clip.clear")));
+    assert!(found.iter().any(|hit| hit.id == wid_n("clip.row", 2)));
+    assert!(!found.iter().any(|hit| hit.id == wid_n("clip.row", 1)));
+    st.ui.clipboard.reset_filter();
+    st.ui.clipboard.tab = pages::clipboard::ClipTab::Notes;
+    st.store.notes.add("Chốt lịch họp sáng thứ Hai".into(), 9000);
+    render(&mut st, &mut input, false, 2, "notes");
+}
+
+#[test]
+fn office_buttons_dispatch_one_action_and_respect_disabled_pages() {
+    let mut st = fixture();
+    let mut input = Input::default();
+    let hits = render(&mut st, &mut input, false, 1, "");
+    for (key, cmd) in [
+        ("office.today", Command::SetPage(PageKind::Todo)),
+        ("office.toggle", Command::Pomodoro(PomodoroCmd::Toggle)),
+        ("office.focus", Command::SetPage(PageKind::Pomodoro)),
+        ("office.notes", Command::SetPage(PageKind::Clipboard)),
+        ("office.history", Command::SetPage(PageKind::Clipboard)),
+        ("office.shelf", Command::SetPage(PageKind::Shelf)),
+        ("office.capture", Command::StartCapture),
+    ] {
+        let id = wid(key);
+        let p = hits.iter().find(|h| h.id == id).unwrap().rect.center();
+        assert_eq!(hits.iter().rev().find(|h| h.rect.contains(p)).unwrap().id, id);
+        input.mouse = Some(p);
+        input.clicked = Some((id, MouseButton::Left));
+        render(&mut st, &mut input, false, 1, "");
+        assert_eq!(std::mem::take(&mut st.cmds), [cmd]);
+        if key == "office.notes" {
+            assert_eq!(st.ui.clipboard.tab, pages::clipboard::ClipTab::Sessions);
+        }
+        if key == "office.history" {
+            assert_eq!(st.ui.clipboard.tab, pages::clipboard::ClipTab::History);
+        }
+    }
+    input.clicked = Some((wid("office.widgets"), MouseButton::Left));
+    render(&mut st, &mut input, false, 1, "");
+    assert!(st.ui.dashboard.widgets);
+    st.ui.dashboard.widgets = false;
+    st.settings.pages.clipboard = false;
+    st.settings.pages.shelf = false;
+    st.settings.pages.todo = false;
+    st.settings.pages.pomodoro = false;
+    let hits = render(&mut st, &mut input, true, 1, "");
+    for key in [
+        "office.notes",
+        "office.history",
+        "office.today",
+        "office.toggle",
+        "office.focus",
+        "office.shelf",
+    ] {
+        assert!(!hits.iter().any(|h| h.id == wid(key)));
+    }
+    assert!(hits.iter().any(|h| h.id == wid("office.capture")));
+}
+
+#[test]
+fn clipboard_row_and_flatten_are_separate_and_do_not_move_on_hover() {
+    let mut st = fixture();
+    st.page = PageKind::Clipboard;
+    let id = st.clips.add("Tên\tSố lượng\r\nBút\t3", 9000).unwrap();
+    let mut input = Input::default();
+    let flat = wid_n("clip.flat", id);
+    let hits = render(&mut st, &mut input, false, 1, "");
+    let r = hits.iter().find(|h| h.id == flat).unwrap().rect;
+    input.mouse = Some(r.center());
+    input.clicked = Some((flat, MouseButton::Left));
+    let after = render(&mut st, &mut input, false, 1, "");
+    assert_eq!(after.iter().find(|h| h.id == flat).unwrap().rect, r);
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Clip(ClipCmd::CopyOneLine(id))]);
+    let row = wid_n("clip.row", id);
+    input.mouse = Some(hits.iter().find(|h| h.id == row).unwrap().rect.center());
+    input.clicked = Some((row, MouseButton::Left));
+    render(&mut st, &mut input, false, 1, "");
+    assert_eq!(st.cmds, [Command::Clip(ClipCmd::Copy(id))]);
+}
+
+#[test]
+fn export_mark_and_collapsed_states() {
+    if std::env::var_os("NAMIBAR_PREVIEWS").is_none() {
+        return;
+    }
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    let mut input = Input::default();
+    let mut hits = Vec::new();
+    for size in [16, 24, 32, 48, 64, 128, 256] {
+        let mut gfx = Gfx::software(96.0, HWND::default()).unwrap();
+        gfx.set_surface(size, size).unwrap();
+        {
+            let mut canvas = gfx.begin(RECT::default()).unwrap();
+            let mut ui = Ui::new(&mut canvas, &mut input, &mut hits, 100.0);
+            crate::settings_window::draw_brand_emblem(&mut ui, Rect::new(0.0, 0.0, size as f32, size as f32));
+        }
+        gfx.end().unwrap();
+        export(&gfx, &format!("mark-{size}"));
+    }
+    let mut gfx = Gfx::software(192.0, HWND::default()).unwrap();
+    gfx.set_surface(984, 128).unwrap();
+    {
+        let mut c = gfx.begin(RECT::default()).unwrap();
+        c.fill_rect(Rect::new(0.0, 0.0, 492.0, 64.0), Color::hex(0x132034));
+        let closed = Rect::new(38.0, 17.0, 150.0, 30.0);
+        let hud = Rect::new(232.0, 14.0, 220.0, 36.0);
+        c.notch(closed, 15.0, 0.0, Color::hex(0x101723), Some(Color::white(0.28)));
+        c.notch(hud, 18.0, 0.0, Color::hex(0x101723), Some(Color::white(0.28)));
+        let mut ui = Ui::new(&mut c, &mut input, &mut hits, 100.0);
+        crate::activities::update_closed_title(&mut st);
+        crate::activities::draw_closed(&mut ui, &mut st, closed);
+        crate::activities::draw_hud(&mut ui, hud, &crate::state::HudKind::Copied { image: false });
+    }
+    gfx.end().unwrap();
+    export(&gfx, "compact");
+}
+
+fn demo_sessions(provider: crate::services::sessions::Provider) -> Vec<crate::services::sessions::Session> {
+    use crate::services::sessions::{Provider, Session};
+    [
+        ("Dự toán quý I", "Tài chính", "102ac9"),
+        ("Chốt lịch họp tuần tới", "Văn phòng", "48bdc2"),
+        ("Báo cáo bán hàng tháng 12", "Kinh doanh", "e9c301"),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, (title, project, suffix))| Session {
+        provider,
+        id: format!("0188f111-abcd-1234-aabc-aabc00{suffix}"),
+        title: title.into(),
+        project: project.into(),
+        busy: provider == Provider::Claude && i == 0,
+    })
+    .collect()
+}
+
+#[test]
+fn session_picker_needs_confirmation_and_preserves_failed_drafts() {
+    use crate::pages::clipboard::ClipTab;
+    use crate::services::sessions::{Failure, Provider, Reply};
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    st.page = PageKind::Clipboard;
+    st.ui.clipboard.tab = ClipTab::Notes;
+    let note = "Nhớ đối chiếu dự toán với bảng giá mới trước buổi họp thứ Hai.";
+    let saved = st.store.notes.add(note.into(), 9000).unwrap();
+    let mut input = Input::default();
+    input.clicked = Some((wid_n("note.to_ai", saved), MouseButton::Left));
+    render(&mut st, &mut input, false, 1, "");
+    assert_eq!(st.ui.clipboard.tab, ClipTab::Sessions);
+    assert_eq!(st.ui.clipboard.note_draft, note);
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::LoadSessions(Provider::Codex)]);
+    let rows = demo_sessions(Provider::Codex);
+    st.ui
+        .sessions
+        .receive(Reply::List(Provider::Codex, Ok(rows.clone())), &mut st.ui.clipboard.note_draft);
+    input.clicked = Some((wid_n("ai.row", 0), MouseButton::Left));
+    let hits = render(&mut st, &mut input, false, 2, "sessions");
+    assert!(hits.iter().any(|h| h.id == wid("ai.review") && h.rect.h >= 32.0));
+    assert!(!hits.iter().any(|h| h.id == wid("ai.send")));
+    input.clicked = Some((wid("ai.draft"), MouseButton::Left));
+    input.just_pressed = true;
+    input.keys.push(crate::ui::KeyInput::Enter);
+    render(&mut st, &mut input, false, 1, "");
+    assert!(st.cmds.is_empty());
+    input.clicked = Some((wid("ai.review"), MouseButton::Left));
+    let review = render(&mut st, &mut input, false, 2, "review");
+    assert!(review.iter().any(|h| h.id == wid("ai.send")));
+    assert!(st.cmds.is_empty());
+    input.clicked = Some((wid("ai.send"), MouseButton::Left));
+    let sending = render(&mut st, &mut input, false, 1, "");
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::SendNote(rows[0].clone(), note.into())]);
+    assert!(!sending.iter().any(|h| h.id == wid("ai.send")));
+    st.ui
+        .sessions
+        .receive(Reply::Sent(Err(Failure::UnknownDelivery)), &mut st.ui.clipboard.note_draft);
+    assert_eq!(st.ui.clipboard.note_draft, note);
+    input.clicked = Some((wid("ai.claude"), MouseButton::Left));
+    render(&mut st, &mut input, false, 1, "");
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::LoadSessions(Provider::Claude)]);
+    let rows = demo_sessions(Provider::Claude);
+    st.ui
+        .sessions
+        .receive(Reply::List(Provider::Claude, Ok(rows.clone())), &mut st.ui.clipboard.note_draft);
+    for key in [wid_n("ai.row", 0), wid("ai.review")] {
+        input.clicked = Some((key, MouseButton::Left));
+        let hits = render(&mut st, &mut input, false, 1, "");
+        assert!(!hits.iter().any(|h| h.id == wid("ai.send")));
+    }
+    input.clicked = Some((wid_n("ai.row", 1), MouseButton::Left));
+    render(&mut st, &mut input, false, 2, "claude");
+    input.clicked = Some((wid("ai.review"), MouseButton::Left));
+    render(&mut st, &mut input, true, 2, "claude-review");
+    assert!(st.cmds.is_empty());
+    input.clicked = Some((wid("ai.send"), MouseButton::Left));
+    render(&mut st, &mut input, false, 1, "");
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::SendNote(rows[1].clone(), note.into())]);
+    st.ui.sessions.receive(Reply::Sent(Ok(())), &mut st.ui.clipboard.note_draft);
+    assert!(st.ui.clipboard.note_draft.is_empty());
+    assert_eq!(st.store.notes.items[0].text, note);
+}
+
+#[test]
+fn lower_panel_controls_timer_volume_and_quiet_independently() {
+    let mut st = fixture();
+    let mut input = Input::default();
+    st.volume.known = true;
+    input.clicked = Some((wid("info.mute"), MouseButton::Left));
+    render(&mut st, &mut input, false, 1, "");
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::SetMute(true)]);
+    input.clicked = Some((wid("info.quiet"), MouseButton::Left));
+    render(&mut st, &mut input, false, 1, "");
+    assert!(st.ui.dashboard.quiet);
+    input.clicked = Some((wid("info.timer"), MouseButton::Left));
+    render(&mut st, &mut input, false, 1, "");
+    assert!(st.ui.dashboard.choosing_timer);
+    input.clicked = Some((wid_n("timer.m", 15), MouseButton::Left));
+    render(&mut st, &mut input, false, 1, "");
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::QuickTimer(Some(15))]);
+    let d = &mut st.ui.dashboard;
+    d.choosing_timer = false;
+    d.timer_end = Some(st.wall + 900.0);
+    assert!(!d.finish_timer(st.wall + 899.0));
+    assert!(d.finish_timer(st.wall + 901.0));
+    assert!(!d.finish_timer(st.wall + 902.0));
+    assert!(d.timer_done && d.quiet);
+    input.clicked = Some((wid("info.timer"), MouseButton::Left));
+    render(&mut st, &mut input, false, 1, "");
+    assert_eq!(st.cmds, [Command::QuickTimer(None)]);
+}
+
+#[test]
+fn control_center_uses_real_commands_and_clips_offscreen_rows() {
+    use crate::pages::controls::OptionKey;
+    use crate::services::mixer::{Action, Channel, Output};
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    let mut input = Input::default();
+    st.ui.controls.open = true;
+    st.volume.known = true;
+    st.volume.level = 0.42;
+    st.ui.controls.level = Some(85);
+    st.ui.controls.reading = true;
+    st.ui.controls.audio.mic = Some(("demo-mic".into(), false));
+    for (name, level) in [("Chrome", 0.75), ("Teams", 0.95), ("Spotify", 0.42), ("", 0.63)] {
+        st.ui.controls.audio.apps.push(Channel {
+            id: format!("{name}-demo"),
+            name: name.into(),
+            level,
+            muted: false,
+        });
+    }
+    for (i, name) in [
+        "Loa màn hình (Display Audio)",
+        "Tai nghe (USB Audio)",
+        "Loa ngoài (High Definition Audio)",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        st.ui.controls.audio.outputs.push(Output {
+            id: i.to_string(),
+            name: name.into(),
+            current: i == 1,
+        });
+    }
+    if let Some(crate::events::AppEvent::Media(Some(mut m))) =
+        crate::sim::parse(r#"{"media":{"title":"Bản tin thị trường buổi sáng","artist":"Kênh văn phòng","playing":true,"art":"square"}}"#)
+    {
+        m.app_name = "Podcast".into();
+        m.can_play_pause = true;
+        m.art_color = Some(Color::hex(0x219B87));
+        let id = st.clips.add_image(840, 520, 564, 9940).unwrap();
+        st.clip_images.insert(
+            id,
+            crate::state::ClipImageData {
+                png: vec![],
+                thumb: m.art.clone().unwrap(),
+            },
+        );
+        st.media = Some(m);
+    }
+    st.clips.add("Kế hoạch tháng Một", 9970);
+    st.clips.add("Gửi báo giá trước 10 giờ", 9990);
+    let top = render(&mut st, &mut input, false, 2, "controls");
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Mixer(Action::Refresh)]);
+    assert!(top.iter().any(|h| h.id == wid("panel.mic")));
+    let anchors = notchneik_core::settings::NotchAnchor::ALL;
+    for (i, anchor) in anchors.into_iter().enumerate() {
+        let id = wid_n("prefs.anchor", i as u64);
+        assert!(top.iter().any(|h| h.id == id && h.rect.h >= 32.0));
+        let mut s = st.settings.clone();
+        s.offset_x = 20;
+        s.offset_y = 50;
+        OptionKey::Anchor(anchor).apply(&mut s);
+        assert_eq!((s.anchor, s.offset_x, s.offset_y), (anchor, 0, 0));
+        if i >= 3 {
+            assert_eq!(s.shape, notchneik_core::settings::NotchShape::Floating);
+        }
+    }
+    assert!(!top.iter().any(|h| h.id == wid("panel.auto")));
+    for (key, cmd) in [
+        ("panel.mic", Command::Mixer(Action::Mic("demo-mic".into(), true))),
+        ("prefs.title", Command::QuickOption(OptionKey::Title)),
+        ("panel.focus", Command::Pomodoro(PomodoroCmd::Toggle)),
+        ("panel.play", Command::Media(crate::commands::MediaCmd::PlayPause)),
+    ] {
+        let id = wid(key);
+        let r = top.iter().find(|h| h.id == id).unwrap().rect;
+        assert_eq!(top.iter().rev().find(|h| h.rect.contains(r.center())).unwrap().id, id);
+        input.clicked = Some((id, MouseButton::Left));
+        render(&mut st, &mut input, false, 1, "");
+        assert_eq!(std::mem::take(&mut st.cmds), [cmd]);
+    }
+    render(&mut st, &mut input, true, 2, "controls-light");
+    input.mouse = Some(Point::new(120.0, 240.0));
+    input.wheel = -20.0;
+    let lower = render(&mut st, &mut input, false, 1, "");
+    assert!(!lower.iter().any(|h| h.id == wid("panel.mic")));
+    assert!(lower.iter().any(|h| h.id == wid("panel.auto")));
+    assert_eq!(st.ui.controls.scroll[1], 0.0);
+    input.mouse = Some(Point::new(580.0, 288.0));
+    input.wheel = -20.0;
+    render(&mut st, &mut input, false, 2, "controls-bottom");
+    assert!(st.ui.controls.scroll[1] > 0.0);
+    st.ui.controls.fit(780.0, 592.0);
+    assert!(!st.ui.controls.wide);
+    st.ui.controls.scroll = [0.0; 2];
+    let narrow = render(&mut st, &mut input, false, 2, "controls-narrow");
+    assert!(narrow.iter().any(|h| h.id == wid_n("controls.tab", 1)));
+    input.clicked = Some((wid_n("controls.tab", 1), MouseButton::Left));
+    let settings = render(&mut st, &mut input, true, 2, "preferences");
+    assert!(settings.iter().any(|h| h.id == wid("prefs.title")));
+    assert!(!settings.iter().any(|h| h.id == wid("panel.mic")));
+    assert!(st.cmds.is_empty());
+}
+
+#[test]
+fn notification_motion_and_clicks() {
+    use crate::activities::{draw_capture_peek, draw_hud, draw_system_peek};
+    use crate::island::{Geom, Island};
+    use crate::state::{HudKind, PeekKind};
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    let mut input = Input::default();
+    let mut hits = Vec::new();
+    let movie = std::env::var_os("NAMIBAR_MOTION").is_some();
+    let mut gfx = Gfx::software(240.0, HWND::default()).unwrap();
+    gfx.set_surface(1000, 240).unwrap();
+    gfx.set_look(&look::SMOKE);
+    let compact = Geom::new(150.0, 30.0, 15.0);
+    let mut island = Island::new(compact);
+    island.snap_floating(true, 16.0);
+    let mut previous = 0;
+    let mut changing = false;
+    for n in 0..480 {
+        let now = n as f64 / 60.0;
+        let phase = match n {
+            24..=110 => 1,
+            136..=236 => 2,
+            264..=333 => 3,
+            355..=449 => 4,
+            _ => 0,
+        };
+        if phase != previous {
+            let target = match phase {
+                1 | 3 => Geom::new(220.0, 36.0, 18.0),
+                2 | 4 => Geom::new(310.0, 60.0, 26.0),
+                _ => compact,
+            };
+            island.set_target(target, now, true);
+            previous = phase;
+        }
+        island.step(1.0 / 60.0, now);
+        let body = island.body_rect_at(200.0);
+        assert!(body.x >= 0.0 && body.right() <= 400.0 && body.bottom() <= 96.0);
+        if !movie && !matches!(n,27..=92|140..=210|300|360..=438|479) {
+            continue;
+        }
+        {
+            let mut c = gfx
+                .begin(RECT {
+                    left: 0,
+                    top: 0,
+                    right: 1000,
+                    bottom: 240,
+                })
+                .unwrap();
+            c.fill_rect(Rect::new(0.0, 0.0, 400.0, 96.0), Color::hex(0x132034));
+            let radius = island.current().r;
+            c.notch(body, radius, 0.0, Color::black(1.0), Some(look::SMOKE.border));
+            c.push_shape_mask(body, radius, 0.0);
+            let k = island.content_alpha();
+            let xf = crate::gfx::scale_about(body.center(), 0.94 + 0.06 * k)
+                * windows::Foundation::Numerics::Matrix3x2::translation(0.0, -6.0 * (1.0 - k));
+            c.layered(body, k, xf, |c| {
+                hits.clear();
+                if n == 428 {
+                    input.clicked = Some((wid("capture.open"), MouseButton::Left));
+                }
+                if n == 429 {
+                    input.clicked = Some((wid("capture.dismiss"), MouseButton::Left));
+                }
+                let mut ui = Ui::new(c, &mut input, &mut hits, now);
+                match phase {
+                    1 => {
+                        let level = if n < 52 {
+                            28
+                        } else if n < 69 {
+                            49
+                        } else {
+                            68
+                        };
+                        draw_hud(&mut ui, body, &HudKind::Volume { level, muted: false });
+                        if (53..58).contains(&n) {
+                            changing |= ui.anim_requested();
+                        }
+                    }
+                    2 => draw_system_peek(
+                        &mut ui,
+                        body,
+                        &PeekKind::Memory {
+                            percent: 93,
+                            free_mb: 2240,
+                        },
+                    ),
+                    3 => draw_hud(&mut ui, body, &HudKind::Mic(true)),
+                    4 => draw_capture_peek(&mut ui, &mut st, body),
+                    _ => {
+                        crate::activities::update_closed_title(&mut st);
+                        crate::activities::draw_closed(&mut ui, &mut st, body);
+                    }
+                }
+            });
+            c.pop_shape_mask();
+        }
+        gfx.end().unwrap();
+        input.end_frame();
+        if n == 88 {
+            export(&gfx, "volume");
+        }
+        if n == 185 {
+            export(&gfx, "memory");
+        }
+        if n == 300 {
+            export(&gfx, "mic");
+        }
+        if n == 400 {
+            export(&gfx, "capture");
+        }
+        if movie {
+            export(&gfx, &format!("frame-{n:04}"));
+        }
+    }
+    assert!(changing && island.settled());
+    assert_eq!(st.cmds, [Command::OpenCapture, Command::DismissCapture]);
+}
+
+#[test]
+fn switch_animation_moves_in_the_middle_and_comes_to_rest() {
+    let mut gfx = Gfx::software(96.0, HWND::default()).unwrap();
+    gfx.set_surface(100, 100).unwrap();
+    let mut input = Input::default();
+    let mut hits = Vec::new();
+    let mut intermediate = false;
+    let id = wid("fixture.switch");
+    for i in 0..65 {
+        let mut c = gfx
+            .begin(RECT {
+                left: 0,
+                top: 0,
+                right: 100,
+                bottom: 100,
+            })
+            .unwrap();
+        let mut ui = Ui::new(&mut c, &mut input, &mut hits, i as f64 / 60.0);
+        let n = ui.motion(id, if i == 0 { 0.0 } else { 1.0 }, 0.0, true);
+        if i > 0 && (0.1..0.9).contains(&n) {
+            intermediate = true;
+        }
+        if i == 64 {
+            assert_eq!(n, 1.0);
+            assert!(!ui.anim_requested());
+        }
+        gfx.end().unwrap();
+    }
+    assert!(intermediate);
+}
