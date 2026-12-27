@@ -1,44 +1,93 @@
 //! Dịch vụ giám sát hệ thống nền (CPU, RAM, GPU VRAM, tốc độ mạng).
-//! Chỉ chạy khi bật cả công tắc Telemetry và trang Dashboard.
+//! Chỉ chạy khi bật cả công tắc Telemetry và trang Dashboard; khi thanh đóng thì
+//! chỉ đọc RAM, 5 giây một lần, và không vẽ lại gì.
 
 use crate::events::{AppEvent, EventSink};
+use crate::pages::dashboard::ALERT_RESET_PCT;
 use notchneik_core::telemetry::{cpu_percent, TelemetrySnapshot};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::cell::Cell;
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
+use windows::core::Interface;
 use windows::Win32::Foundation::FILETIME;
 use windows::Win32::Graphics::Dxgi::{
     CreateDXGIFactory1, IDXGIAdapter3, IDXGIFactory1, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, DXGI_QUERY_VIDEO_MEMORY_INFO,
 };
-use windows::Win32::NetworkManagement::IpHelper::{GetIfTable, MIB_IFTABLE};
+use windows::Win32::NetworkManagement::IpHelper::{FreeMibTable, GetIfTable2, MIB_IF_TABLE2};
 use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows::Win32::System::Threading::GetSystemTimes;
 
-const MIB_IF_TYPE_LOOPBACK: u32 = 24;
+/// Nhịp lấy mẫu đầy đủ khi bảng đang mở.
+const OPEN_EVERY: Duration = Duration::from_secs(2);
+/// Nhịp khi thanh đóng: chỉ đọc RAM cho cảnh báo sắp đầy bộ nhớ (cảnh báo cần
+/// các mẫu cách nhau không quá 6 s, xem `MemoryAlert`).
+const CLOSED_EVERY: Duration = Duration::from_secs(5);
+/// Khoảng đo đầu tiên sau khi mở, đủ để tính % CPU và tốc độ mạng.
+const FIRST_SAMPLE: Duration = Duration::from_millis(500);
+
+#[derive(Default)]
+struct Control {
+    stop: bool,
+    open: bool,
+}
+
+#[derive(Default)]
+struct Shared {
+    control: Mutex<Control>,
+    changed: Condvar,
+}
+
+impl Shared {
+    fn update(&self, f: impl FnOnce(&mut Control)) {
+        f(&mut self.control.lock().unwrap_or_else(|p| p.into_inner()));
+        self.changed.notify_all();
+    }
+
+    /// Ngủ tối đa `dur`; dậy sớm khi dừng hoặc khi `open` khác `was_open`.
+    /// Trả về None nếu phải dừng, ngược lại là trạng thái mở hiện tại.
+    fn wait(&self, dur: Duration, was_open: bool) -> Option<bool> {
+        let guard = self.control.lock().unwrap_or_else(|p| p.into_inner());
+        let (c, _) = self
+            .changed
+            .wait_timeout_while(guard, dur, |c| !c.stop && c.open == was_open)
+            .unwrap_or_else(|p| p.into_inner());
+        (!c.stop).then_some(c.open)
+    }
+}
 
 pub struct TelemetryService {
-    stop: Arc<AtomicBool>,
+    shared: Arc<Shared>,
+    open: Cell<bool>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl TelemetryService {
     pub fn start(sink: EventSink) -> std::io::Result<Self> {
-        let stop = Arc::new(AtomicBool::new(false));
-        let flag = Arc::clone(&stop);
+        let shared = Arc::new(Shared::default());
+        let s = Arc::clone(&shared);
         let thread = std::thread::Builder::new()
             .name("notchneik-telemetry".into())
-            .spawn(move || worker_main(sink, flag))?;
+            .spawn(move || worker_main(sink, s))?;
         Ok(Self {
-            stop,
+            shared,
+            open: Cell::new(false),
             thread: Some(thread),
         })
+    }
+
+    /// Báo bảng đang mở hay đóng. Gọi mỗi khung hình được: chỉ đánh thức luồng
+    /// khi có thay đổi.
+    pub fn set_open(&self, open: bool) {
+        if self.open.replace(open) != open {
+            self.shared.update(|c| c.open = open);
+        }
     }
 }
 
 impl Drop for TelemetryService {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
+        self.shared.update(|c| c.stop = true);
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }
@@ -73,96 +122,144 @@ fn sample_ram() -> (f32, f32, f32) {
     (ms.dwMemoryLoad as f32, used as f32, total as f32)
 }
 
+/// Tổng byte nhận và gửi của các card mạng thật. Bảng của Windows liệt kê thêm
+/// các lớp lọc và card ảo mang cùng số byte; cộng cả chúng thì tốc độ bị nhân lên.
 fn sample_net_bytes() -> Option<(u64, u64)> {
-    let mut size = 0u32;
-    let _ = unsafe { GetIfTable(None, &mut size, false) };
-    if size == 0 || size > 4 * 1024 * 1024 {
+    const HARDWARE_INTERFACE: u8 = 1;
+    let mut table: *mut MIB_IF_TABLE2 = std::ptr::null_mut();
+    if unsafe { GetIfTable2(&mut table) }.is_err() || table.is_null() {
         return None;
     }
-    let mut buf = vec![0u8; size as usize];
-    let rc = unsafe { GetIfTable(Some(buf.as_mut_ptr() as *mut MIB_IFTABLE), &mut size, false) };
-    if rc != 0 {
-        return None;
+    let total = unsafe {
+        let rows = std::slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize);
+        let total = rows
+            .iter()
+            .filter(|r| r.InterfaceAndOperStatusFlags._bitfield & HARDWARE_INTERFACE != 0)
+            .fold((0u64, 0u64), |(rx, tx), r| {
+                (rx.saturating_add(r.InOctets), tx.saturating_add(r.OutOctets))
+            });
+        FreeMibTable(table as *const std::ffi::c_void);
+        total
+    };
+    Some(total)
+}
+
+/// Bộ nhớ GPU của card đầu tiên. Giữ lại factory giữa các lần đọc và chỉ tạo
+/// lại khi Windows báo danh sách card đã đổi.
+#[derive(Default)]
+struct GpuMemory {
+    source: Option<(IDXGIFactory1, IDXGIAdapter3)>,
+}
+
+impl GpuMemory {
+    fn percent(&mut self) -> Option<f32> {
+        if !self.source.as_ref().is_some_and(|(f, _)| unsafe { f.IsCurrent() }.as_bool()) {
+            self.source = Self::open();
+        }
+        let (_, adapter) = self.source.as_ref()?;
+        let mut info = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
+        unsafe { adapter.QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut info) }.ok()?;
+        if info.Budget == 0 {
+            return None;
+        }
+        Some(((info.CurrentUsage as f64 / info.Budget as f64) * 100.0).clamp(0.0, 100.0) as f32)
     }
-    let table = unsafe { &*(buf.as_ptr() as *const MIB_IFTABLE) };
-    let count = table.dwNumEntries as usize;
-    let row_size = std::mem::size_of_val(&table.table[0]);
-    let base = table.table.as_ptr();
-    let max_rows = (buf.len().saturating_sub(std::mem::size_of::<u32>())) / row_size.max(1);
-    let mut rx_total = 0u64;
-    let mut tx_total = 0u64;
-    for i in 0..count.min(max_rows) {
-        let row = unsafe { &*base.add(i) };
-        if row.dwType == MIB_IF_TYPE_LOOPBACK {
+
+    fn open() -> Option<(IDXGIFactory1, IDXGIAdapter3)> {
+        let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1() }.ok()?;
+        let adapter = unsafe { factory.EnumAdapters1(0) }.ok()?.cast().ok()?;
+        Some((factory, adapter))
+    }
+}
+
+fn worker_main(sink: EventSink, shared: Arc<Shared>) {
+    crate::services::background_thread();
+    let mut gpu = GpuMemory::default();
+    let mut last = TelemetrySnapshot::default();
+    let mut open = false;
+    let mut told_high = false;
+    loop {
+        if !open {
+            // Đóng: không ai xem số liệu. Chỉ báo về luồng UI khi RAM cao, và
+            // thêm một lần khi RAM hạ xuống để cảnh báo được đặt lại.
+            gpu = GpuMemory::default();
+            (last.ram_pct, last.ram_used_gb, last.ram_total_gb) = sample_ram();
+            let high = last.ram_pct > ALERT_RESET_PCT;
+            if high || told_high {
+                sink.send(AppEvent::Telemetry(last));
+            }
+            told_high = high;
+            match shared.wait(CLOSED_EVERY, false) {
+                Some(o) => open = o,
+                None => return,
+            }
             continue;
         }
-        rx_total = rx_total.saturating_add(row.dwInOctets as u64);
-        tx_total = tx_total.saturating_add(row.dwOutOctets as u64);
-    }
-    Some((rx_total, tx_total))
-}
-
-fn sample_gpu_vram_pct() -> Option<f32> {
-    use windows::core::Interface;
-    let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1().ok()? };
-    let adapter = unsafe { factory.EnumAdapters1(0).ok()? };
-    let adapter3: IDXGIAdapter3 = adapter.cast().ok()?;
-    let mut info = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
-    unsafe {
-        adapter3.QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut info).ok()?;
-    }
-    if info.Budget == 0 {
-        return None;
-    }
-    Some(((info.CurrentUsage as f64 / info.Budget as f64) * 100.0).clamp(0.0, 100.0) as f32)
-}
-
-fn worker_main(sink: EventSink, stop: Arc<AtomicBool>) {
-    crate::services::background_thread();
-    let mut prev_cpu = sample_cpu();
-    let mut prev_net = sample_net_bytes();
-    let mut prev_t = Instant::now();
-
-    while !stop.load(Ordering::Relaxed) {
-        for _ in 0..20 {
-            if stop.load(Ordering::Relaxed) {
-                return;
+        let mut prev_cpu = sample_cpu();
+        let mut prev_net = sample_net_bytes();
+        let mut prev_t = Instant::now();
+        let mut pause = FIRST_SAMPLE;
+        loop {
+            match shared.wait(pause, true) {
+                Some(true) => {}
+                Some(false) => {
+                    open = false;
+                    break;
+                }
+                None => return,
             }
-            std::thread::sleep(Duration::from_millis(100));
+            pause = OPEN_EVERY;
+            let dt = prev_t.elapsed().as_secs_f32().max(0.1);
+            prev_t = Instant::now();
+
+            let cur_cpu = sample_cpu();
+            if let (Some((pi, pk, pu)), Some((i, k, u))) = (prev_cpu, cur_cpu) {
+                last.cpu_pct = cpu_percent(pi, pk, pu, i, k, u);
+            }
+            prev_cpu = cur_cpu;
+
+            (last.ram_pct, last.ram_used_gb, last.ram_total_gb) = sample_ram();
+
+            let cur_net = sample_net_bytes();
+            (last.net_down_kbps, last.net_up_kbps) = match (prev_net, cur_net) {
+                (Some((pr, pt)), Some((r, t))) => (r.saturating_sub(pr) as f32 / 1024.0 / dt, t.saturating_sub(pt) as f32 / 1024.0 / dt),
+                _ => (0.0, 0.0),
+            };
+            prev_net = cur_net;
+
+            last.gpu_vram_pct = gpu.percent();
+            told_high = last.ram_pct > ALERT_RESET_PCT;
+            sink.send(AppEvent::Telemetry(last));
         }
-        let now = Instant::now();
-        let dt = now.duration_since(prev_t).as_secs_f32().max(0.1);
-        prev_t = now;
+    }
+}
 
-        let cur_cpu = sample_cpu();
-        let cpu_pct = match (prev_cpu, cur_cpu) {
-            (Some((pi, pk, pu)), Some((i, k, u))) => cpu_percent(pi, pk, pu, i, k, u),
-            _ => 0.0,
-        };
-        prev_cpu = cur_cpu;
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-        let (ram_pct, ram_used_gb, ram_total_gb) = sample_ram();
+    #[test]
+    fn opening_wakes_the_sampler_and_stopping_ends_it() {
+        let shared = Arc::new(Shared::default());
+        assert_eq!(shared.wait(Duration::from_millis(1), false), Some(false));
+        let s = Arc::clone(&shared);
+        let t = std::thread::spawn(move || (s.wait(Duration::from_secs(60), false), s.wait(Duration::from_secs(60), true)));
+        shared.update(|c| c.open = true);
+        std::thread::sleep(Duration::from_millis(20));
+        shared.update(|c| c.stop = true);
+        let (first, second) = t.join().unwrap();
+        // Tín hiệu dừng có thể tới trước khi luồng kịp dậy lần đầu.
+        assert!(matches!(first, Some(true) | None));
+        assert_eq!(second, None);
+    }
 
-        let cur_net = sample_net_bytes();
-        let (net_down_kbps, net_up_kbps) = match (prev_net, cur_net) {
-            (Some((pr, pt)), Some((r, t))) => {
-                let dr = r.saturating_sub(pr) as f32 / 1024.0 / dt;
-                let dt_b = t.saturating_sub(pt) as f32 / 1024.0 / dt;
-                (dr, dt_b)
-            }
-            _ => (0.0, 0.0),
-        };
-        prev_net = cur_net;
-
-        let gpu_vram_pct = sample_gpu_vram_pct();
-        sink.send(AppEvent::Telemetry(TelemetrySnapshot {
-            cpu_pct,
-            ram_pct,
-            ram_used_gb,
-            ram_total_gb,
-            gpu_vram_pct,
-            net_down_kbps,
-            net_up_kbps,
-        }));
+    #[test]
+    fn network_and_memory_can_be_read() {
+        let (a, b) = (sample_net_bytes(), sample_net_bytes());
+        if let (Some(a), Some(b)) = (a, b) {
+            assert!(b.0 >= a.0 && b.1 >= a.1, "bộ đếm 64 bit không lùi");
+        }
+        let (pct, used, total) = sample_ram();
+        assert!(pct > 0.0 && used > 0.0 && total >= used);
     }
 }

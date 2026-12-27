@@ -561,6 +561,14 @@ fn draw_closed_disc(ui: &mut Ui, m: &crate::state::MediaSession, c: Point, now: 
 
 /// Khung ảnh bìa/thumbnail trên notch đóng và bán kính bo góc (dùng cho hiệu ứng bay chuyển tiếp).
 pub fn closed_art_rect(st: &AppState, body: Rect) -> Option<(Rect, f32)> {
+    if side_pill(st) {
+        let c = side_art_center(side_rect(st, body));
+        if let Some(m) = closed_video(st) {
+            return m.art.is_some().then(|| (Rect::from_center(c, SIDE_THUMB.0, SIDE_THUMB.1), 4.0));
+        }
+        let m = st.media.as_ref().filter(|m| !m.is_video())?;
+        return has_track_art(m).then(|| (Rect::from_center(c, DISC_R * 2.0, DISC_R * 2.0), DISC_R));
+    }
     let cy = body.center().y;
     if let Some(m) = closed_video(st) {
         if m.art.is_some() {
@@ -579,6 +587,92 @@ pub fn closed_art_rect(st: &AppState, body: Rect) -> Option<(Rect, f32)> {
     }
 }
 
+/// Closed pill when the bar sits at the middle of the left or right edge: upright, so it
+/// covers a narrow strip of the page beside it instead of 150 dp of text.
+pub const SIDE_PILL: crate::island::Geom = crate::island::Geom::new(44.0, 98.0, 22.0);
+/// How far (dp) the bar may be dragged off the edge and still count as beside it.
+const SIDE_REACH: i32 = 24;
+
+pub fn beside_edge(st: &AppState) -> bool {
+    let s = &st.settings;
+    s.shape == notchneik_core::settings::NotchShape::Floating
+        && s.anchor.row() == 1
+        && s.anchor.column() != 1
+        && s.offset_x.abs() <= SIDE_REACH
+}
+
+/// Upright pill, unless something that needs a line of text is showing.
+pub fn side_pill(st: &AppState) -> bool {
+    beside_edge(st) && !st.recording.active && !disc_only(st) && st.closed_title.shown.is_empty()
+}
+
+/// The upright pill inside an outline that may still be shrinking: hugs the screen edge.
+fn side_rect(st: &AppState, body: Rect) -> Rect {
+    let w = body.w.min(SIDE_PILL.w + 4.0);
+    let x = if st.settings.anchor.column() == 0 {
+        body.x
+    } else {
+        body.right() - w
+    };
+    Rect::new(x, body.center().y - SIDE_PILL.h * 0.5, w, SIDE_PILL.h)
+}
+
+fn side_art_center(r: Rect) -> Point {
+    Point::new(r.center().x, r.y + 21.0)
+}
+
+fn draw_side_pill(ui: &mut Ui, st: &AppState, body: Rect) {
+    let r = side_rect(st, body);
+    let cx = r.center().x;
+    let art = side_art_center(r);
+    let video = closed_video(st);
+    let media = st.media.as_ref().filter(|m| !m.is_video());
+    if st.media.is_some() && st.hide_music_art {
+        // The cover is flying to or from the Music page.
+    } else if let Some(img) = video.and_then(|m| m.art.as_ref()) {
+        ui.c.image(img, Rect::from_center(art, SIDE_THUMB.0, SIDE_THUMB.1), 4.0);
+    } else if let Some(m) = media {
+        draw_closed_disc(ui, m, art, st.now);
+    } else if st.power.has_battery {
+        draw_battery_ring(ui, &st.power, art);
+    } else {
+        crate::settings_window::draw_brand_emblem(ui, Rect::from_center(art, 17.0, 17.0));
+    }
+    let time = winfmt::time_short(&st.local, st.settings.time_format);
+    let (hour, minute) = side_clock(&time);
+    let style = TextStyle::new(15.0)
+        .weight(Weight::Semibold)
+        .tabular()
+        .center()
+        .color(palette::TEXT);
+    ui.c.text(hour, Rect::new(r.x, r.y + 35.0, r.w, 18.0), &style);
+    ui.c.text(minute, Rect::new(r.x, r.y + 52.0, r.w, 18.0), &style.color(palette::TEXT_DIM));
+    let foot = Point::new(cx, r.bottom() - 17.0);
+    if let Some(m) = st.media.as_ref().filter(|_| st.settings.equalizer) {
+        draw_equalizer(ui, foot, m.is_playing(), st.now);
+    } else if st.settings.pages.pomodoro && st.pomodoro.is_running() {
+        draw_focus_ring(ui, st, foot);
+    } else {
+        ui.c.fill_rrect(Rect::from_center(foot, 14.0, 2.5), 1.25, Color::white(0.28));
+    }
+}
+
+/// Hour and minute of a formatted time ("16:05", "4:05 PM").
+fn side_clock(time: &str) -> (&str, &str) {
+    let (hour, rest) = time.split_once(':').unwrap_or((time, ""));
+    (hour.trim(), rest.split_whitespace().next().unwrap_or(""))
+}
+
+fn draw_focus_ring(ui: &mut Ui, st: &AppState, point: Point) {
+    let tint = if ui.c.look().light {
+        Color::hex(0x6741A6)
+    } else {
+        Color::hex(0xC2A8FF)
+    };
+    ui.c.ring(point, 7.5, 1.7, st.pomodoro.progress(st.wall), tint.with_alpha(0.25), tint);
+    ui.c.fill_circle(point, 2.0, tint);
+}
+
 pub fn disc_only(st: &AppState) -> bool {
     st.settings.disc_only && !st.recording.active && st.media.as_ref().is_some_and(|m| !m.is_video())
 }
@@ -587,6 +681,10 @@ pub fn disc_only(st: &AppState) -> bool {
 /// (chấm đỏ nhấp nháy, MM:SS, nút Tạm dừng/Tiếp tục và Dừng).
 pub fn draw_closed(ui: &mut Ui, st: &mut AppState, body: Rect) {
     if body.h < 16.0 {
+        return;
+    }
+    if side_pill(st) {
+        draw_side_pill(ui, st, body);
         return;
     }
     let cy = body.center().y;
@@ -709,14 +807,7 @@ pub fn draw_closed(ui: &mut Ui, st: &mut AppState, body: Rect) {
     if let Some(m) = st.media.as_ref().filter(|_| st.settings.equalizer) {
         draw_equalizer(ui, Point::new(body.right() - 19.0, cy), m.is_playing(), st.now);
     } else if st.settings.pages.pomodoro && st.pomodoro.is_running() {
-        let point = Point::new(body.right() - 19.0, cy);
-        let tint = if ui.c.look().light {
-            Color::hex(0x6741A6)
-        } else {
-            Color::hex(0xC2A8FF)
-        };
-        ui.c.ring(point, 7.5, 1.7, st.pomodoro.progress(st.wall), tint.with_alpha(0.25), tint);
-        ui.c.fill_circle(point, 2.0, tint);
+        draw_focus_ring(ui, st, Point::new(body.right() - 19.0, cy));
     } else if !st.power.has_battery && st.media.is_none() {
         crate::settings_window::draw_brand_emblem(ui, Rect::from_center(Point::new(body.right() - 19.0, cy), 17.0, 17.0));
     }
@@ -727,6 +818,8 @@ pub const CLOSED_SIDE: f32 = 30.0;
 /// Tương tự khi có ảnh thu nhỏ của video, và kích thước của ảnh đó.
 pub const CLOSED_VIDEO_SIDE: f32 = 52.0;
 const CLOSED_THUMB: (f32, f32) = (35.5, 20.0);
+/// The video thumbnail on the upright pill.
+const SIDE_THUMB: (f32, f32) = (30.0, 17.0);
 /// Chiều rộng mặc định và tối đa của notch khi đóng.
 pub const CLOSED_W: f32 = 150.0;
 pub const CLOSED_MAX_W: f32 = 420.0;
@@ -1045,6 +1138,13 @@ fn hud_value_layout(value_w: f32) -> (f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_upright_clock_splits_both_time_formats() {
+        assert_eq!(side_clock("16:05"), ("16", "05"));
+        assert_eq!(side_clock("4:05 PM"), ("4", "05"));
+        assert_eq!(side_clock(""), ("", ""));
+    }
 
     #[test]
     fn browser_without_metadata_uses_vinyl_instead_of_app_icon() {

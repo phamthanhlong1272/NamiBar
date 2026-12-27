@@ -230,6 +230,13 @@ impl Services {
         }
     }
 
+    /// Bảng đang mở hay đóng: giám sát hệ thống chỉ đo đầy đủ khi có người xem.
+    pub fn set_open(&self, open: bool) {
+        if let Some(t) = &self.telemetry {
+            t.set_open(open);
+        }
+    }
+
     /// Yêu cầu làm mới dữ liệu Thời tiết ngay.
     pub fn refresh_weather(&self) {
         if let Some(w) = &self.weather {
