@@ -635,6 +635,12 @@ pub struct TodoSettings {
     pub alerts: bool,
     #[serde(deserialize_with = "or_u32::<_, 10>")]
     pub snooze_min: u32,
+    /// Tự hỏi Claude mỗi sáng xem hôm nay nên làm gì. Dùng hạn mức của tài khoản nên mặc định tắt.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub ai_daily: bool,
+    /// Cho Claude đọc cả ghi chú đã lưu trên máy.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub ai_notes: bool,
 }
 
 impl Default for TodoSettings {
@@ -642,6 +648,8 @@ impl Default for TodoSettings {
         Self {
             alerts: true,
             snooze_min: 10,
+            ai_daily: false,
+            ai_notes: false,
         }
     }
 }

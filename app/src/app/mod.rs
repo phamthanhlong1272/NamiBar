@@ -549,6 +549,8 @@ pub struct App {
     task_alerts: TaskAlerts,
     /// Lời nhắc uống nước gần nhất (để không lặp lại, D46).
     last_water_reminder: Option<LocalDateTime>,
+    /// Các lần tự hỏi Claude trong ngày.
+    assist_tries: assist::DailyTries,
     sink: EventSink,
     /// Các luồng dịch vụ (media, âm lượng, lời bài hát); được giải phóng trong `shutdown`.
     services: Option<services::Services>,
@@ -760,6 +762,7 @@ impl App {
             water_queue: ReminderQueue::default(),
             task_alerts: TaskAlerts::default(),
             last_water_reminder: None,
+            assist_tries: Default::default(),
             sink,
             services: None,
             rx,
@@ -906,6 +909,7 @@ impl App {
         // Kiểm tra công việc trước: nếu đến hạn cùng lúc, nhắc uống nước phải chờ (D75).
         self.check_tasks();
         self.check_water();
+        self.maybe_plan_day();
         self.schedule_rest();
         self.request_frame();
     }
@@ -1231,6 +1235,7 @@ impl App {
     }
 }
 
+mod assist;
 mod commands;
 mod frame;
 mod helpers;

@@ -758,6 +758,7 @@ impl App {
                 self.pomodoro_tick();
                 self.check_tasks();
                 self.check_water();
+                self.maybe_plan_day();
                 self.maybe_auto_check_update();
             }
             TIMER_POMODORO => {
@@ -948,6 +949,7 @@ impl App {
                 self.st.ui.sessions.receive(result, &mut self.st.ui.clipboard.note_draft);
                 self.request_frame();
             }
+            AppEvent::Assist(reply) => self.assist_reply(reply),
             AppEvent::Update(status) => {
                 let restart = matches!(status, notchneik_core::updater::UpdateStatus::ReadyToInstall { .. });
                 self.st.update = status;

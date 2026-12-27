@@ -96,9 +96,16 @@ fn tasks(ui: &mut Ui, st: &mut AppState, r: Rect) {
     } else {
         tf!("Today · {done}/{total} done", "Hôm nay · xong {done}/{total}")
     };
+    let ideas = st.store.assist.items.len();
+    let heading = if ideas > 0 && next.is_some() {
+        format!("{heading} · AI +{ideas}")
+    } else {
+        heading
+    };
     let detail = match (next, next.and_then(|e| e.time)) {
         (Some(e), Some(time)) if !overdue => format!("{}  {}", fmt_time(time), e.title),
         (Some(e), _) => e.title.to_owned(),
+        (None, _) if ideas > 0 => tf!("Claude suggests {ideas}", "Claude gợi ý {ideas} việc"),
         (None, _) if total == 0 => t!("Add a task", "Thêm việc cần làm").to_owned(),
         (None, _) => t!("All done for today", "Đã xong việc hôm nay").to_owned(),
     };

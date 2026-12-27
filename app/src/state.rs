@@ -329,6 +329,7 @@ pub struct PageUiState {
     pub music: crate::pages::music::MusicUi,
     pub lyrics: crate::pages::lyrics::LyricsUi,
     pub todo: crate::pages::todo::TodoUi,
+    pub assist: crate::pages::assist::AssistUi,
     pub planner: crate::pages::planner::PlannerUi,
     pub shelf: crate::pages::shelf::ShelfUi,
     pub clipboard: crate::pages::clipboard::ClipUi,

@@ -60,6 +60,22 @@ pub enum TodoCmd {
     DeleteList(u32),
 }
 
+/// Gợi ý việc bằng Claude (`data.json`, `store.assist`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AssistCmd {
+    /// Hỏi hôm nay nên làm gì.
+    Plan,
+    /// Tách việc từ đoạn văn bản này.
+    Split(String),
+    Accept(u64),
+    AcceptAll,
+    Dismiss(u64),
+    /// Tự hỏi mỗi sáng.
+    SetDaily(bool),
+    /// Cho đọc ghi chú đã lưu.
+    SetNotes(bool),
+}
+
 /// Các lệnh thao tác với Shelf (`data.json`, `store.shelf`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum ShelfCmd {
@@ -142,6 +158,7 @@ pub enum Command {
     /// Bật hoặc tắt lời nhắc uống nước và lưu cài đặt.
     SetWaterReminders(bool),
     Todo(TodoCmd),
+    Assist(AssistCmd),
     Shelf(ShelfCmd),
     /// Mở trình lập kế hoạch, kèm tác vụ này trong trình chỉnh sửa nếu có.
     OpenPlanner(Option<u64>),

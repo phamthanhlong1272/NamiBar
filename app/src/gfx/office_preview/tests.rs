@@ -621,3 +621,65 @@ fn switch_animation_moves_in_the_middle_and_comes_to_rest() {
     }
     assert!(intermediate);
 }
+
+#[test]
+fn claude_panel_asks_before_sending_and_adds_only_picked_tasks() {
+    use crate::commands::AssistCmd;
+    use crate::pages::assist::AssistPhase;
+    use crate::services::sessions::assist::AssistError;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    st.page = PageKind::Todo;
+    let today = Date::of(&st.local);
+    st.store.todo.add("Cập nhật dự toán", Some(today), st.local);
+    let late = st.store.todo.add("Gửi báo giá", Some(today.add_days(-1)), st.local).unwrap();
+    let mut input = Input::default();
+    render(&mut st, &mut input, false, 2, "todo");
+    assert_eq!(pages::open_height(st.page, &st), pages::PAGE_H);
+    let click = |st: &mut AppState, input: &mut Input, id, name: &str| {
+        input.clicked = Some((id, MouseButton::Left));
+        let hits = render(st, input, false, 2, name);
+        (hits, std::mem::take(&mut st.cmds))
+    };
+    let (_, cmds) = click(&mut st, &mut input, wid("todo.assist"), "assist-intro");
+    assert!(cmds.is_empty(), "opening the panel sends nothing");
+    assert_eq!(pages::open_height(st.page, &st), pages::assist::OPEN_H);
+    let (_, cmds) = click(&mut st, &mut input, wid("assist.plan"), "");
+    assert_eq!(cmds, [Command::Assist(AssistCmd::Plan)]);
+    let text = "Chào anh, nhờ anh gọi lại cho bên in lúc 3h chiều mai và gửi file logo trước thứ Sáu giúp em nhé.";
+    st.clips.add(text, 9900);
+    let (hits, cmds) = click(&mut st, &mut input, wid("assist.split"), "assist-preview");
+    assert!(cmds.is_empty() && hits.iter().any(|h| h.id == wid("assist.send")));
+    let (_, cmds) = click(&mut st, &mut input, wid("assist.send"), "");
+    assert_eq!(cmds, [Command::Assist(AssistCmd::Split(text.into()))]);
+    st.ui.assist.preview = Default::default();
+    st.ui.assist.phase = AssistPhase::Running;
+    let (_, cmds) = click(&mut st, &mut input, wid("assist.plan"), "assist-running");
+    assert!(cmds.is_empty(), "one request at a time");
+    st.ui.assist.phase = AssistPhase::Error(AssistError::SignedOut);
+    render(&mut st, &mut input, false, 2, "assist-error");
+    st.ui.assist.phase = AssistPhase::Idle;
+    let reply = serde_json::json!({"tasks": [
+        {"title": "", "task_id": late, "date": null, "time": "10:30", "reason": "Quá hạn từ hôm qua"},
+        {"title": "Gọi lại cho bên in", "task_id": null, "date": "2026-12-29", "time": "15:00", "reason": "Khách nhắn nhờ gọi lại chiều mai"},
+        {"title": "Soát bảng lương tháng 12", "task_id": null, "date": null, "time": null, "reason": "Phiên Claude Code Tài chính còn dở"},
+        {"title": "Đặt phòng họp", "task_id": null, "date": null, "time": null, "reason": "Có trong ghi chú"}
+    ]});
+    assert_eq!(st.store.assist.receive(&reply, false, &st.store.todo, today), Some(4));
+    let hits = render(&mut st, &mut input, false, 2, "assist");
+    render(&mut st, &mut input, true, 2, "assist-light");
+    let body = Rect::new(16.0, 12.0, pages::PAGE_W, pages::assist::OPEN_H);
+    assert!(hits
+        .iter()
+        .filter(|h| h.id == wid("assist.all"))
+        .all(|h| h.rect.bottom() <= body.bottom()));
+    let second = st.store.assist.items[1].id;
+    let (_, cmds) = click(&mut st, &mut input, wid_n("assist.add", second), "");
+    assert_eq!(cmds, [Command::Assist(AssistCmd::Accept(second))]);
+    let (_, cmds) = click(&mut st, &mut input, wid_n("assist.skip", second), "");
+    assert_eq!(cmds, [Command::Assist(AssistCmd::Dismiss(second))]);
+    let (_, cmds) = click(&mut st, &mut input, wid("assist.all"), "");
+    assert_eq!(cmds, [Command::Assist(AssistCmd::AcceptAll)]);
+    st.page = PageKind::Dashboard;
+    render(&mut st, &mut input, false, 2, "assist-home");
+}

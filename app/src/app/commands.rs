@@ -829,6 +829,7 @@ impl App {
                     shell::open_url(&url);
                 }
                 Command::Todo(c) => self.todo_cmd(c),
+                Command::Assist(c) => self.assist_cmd(c),
                 Command::Shelf(c) => self.shelf_cmd(c),
                 Command::OpenPlanner(task) => self.open_planner(task),
                 Command::OpenSettings => {
