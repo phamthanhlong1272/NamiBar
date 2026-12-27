@@ -513,6 +513,7 @@ impl App {
         }
         self.schedule_pomodoro();
         self.schedule_lyrics_deadline();
+        self.sync_strip();
 
         // Quyết định xem đồng hồ khung hình có chạy tiếp không. Chuyển động
         // thật chạy ở tần số đầy đủ; khung hình nền (bộ cân bằng âm thanh) chạy
@@ -1040,6 +1041,7 @@ impl App {
     /// hiển thị Pomodoro bị hoãn cùng các thông báo đang chờ.
     pub(super) fn set_fullscreen(&mut self, on: bool) {
         self.fullscreen = on;
+        self.sync_strip();
         if on {
             if self.planner_open {
                 self.close_planner(false);

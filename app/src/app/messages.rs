@@ -458,6 +458,7 @@ impl App {
             }
             self.tray_retries = 0;
             self.try_add_tray();
+            self.strip_changed_around();
             return Some(LRESULT(0));
         }
         match msg {
@@ -603,6 +604,7 @@ impl App {
             WM_DISPLAYCHANGE | WM_SETTINGCHANGE => {
                 self.refresh_monitor();
                 self.refresh_skin();
+                self.strip_changed_around();
                 None
             }
             WM_TIMECHANGE => {
@@ -687,6 +689,7 @@ impl App {
                 unsafe {
                     let _ = KillTimer(self.hwnd, TIMER_SERVICES);
                 }
+                self.apply_strip_setting();
                 if self.services.is_none() {
                     let s = services::Services::start(&self.sink, &needs(&self.st.settings));
                     s.set_lyrics_options(
@@ -711,6 +714,7 @@ impl App {
                 }
                 self.finish_begin_capture();
             }
+            TIMER_STRIP => self.end_strip_alert(),
             TIMER_LYRICS => {
                 unsafe {
                     let _ = KillTimer(self.hwnd, TIMER_LYRICS);
@@ -744,6 +748,7 @@ impl App {
                 }
             }
             TIMER_MINUTE => {
+                self.strip_changed_around();
                 self.check_quick_timer();
                 self.schedule_minute_timer();
                 // Lưới an toàn cho chế độ nghỉ: đề phòng có thao tác mà Raw Input
@@ -1266,8 +1271,10 @@ impl App {
                     self.set_fullscreen(on);
                 }
             }
+            AppEvent::TaskbarRoom(room) => self.strip_room(room),
             AppEvent::Foreground => {
                 if !self.fullscreen {
+                    self.strip_changed_around();
                     self.raise();
                     if self.st.settings.notices.app_open
                         && !self.st.ui.dashboard.quiet

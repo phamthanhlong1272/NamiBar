@@ -78,7 +78,7 @@ pub fn draw_equalizer(ui: &mut Ui, c: Point, playing: bool, now: f64) {
 }
 
 // Các chuỗi của lời nhắc uống nước.
-const WATER_TITLE: Text = Text::new("Time to drink some water", "Đến giờ uống nước");
+pub const WATER_TITLE: Text = Text::new("Time to drink some water", "Đến giờ uống nước");
 const DRINK: Text = Text::new("Drink", "Uống");
 const OF: Text = Text::new("of", "/");
 const TODAY: Text = Text::new("today", "hôm nay");

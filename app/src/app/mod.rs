@@ -127,6 +127,8 @@ const SAVE_FLUSH: std::time::Duration = std::time::Duration::from_secs(3);
 const TIMER_NET: usize = 15;
 /// Trả bộ nhớ không dùng cho Windows sau khi thanh đóng một lúc.
 const TIMER_TRIM: usize = 30;
+/// Thông báo trên dải taskbar hết hạn.
+const TIMER_STRIP: usize = 31;
 /// Đủ lâu để không làm chậm lần mở lại ngay sau đó.
 const TRIM_MS: u32 = 5 * 60 * 1000;
 /// Thời lượng hiển thị một HUD; HUD cùng loại sẽ đặt lại thời gian (D92).
@@ -619,6 +621,8 @@ pub struct App {
     /// Thời điểm con trỏ rời khỏi làm đóng notch gần nhất.
     left_at: f64,
     tray: Option<Tray>,
+    /// Dải thông tin trên taskbar, khi đang bật.
+    strip: Option<strip::StripState>,
     tray_retries: u32,
     taskbar_created_msg: u32,
     /// Lần khởi chạy đầu tiên với tệp cài đặt này: khóa Run được đặt theo đúng cấu hình.
@@ -804,6 +808,7 @@ impl App {
             outgoing: None,
             left_at: f64::NEG_INFINITY,
             tray: None,
+            strip: None,
             tray_retries: 0,
             taskbar_created_msg,
             first_run,
@@ -870,7 +875,7 @@ impl App {
         if self.st.settings.hide_in_capture {
             window::hide_in_capture(self.hwnd, true);
         }
-        if self.st.settings.hide_fullscreen || self.st.settings.notices.app_open {
+        if needs_foreground(&self.st.settings) {
             match services::fullscreen::FullscreenWatcher::start(self.helper, self.sink.clone()) {
                 Ok(w) => self.fullscreen_watch = Some(w),
                 Err(e) => pwarn!("fullscreen: service not started ({e})"),
@@ -1258,6 +1263,7 @@ mod interaction;
 mod messages;
 mod notices;
 mod placement;
+mod strip;
 #[cfg(test)]
 mod tests;
 mod tools;

@@ -247,7 +247,14 @@ pub(super) fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
     let rows = p.card(
         ui,
         ctl,
-        &[RowKind::Plain, RowKind::Plain, RowKind::Plain, RowKind::TwoLine, RowKind::TwoLine],
+        &[
+            RowKind::Plain,
+            RowKind::Plain,
+            RowKind::Plain,
+            RowKind::TwoLine,
+            RowKind::TwoLine,
+            RowKind::TwoLine,
+        ],
     );
     let n = &mut s.notices;
     switch_row(
@@ -302,6 +309,19 @@ pub(super) fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
         t!("Notifications from other programs", "Thông báo từ chương trình khác"),
         Some(t!("Sent with the NamiBar.exe notify command", "Gửi bằng lệnh NamiBar.exe notify")),
         &mut n.scripts,
+    );
+    switch_row(
+        ui,
+        ctl,
+        rows[5],
+        "set.n.taskbar",
+        Some((Icon::Monitor, palette::AURORA_SKY)),
+        t!("Show on the taskbar", "Hiện trên taskbar"),
+        Some(t!(
+            "Alerts, music and the next task, beside the clock",
+            "Thông báo, nhạc và việc sắp tới, cạnh đồng hồ"
+        )),
+        &mut n.taskbar,
     );
     p.header(ui, ctl, "HUD");
     let rows = p.card(ui, ctl, &[RowKind::Plain; 5]);

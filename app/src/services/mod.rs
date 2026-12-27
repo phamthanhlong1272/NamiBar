@@ -32,6 +32,7 @@ pub mod screenshot;
 pub mod sessions;
 pub mod shelf_worker;
 pub mod sound;
+pub mod taskbar;
 pub mod telemetry;
 pub mod updater;
 pub mod weather;

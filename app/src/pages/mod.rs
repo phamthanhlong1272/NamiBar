@@ -231,7 +231,7 @@ pub fn enabled_pages(p: &notchneik_core::settings::PageToggles) -> Vec<PageKind>
     ordered_pages(p).into_iter().filter(|k| page_on(*k, p)).collect()
 }
 
-fn page_on(k: PageKind, p: &notchneik_core::settings::PageToggles) -> bool {
+pub fn page_on(k: PageKind, p: &notchneik_core::settings::PageToggles) -> bool {
     match k {
         PageKind::Music => p.music,
         PageKind::Pomodoro => p.pomodoro,

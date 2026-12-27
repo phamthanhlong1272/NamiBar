@@ -504,6 +504,11 @@ pub(super) fn system_log_name(kind: &PeekKind) -> &'static str {
     }
 }
 
+/// Có phần nào cần biết cửa sổ tiền cảnh vừa đổi hay có ứng dụng toàn màn hình.
+pub(super) fn needs_foreground(s: &Settings) -> bool {
+    s.hide_fullscreen || s.notices.app_open || s.notices.taskbar
+}
+
 /// Thông báo có phải là lời nhắc (uống nước hoặc "Time's up") kèm nút bấm và hàng đợi không.
 pub(super) fn is_reminder(kind: &PeekKind) -> bool {
     matches!(

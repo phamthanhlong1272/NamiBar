@@ -218,6 +218,19 @@ pub fn take_layered_reset() -> bool {
     LAYERED_RESET.with(|f| f.replace(false))
 }
 
+/// Chạy `f` cho một cửa sổ khác mà không đụng tới cờ báo vẽ lại của notch.
+pub fn keep_layered_reset<R>(f: impl FnOnce() -> R) -> R {
+    let pending = take_layered_reset();
+    let r = f();
+    LAYERED_RESET.with(|l| l.set(pending));
+    r
+}
+
+/// Ẩn một cửa sổ vừa tạo (chưa vẽ gì) khỏi ảnh chụp màn hình.
+pub fn leave_out_of_capture(h: HWND) -> bool {
+    keep_layered_reset(|| unsafe { set_window_affinity(h, WDA_EXCLUDEFROMCAPTURE) })
+}
+
 unsafe fn set_window_affinity(h: HWND, want: WINDOW_DISPLAY_AFFINITY) -> bool {
     let verify = || {
         let mut got = 0u32;
