@@ -1,6 +1,7 @@
 //! Anchor the visible pill, not the fixed-size transparent renderer window.
 use super::*;
 use notchneik_core::settings::{NotchAnchor, NotchShape};
+use notchneik_core::spring::Spring;
 
 pub(super) fn placed(area: Rect, g: Geom, anchor: NotchAnchor, shift: Point, gap: f32) -> Rect {
     let inset = 12.0;
@@ -21,6 +22,86 @@ pub(super) fn placed(area: Rect, g: Geom, anchor: NotchAnchor, shift: Point, gap
         g.w,
         g.h,
     )
+}
+
+/// Smallest open page plus its gap, dock and margins must fit: the user's size
+/// setting is reduced on small or highly scaled screens instead of being cut off.
+pub(super) fn fitted_dpi(dpi: u32, scale: f32, work: RECT) -> f32 {
+    let wanted = dpi as f32 * scale;
+    let w = (work.right - work.left) as f32 / (pages::PAGE_W + 24.0);
+    let h = (work.bottom - work.top) as f32 / (pages::OFFICE_H + 64.0);
+    wanted.min(w.min(h) * 96.0).max(48.0)
+}
+
+/// Where content is anchored inside the moving outline: 0 = left/top, 1 = right/bottom.
+pub(super) fn anchor_fraction(anchor: NotchAnchor, floating: bool, dock_held: bool) -> (f32, f32) {
+    let ay = match (floating, dock_held) {
+        (false, _) => 0.0,
+        (_, true) => 1.0,
+        _ => anchor.row() as f32 * 0.5,
+    };
+    (anchor.column() as f32 * 0.5, ay)
+}
+
+/// Space the open panel and its dock are about to cover while the outline is still moving.
+pub(super) fn opening_zone(target: Rect) -> Rect {
+    Rect::new(target.x, target.y, target.w, target.h + DOCK_STRIP)
+}
+
+/// Gap plus tab bar below an open panel (dp).
+pub(super) const DOCK_STRIP: f32 = 48.0;
+/// How long the area of the previous page keeps the bar open after the page shrinks away.
+const PAGE_GRACE_S: f64 = 2.5;
+
+/// Keeps the bar usable while pages of different heights replace each other.
+pub(super) struct PageHold {
+    /// Middle row: bottom edge of the panel (work-area dp), so the tab bar stays under the pointer.
+    bottom: Option<f32>,
+    /// Vertical distance still to travel after `bottom` is let go (dp).
+    lift: Spring,
+    /// Area of the page just replaced (work-area dp) and when it stops counting.
+    grace: Option<(Rect, f64)>,
+}
+
+impl Default for PageHold {
+    fn default() -> Self {
+        Self {
+            bottom: None,
+            lift: Spring::smooth(0.0),
+            grace: None,
+        }
+    }
+}
+
+impl PageHold {
+    pub(super) fn held(&self) -> bool {
+        self.bottom.is_some()
+    }
+    pub(super) fn moving(&self) -> bool {
+        !self.lift.is_settled()
+    }
+    pub(super) fn step(&mut self, dt: f32) {
+        self.lift.step(dt);
+    }
+    pub(super) fn reset(&mut self) {
+        *self = Self::default();
+    }
+    fn y(&self, free: Rect) -> f32 {
+        match self.bottom {
+            Some(b) => b - free.h,
+            None => free.y + self.lift.value,
+        }
+    }
+    /// Let go of the dock without a jump: `free` is the unheld place of the current outline.
+    fn release(&mut self, free: Rect) {
+        if let Some(b) = self.bottom.take() {
+            self.lift.snap(b - free.h - free.y);
+            self.lift.set_target(0.0);
+        }
+    }
+    fn in_grace(&self, p: Point, now: f64) -> bool {
+        self.grace.is_some_and(|(r, until)| now < until && r.contains(p))
+    }
 }
 
 fn drag_location(area: Rect, g: Geom, desired: Point, gap: f32) -> (NotchAnchor, i32, i32) {
@@ -58,13 +139,75 @@ impl App {
         )
     }
 
-    pub(super) fn placed_body(&self, g: Geom, gap: f32) -> Rect {
-        let s = self.gfx.scale();
+    /// Place of `g` in the work area (dp) when no page is being held.
+    fn free_place(&self, g: Geom, gap: f32) -> Rect {
         let cfg = &self.st.settings;
         let y = if cfg.shape == NotchShape::Floating { cfg.offset_y } else { 0 };
-        let target = placed(self.work_area(), g, cfg.anchor, Point::new(cfg.offset_x as f32, y as f32), gap);
-        let ox = (self.surface.x - self.monitor.work.left) as f32 / s;
-        let oy = (self.surface.y - self.monitor.top()) as f32 / s;
+        placed(self.work_area(), g, cfg.anchor, Point::new(cfg.offset_x as f32, y as f32), gap)
+    }
+
+    /// Origin of the window inside the work area (dp).
+    fn surface_origin(&self) -> Point {
+        let s = self.gfx.scale();
+        Point::new(
+            (self.surface.x - self.monitor.work.left) as f32 / s,
+            (self.surface.y - self.monitor.top()) as f32 / s,
+        )
+    }
+
+    /// The outline is about to change size while open. Remember what the pointer was on, so
+    /// the bar neither closes nor pulls its tabs away from under the pointer.
+    pub(super) fn hold_page(&mut self) {
+        let (Some(p), true) = (self.cursor_dip(), self.expanded && self.hovering) else {
+            return;
+        };
+        let o = self.surface_origin();
+        let body = self.island.body_rect_at(self.cx);
+        let was = opening_zone(self.placed_body(self.island.target(), self.island.top_gap()));
+        self.page_hold.grace = Some((was.offset(o.x, o.y), clock::mono() + PAGE_GRACE_S));
+        let on_dock = self.st.ui.header.dock_hit.is_some_and(|r| r.contains(p)) && p.y >= body.bottom();
+        let cfg = &self.st.settings;
+        if on_dock && cfg.shape == NotchShape::Floating && cfg.anchor.row() == 1 && !self.page_hold.held() {
+            self.page_hold.lift.snap(0.0);
+            self.page_hold.bottom = Some(body.bottom() + o.y);
+        }
+    }
+
+    pub(super) fn release_page(&mut self) {
+        if self.page_hold.held() {
+            let free = self.free_place(self.island.current(), self.island.top_gap());
+            self.page_hold.release(free);
+        }
+        self.page_hold.grace = None;
+    }
+
+    /// Areas outside the click mask that still count as being on the open bar: where it is
+    /// about to be, the closed pill it grew from, and the page it just replaced.
+    pub(super) fn keeps_open(&self, p: Point) -> bool {
+        if !self.expanded {
+            return false;
+        }
+        let o = self.surface_origin();
+        let at = Point::new(p.x + o.x, p.y + o.y);
+        let pill = self.free_place(self.geom_for(&Mode::Closed), top_gap_for(&Mode::Closed, &self.st));
+        pill.contains(at)
+            || self.page_hold.in_grace(at, clock::mono())
+            || (!self.island.settled() && opening_zone(self.target_hover_rect()).contains(p))
+    }
+
+    /// Where a page is laid out: its final place, so it stands still while the outline moves.
+    pub(super) fn content_rect(&self, mode: &Mode, body: Rect) -> Rect {
+        match mode {
+            Mode::Open(_) | Mode::Lyrics | Mode::Planner => self.placed_body(self.island.target(), self.island.top_gap()),
+            _ => body,
+        }
+    }
+
+    pub(super) fn placed_body(&self, g: Geom, gap: f32) -> Rect {
+        let s = self.gfx.scale();
+        let mut target = self.free_place(g, gap);
+        target.y = self.page_hold.y(target).max(0.0);
+        let Point { x: ox, y: oy } = self.surface_origin();
         let x = (target.x - ox).clamp(0.0, (self.surface.w as f32 / s - g.w).max(0.0));
         let room = 48.0 * ((g.h - 60.0) / 85.0).clamp(0.0, 1.0);
         let y = (target.y - oy).clamp(0.0, (self.surface.h as f32 / s - g.h - room).max(0.0));
@@ -108,6 +251,7 @@ impl App {
             (y + dy - self.monitor.top()) as f32 / s,
         );
         let (a, ox, oy) = drag_location(self.work_area(), self.island.current(), desired, crate::island::FLOATING_TOP_GAP);
+        self.page_hold.reset();
         let cfg = &mut self.st.settings;
         cfg.shape = NotchShape::Floating;
         cfg.anchor = a;
@@ -156,5 +300,103 @@ mod tests {
             let actual = placed(area, g, a, Point::new(x as f32, y as f32), 8.0);
             assert!((p.x - actual.x).abs() <= 0.51 && (p.y - actual.y).abs() <= 0.51);
         }
+    }
+
+    #[test]
+    fn small_and_highly_scaled_screens_still_fit_a_page() {
+        for (w, h, dpi) in [
+            (1366, 720, 96),
+            (1366, 696, 168),
+            (1920, 1008, 192),
+            (1280, 680, 144),
+            (1080, 1872, 144),
+            (3840, 2052, 216),
+        ] {
+            for user in [0.8, 1.15, 1.6] {
+                let work = RECT {
+                    left: 0,
+                    top: 0,
+                    right: w,
+                    bottom: h,
+                };
+                let s = fitted_dpi(dpi, user, work) / 96.0;
+                assert!(s <= dpi as f32 / 96.0 * user + 1e-4, "never larger than asked");
+                let area = Rect::new(0.0, 0.0, w as f32 / s, h as f32 / s);
+                for a in NotchAnchor::ALL {
+                    let page = placed(area, Geom::new(pages::PAGE_W, pages::OFFICE_H, 32.0), a, Point::new(0.0, 0.0), 8.0);
+                    assert!(page.x >= 0.0 && page.right() <= area.w, "{w}x{h} {a:?}");
+                    assert!(page.y >= 0.0 && page.bottom() + DOCK_STRIP <= area.h + 0.01, "{w}x{h} {a:?}");
+                }
+            }
+        }
+        // An ordinary screen keeps the size the user chose.
+        let hd = RECT {
+            left: 0,
+            top: 0,
+            right: 1920,
+            bottom: 1032,
+        };
+        assert_eq!(fitted_dpi(96, 1.15, hd), 96.0 * 1.15);
+    }
+
+    #[test]
+    fn a_held_page_keeps_its_dock_and_lets_go_without_a_jump() {
+        let area = Rect::new(0.0, 0.0, 1600.0, 900.0);
+        let at = |h: f32| placed(area, Geom::new(460.0, h, 32.0), NotchAnchor::MiddleLeft, Point::new(0.0, 0.0), 8.0);
+        let (home, music) = (at(336.0), at(156.0));
+        assert_eq!(home.bottom() - music.bottom(), 90.0, "without a hold the tabs move away");
+        let mut hold = PageHold {
+            bottom: Some(home.bottom()),
+            ..Default::default()
+        };
+        for h in [336.0, 280.0, 200.0, 156.0] {
+            assert_eq!(hold.y(at(h)) + h, home.bottom(), "tabs stand still while the page shrinks");
+        }
+        let before = hold.y(music);
+        hold.release(music);
+        assert!((hold.y(music) - before).abs() < 0.01, "no jump on release");
+        assert!(hold.moving());
+        let mut last = hold.y(music);
+        for _ in 0..240 {
+            hold.step(1.0 / 60.0);
+            let y = hold.y(music);
+            assert!(y <= last + 1e-3, "glides one way");
+            last = y;
+        }
+        assert!(!hold.moving());
+        assert_eq!(hold.y(music), music.y);
+    }
+
+    #[test]
+    fn the_replaced_page_counts_as_inside_for_a_while() {
+        let old = Rect::new(100.0, 8.0, 460.0, 384.0);
+        let hold = PageHold {
+            grace: Some((old, 10.0)),
+            ..Default::default()
+        };
+        let on_old_dock = Point::new(300.0, 370.0);
+        assert!(hold.in_grace(on_old_dock, 9.0));
+        assert!(!hold.in_grace(on_old_dock, 10.0), "ends");
+        assert!(!hold.in_grace(Point::new(300.0, 500.0), 9.0), "only over the old page");
+    }
+
+    #[test]
+    fn the_pill_under_the_pointer_opens_over_it_at_the_bottom() {
+        let area = Rect::new(0.0, 0.0, 1600.0, 900.0);
+        for a in [NotchAnchor::BottomLeft, NotchAnchor::BottomCenter, NotchAnchor::BottomRight] {
+            let pill = placed(area, Geom::new(150.0, 30.0, 15.0), a, Point::new(0.0, 0.0), 8.0);
+            let page = placed(area, Geom::new(460.0, 336.0, 32.0), a, Point::new(0.0, 0.0), 8.0);
+            assert!(!page.contains(pill.center()), "the page itself opens above the pointer");
+            assert!(opening_zone(page).contains(pill.center()), "{a:?}: pointer lands on the tab bar");
+        }
+    }
+
+    #[test]
+    fn content_grows_from_the_docked_edge() {
+        assert_eq!(anchor_fraction(NotchAnchor::TopCenter, true, false), (0.5, 0.0));
+        assert_eq!(anchor_fraction(NotchAnchor::BottomRight, true, false), (1.0, 1.0));
+        assert_eq!(anchor_fraction(NotchAnchor::MiddleLeft, true, false), (0.0, 0.5));
+        assert_eq!(anchor_fraction(NotchAnchor::MiddleLeft, true, true), (0.0, 1.0));
+        assert_eq!(anchor_fraction(NotchAnchor::TopLeft, false, false), (0.0, 0.0));
     }
 }

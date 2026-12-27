@@ -687,6 +687,8 @@ pub struct App {
     art_morph: Option<ArtMorph>,
     /// Pointer and the visible bar's screen origin when dragging began, in pixels.
     drag_island: Option<(POINT, i32, i32)>,
+    /// Holds the open bar in place while its page changes size.
+    page_hold: placement::PageHold,
     /// Trạng thái gần nhất của Kính mờ DWM gốc `(enabled, tint_alpha)` để không gọi lặp.
     native_frost_state: Option<(bool, u8)>,
     /// Phiên quay video MP4 màn hình đang chạy.
@@ -712,7 +714,7 @@ impl App {
     ) -> Result<Self> {
         let monitor = window::pick_monitor(&settings.monitor);
         // Kích thước notch trong cài đặt nhân với hệ số tỉ lệ của màn hình.
-        let gfx = Gfx::new(monitor.dpi as f32 * settings.scale, hwnd)?;
+        let gfx = Gfx::new(placement::fitted_dpi(monitor.dpi, settings.scale, monitor.work), hwnd)?;
         let rest_after = settings.mascot_after_s as f64;
         let mut st = AppState::new(settings, store);
         if st.settings.keep_clipboard {
@@ -832,6 +834,7 @@ impl App {
             tray_open_due: None,
             art_morph: None,
             drag_island: None,
+            page_hold: placement::PageHold::default(),
             native_frost_state: None,
             recorder: None,
             record_border: None,
@@ -1066,7 +1069,8 @@ impl App {
     /// Đổi renderer sang `dpi` và định cỡ lại cửa sổ theo tỉ lệ đó.
     pub(super) fn set_dpi(&mut self, dpi: u32) {
         // Kích thước notch trong cài đặt nhân với hệ số tỉ lệ của màn hình.
-        self.gfx.set_dpi(dpi as f32 * self.st.settings.scale);
+        self.gfx
+            .set_dpi(placement::fitted_dpi(dpi, self.st.settings.scale, self.monitor.work));
         services::media::set_art_scale(self.gfx.scale());
         self.layout_surface();
     }

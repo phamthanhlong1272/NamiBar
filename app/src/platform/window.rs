@@ -381,6 +381,46 @@ impl MonitorInfo {
     }
 }
 
+/// Work area minus an auto-hide taskbar `thick` px deep on `edge` (`ABE_*`). Windows leaves
+/// such a taskbar out of the work area, so a bar docked there would sit on its icons. The
+/// top edge is left alone: the classic notch hangs from it.
+fn clear_of_taskbar(work: RECT, mon: RECT, edge: u32, thick: i32) -> RECT {
+    use windows::Win32::UI::Shell::{ABE_BOTTOM, ABE_LEFT, ABE_RIGHT};
+    let mut r = work;
+    // A taskbar never takes a third of the screen; ignore a rectangle that makes no sense.
+    if thick <= 0 || thick * 3 > (mon.bottom - mon.top).min(mon.right - mon.left) {
+        return r;
+    }
+    match edge {
+        ABE_BOTTOM => r.bottom = r.bottom.min(mon.bottom - thick),
+        ABE_LEFT => r.left = r.left.max(mon.left + thick),
+        ABE_RIGHT => r.right = r.right.min(mon.right - thick),
+        _ => {}
+    }
+    r
+}
+
+fn without_hidden_taskbars(work: RECT, mon: RECT) -> RECT {
+    use windows::Win32::UI::Shell::{SHAppBarMessage, ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABM_GETAUTOHIDEBAREX, APPBARDATA};
+    let mut out = work;
+    for edge in [ABE_BOTTOM, ABE_LEFT, ABE_RIGHT] {
+        let mut data = APPBARDATA {
+            cbSize: std::mem::size_of::<APPBARDATA>() as u32,
+            uEdge: edge,
+            rc: mon,
+            ..Default::default()
+        };
+        let bar = HWND(unsafe { SHAppBarMessage(ABM_GETAUTOHIDEBAREX, &mut data) } as *mut core::ffi::c_void);
+        let mut r = RECT::default();
+        if bar.is_invalid() || unsafe { GetWindowRect(bar, &mut r) }.is_err() {
+            continue;
+        }
+        let thick = if edge == ABE_BOTTOM { r.bottom - r.top } else { r.right - r.left };
+        out = clear_of_taskbar(out, mon, edge, thick);
+    }
+    out
+}
+
 pub fn monitor_info(hmon: HMONITOR) -> Option<MonitorInfo> {
     unsafe {
         let mut mi = MONITORINFO {
@@ -395,7 +435,7 @@ pub fn monitor_info(hmon: HMONITOR) -> Option<MonitorInfo> {
         Some(MonitorInfo {
             handle: hmon.0 as isize,
             rect: mi.rcMonitor,
-            work: mi.rcWork,
+            work: without_hidden_taskbars(mi.rcWork, mi.rcMonitor),
             dpi: dx.max(96),
         })
     }
@@ -935,5 +975,25 @@ mod tests {
         assert!(off, "WDA_NONE must restore cleanly");
         assert!(!vis_after_on && !vis_after_off, "hidden window must stay hidden");
         assert!(!pending || !layered_reset_pending());
+    }
+
+    #[test]
+    fn a_hidden_taskbar_keeps_its_strip_free() {
+        use windows::Win32::UI::Shell::{ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP};
+        let mon = RECT {
+            left: -1920,
+            top: 0,
+            right: 0,
+            bottom: 1080,
+        };
+        assert_eq!(clear_of_taskbar(mon, mon, ABE_BOTTOM, 48).bottom, 1032);
+        assert_eq!(clear_of_taskbar(mon, mon, ABE_LEFT, 62).left, -1858);
+        assert_eq!(clear_of_taskbar(mon, mon, ABE_RIGHT, 62).right, -62);
+        assert_eq!(clear_of_taskbar(mon, mon, ABE_TOP, 48), mon, "the classic notch hangs from the top");
+        // Already excluded, or nonsense: nothing changes.
+        let work = RECT { bottom: 1000, ..mon };
+        assert_eq!(clear_of_taskbar(work, mon, ABE_BOTTOM, 48), work);
+        assert_eq!(clear_of_taskbar(mon, mon, ABE_BOTTOM, 0), mon);
+        assert_eq!(clear_of_taskbar(mon, mon, ABE_BOTTOM, 1080), mon);
     }
 }

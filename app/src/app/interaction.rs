@@ -47,9 +47,7 @@ impl App {
     /// Con trỏ hiện tại có nằm trên vùng bắt chuột (thân, vai, thanh tab tách rời)
     /// hoặc vùng đích của notch đang mở dở hay không.
     pub(super) fn cursor_over_notch(&self) -> bool {
-        self.cursor_dip().is_some_and(|p| {
-            self.hit_mask().contains(p) || (!self.island.settled() && self.expanded && self.target_hover_rect().contains(p))
-        })
+        self.cursor_dip().is_some_and(|p| self.hit_mask().contains(p) || self.keeps_open(p))
     }
 
     /// Con trỏ vừa rời khỏi phần bắt chuột của cửa sổ.
