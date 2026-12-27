@@ -125,6 +125,10 @@ const BIG_STORE: usize = 256 * 1024;
 const SAVE_FLUSH: std::time::Duration = std::time::Duration::from_secs(3);
 /// Xác nhận mất Internet (`NetWatch::due`, D95).
 const TIMER_NET: usize = 15;
+/// Trả bộ nhớ không dùng cho Windows sau khi thanh đóng một lúc.
+const TIMER_TRIM: usize = 30;
+/// Đủ lâu để không làm chậm lần mở lại ngay sau đó.
+const TRIM_MS: u32 = 5 * 60 * 1000;
 /// Thời lượng hiển thị một HUD; HUD cùng loại sẽ đặt lại thời gian (D92).
 const HUD_S: f64 = 1.5;
 /// Thời lượng một thông báo (uống nước hoặc "Time's up") nếu không chạm vào.
@@ -869,6 +873,7 @@ impl App {
         // việc tạo chúng (COM, WinRT, các luồng) không tranh chấp với nó.
         unsafe {
             SetTimer(self.hwnd, TIMER_SERVICES, SERVICES_DELAY_MS, None);
+            SetTimer(self.hwnd, TIMER_TRIM, TRIM_MS, None);
             if services::updater::ENABLED {
                 SetTimer(self.hwnd, TIMER_UPDATE_CHECK, UPDATE_CHECK_DELAY_MS, None);
             }

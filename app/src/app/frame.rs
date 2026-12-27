@@ -259,6 +259,9 @@ impl App {
         self.glass
             .sync(copy_on, self.hwnd, &self.sink, self.monitor.handle, window_px, &mut self.gfx);
         self.glass.set_pace(&prefs, self.expanded, !self.island.settled());
+        if let Some(s) = &self.services {
+            s.set_open(self.expanded);
+        }
         let mut glass_fading = false;
         let mut glass_flip_due = None;
         let glass_ready = match tuning.filter(|_| copy_on) {

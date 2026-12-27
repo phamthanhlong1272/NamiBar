@@ -904,6 +904,23 @@ fn clock_thread(s: Arc<ClockShared>, hwnd: SendHwnd) {
     }
 }
 
+/// Trả các trang nhớ không còn dùng (ảnh, phông, dữ liệu lúc khởi động) cho
+/// Windows. Trang nào cần lại sẽ được nạp lại khi chạm tới. Ghi mức RAM trước và
+/// sau vào log để đo được trên máy thật.
+pub fn trim_memory() {
+    use windows::Win32::System::ProcessStatus::{K32EmptyWorkingSet, K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    use windows::Win32::System::Threading::GetCurrentProcess;
+    let used_mb = || {
+        let mut c = PROCESS_MEMORY_COUNTERS::default();
+        let size = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+        let _ = unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, size) };
+        c.WorkingSetSize / (1024 * 1024)
+    };
+    let before = used_mb();
+    let _ = unsafe { K32EmptyWorkingSet(GetCurrentProcess()) };
+    crate::pinfo!("memory: working set {before} MB -> {} MB after idling", used_mb());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

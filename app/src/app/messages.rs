@@ -905,6 +905,14 @@ impl App {
                 }
                 self.try_add_tray();
             }
+            TIMER_TRIM => {
+                unsafe {
+                    let _ = KillTimer(self.hwnd, TIMER_TRIM);
+                }
+                if !self.expanded {
+                    window::trim_memory();
+                }
+            }
             TIMER_GPU_IDLE => {
                 unsafe {
                     let _ = KillTimer(self.hwnd, TIMER_GPU_IDLE);
@@ -928,7 +936,7 @@ impl App {
         // Việc lưu dữ liệu không làm đổi gì trên màn hình: không cần vẽ khung hình (O32).
         if !matches!(
             id,
-            TIMER_SAVE | TIMER_SAVE_SETTINGS | TIMER_WAKE | TIMER_SERVICES | TIMER_UPDATE_CHECK | TIMER_CAPTURE_DELAY
+            TIMER_SAVE | TIMER_SAVE_SETTINGS | TIMER_WAKE | TIMER_SERVICES | TIMER_UPDATE_CHECK | TIMER_CAPTURE_DELAY | TIMER_TRIM
         ) {
             self.request_frame();
         }

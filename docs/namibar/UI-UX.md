@@ -48,6 +48,11 @@ Cùng một đoạn nhiều dòng có thể cần giữ nguyên hàng cột, ho�
 - Nút tròn điều hướng đến nhóm tương ứng. Mỗi cột cuộn độc lập. Vùng bấm ngoài khung nội dung được cắt theo cùng hình chữ nhật với phần vẽ.
 - Lò xo của thanh được dùng cho chuyển động cuộn, công tắc và mức âm lượng. Ảnh bìa xoay theo vị trí phát. [Video minh họa dữ liệu mẫu](popups.mp4) dùng bộ vẽ Direct2D, 480 khung hình và không có âm thanh.
 - Màn hình chụp hủy trạng thái giữ chuột khi Windows thu hồi quyền kéo. Vùng bắt tay cầm tính theo DPI màn hình, đồng thời để trống tâm ảnh nhỏ để di chuyển vùng chọn.
+- Khi đổi trang ở mép dưới hoặc giữa màn hình, hàng tab giữ nguyên vị trí dưới con trỏ. Thanh chỉ về chỗ cũ sau khi đóng.
+- Vùng nhận bấm của hàng tab chỉ rộng bằng chính nó. Biểu tượng nằm hai bên vẫn bấm được.
+- Ở giữa cạnh trái hoặc phải, thanh thu gọn chuyển sang dạng dựng dọc 44 × 98.
+- Nếu thanh tác vụ đang tự ẩn, thanh chừa sẵn dải mà thanh tác vụ sẽ hiện ra.
+- Trên màn hình thấp hoặc phóng to nhiều, cỡ thanh tự giảm để trang và hàng tab nằm trọn trong màn hình.
 
 ## 5. Ghi chú theo phiên
 
@@ -56,6 +61,12 @@ Cùng một đoạn nhiều dòng có thể cần giữ nguyên hàng cột, ho�
 | ![Bộ chọn phiên](sessions.png) | ![Kiểm tra đích và nội dung trước khi ghi](review.png) |
 
 Ghi chú dùng tối đa 300 ký tự. Nhấn Enter hoặc chọn phiên đều chưa gửi. Nút xác nhận tạo đúng một lệnh cho phiên đã chọn. Nếu không xác nhận được kết quả, ứng dụng giữ nháp và không tự gửi lại.
+
+## 6. Mức dùng máy khi thanh đóng
+
+- Khi thanh đóng, phần theo dõi hệ thống chỉ đọc RAM 5 giây một lần và không vẽ lại. Số đo CPU, mạng và GPU chỉ chạy khi bảng đang mở.
+- Tốc độ mạng chỉ tính card mạng thật, dùng bộ đếm 64 bit.
+- Sau 5 phút không mở, ứng dụng trả bộ nhớ không dùng cho Windows. Dòng `memory: working set` trong nhật ký ghi mức trước và sau.
 
 ## Kiểm tra lại từ thư mục mã nguồn
 
