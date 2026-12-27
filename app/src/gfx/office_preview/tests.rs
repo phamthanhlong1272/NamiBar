@@ -641,8 +641,9 @@ fn claude_panel_asks_before_sending_and_adds_only_picked_tasks() {
         let hits = render(st, input, false, 2, name);
         (hits, std::mem::take(&mut st.cmds))
     };
-    let (_, cmds) = click(&mut st, &mut input, wid("todo.assist"), "assist-intro");
+    let (_, cmds) = click(&mut st, &mut input, wid("todo.assist"), "");
     assert!(cmds.is_empty(), "opening the panel sends nothing");
+    render(&mut st, &mut input, false, 2, "assist-intro");
     assert_eq!(pages::open_height(st.page, &st), pages::assist::OPEN_H);
     let (_, cmds) = click(&mut st, &mut input, wid("assist.plan"), "");
     assert_eq!(cmds, [Command::Assist(AssistCmd::Plan)]);

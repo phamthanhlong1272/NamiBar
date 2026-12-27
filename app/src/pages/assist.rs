@@ -277,12 +277,12 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     if ui.switch(wid("assist.daily"), at(40.0, 302.0, 34.0, 20.0), daily, accent) {
         cmd = Some(AssistCmd::SetDaily(!daily));
     }
-    ui.c.text(t!("Every morning", "Tự gợi ý mỗi sáng"), at(80.0, 300.0, 112.0, 24.0), &small);
+    ui.c.text(t!("Every morning", "Tự gợi ý mỗi sáng"), at(80.0, 300.0, 102.0, 24.0), &small);
     let notes = st.settings.todo.ai_notes;
-    if ui.switch(wid("assist.notes"), at(196.0, 302.0, 34.0, 20.0), notes, accent) {
+    if ui.switch(wid("assist.notes"), at(184.0, 302.0, 34.0, 20.0), notes, accent) {
         cmd = Some(AssistCmd::SetNotes(!notes));
     }
-    ui.c.text(t!("Read my notes", "Đọc cả ghi chú"), at(236.0, 300.0, 90.0, 24.0), &small);
+    ui.c.text(t!("Read my notes", "Đọc cả ghi chú"), at(223.0, 300.0, 97.0, 24.0), &small);
     if offer_all {
         let label = tf!("Add all {n}", "Thêm cả {n}");
         if ui

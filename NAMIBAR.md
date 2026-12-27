@@ -15,6 +15,8 @@ Muốn chỉnh tự do, kéo logo hoặc sáu chấm cạnh tên NamiBar trên T
 | Bạn muốn làm gì? | Cách thực hiện |
 |---|---|
 | Thêm việc | Chọn **Hôm nay**, nhập việc rồi nhấn Enter. Mở **Lịch** để đổi ngày hoặc đặt giờ. Trang chủ ưu tiên việc quá hạn, tiếp theo đến việc có giờ sớm nhất. |
+| Để Claude gợi ý việc | Trong **Hôm nay**, bấm **AI** rồi **Gợi ý hôm nay**. Bấm dấu cộng để nhận từng việc hoặc **Thêm cả** để nhận hết. |
+| Tách việc từ email, tin nhắn | Chép đoạn chữ, bấm **AI** rồi **Từ đoạn vừa chép**, xem lại và bấm **Gửi Claude tách việc**. |
 | Bắt đầu phiên tập trung | Bấm nút phát trên thẻ **Tập trung**. Bấm lần nữa để tạm dừng. Bấm vào số phút để mở trang Pomodoro. |
 | Tìm lại đoạn đã chép | Chọn **Nhớ tạm** và gõ một phần nội dung. Tìm kiếm phân biệt dấu tiếng Việt, bỏ qua hoa thường và tìm cả phần nằm ngoài dòng xem trước. |
 | Chuyển bảng sang Excel | Chọn chính dòng văn bản để chép lại các dấu tab và xuống dòng, rồi nhấn Ctrl+V trong Excel. NamiBar lưu văn bản thuần, không giữ định dạng, công thức hay kiểu ô của bảng gốc. |
@@ -43,6 +45,15 @@ Mở **Bảng điều khiển** ở chân Trang chủ. Cuộn chuột trong từ
 - **Hiện thông báo ứng dụng** mặc định tắt. Nếu bật, có thể ẩn riêng tên ứng dụng hoặc cả tiêu đề và nội dung tin nhắn. Xem thử sử dụng dữ liệu mẫu. NamiBar không thay đổi cài đặt thông báo Windows.
 
 ![Thiết bị phát, clipboard và tùy chọn hệ thống](docs/namibar/controls-bottom.png)
+
+## Claude gợi ý việc
+
+NamiBar hỏi [Claude Code](https://code.claude.com/docs/en/cli-reference) đã cài và đăng nhập trên máy. Mỗi lần hỏi dùng hạn mức của gói Claude, không dùng khóa API trong biến môi trường.
+
+- **Gợi ý hôm nay** gửi các việc đang mở, tên việc xong trong 3 ngày qua, tên các gợi ý đã bỏ, cùng dự án, tên phiên và yêu cầu cuối của tối đa 8 phiên Claude Code trong 3 ngày qua. Ghi chú chỉ được gửi khi bật **Đọc cả ghi chú**.
+- **Từ đoạn vừa chép** gửi đoạn chữ mới nhất trong Nhớ tạm (tối đa 6.000 ký tự) và các việc đang mở. NamiBar cho xem đoạn chữ trước khi gửi.
+- **Tự gợi ý mỗi sáng** hỏi một lần mỗi ngày, từ 5 giờ, khi NamiBar đang chạy. Nếu lỗi, thử tối đa ba lần. Mặc định tắt.
+- Gợi ý chỉ thành công việc khi bạn chọn. Claude không được dùng công cụ nào và cuộc hỏi không lưu thành phiên.
 
 ## Ghi chú vào phiên AI
 
