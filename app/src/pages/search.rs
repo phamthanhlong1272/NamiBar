@@ -448,7 +448,10 @@ fn footer(su: &SearchUi, answered: bool, files_on: bool, now: f64) -> String {
     if su.only_mine {
         if !su.query.trim().is_empty() {
             let n = su.mine.iter().filter(|f| !f.is_answer()).count();
-            parts.push(tf!("{n} in NamiBar", "{n} mục trong NamiBar"));
+            // Chỉ có kết quả phép tính thì không cần nói "0 mục".
+            if n > 0 || su.mine.is_empty() {
+                parts.push(tf!("{n} in NamiBar", "{n} mục trong NamiBar"));
+            }
         }
         if !files_on || !su.query.trim().is_empty() {
             return parts.join(" · ");

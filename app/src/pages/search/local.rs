@@ -87,7 +87,7 @@ fn answer(st: &AppState, query: &str) -> Option<Found> {
     let v = calc::quick(query, Date::of(&st.local), None)?;
     Some(Found {
         key: key(ANSWER, 0),
-        icon: Icon::Hash,
+        icon: Icon::Plus,
         tint: Color::hex(0x64E4CC),
         title: format!("= {}", v.shown()),
         detail: line_of(query),
