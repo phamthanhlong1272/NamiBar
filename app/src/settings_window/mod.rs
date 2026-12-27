@@ -61,11 +61,13 @@ pub enum Section {
     Water,
     Todo,
     Capture,
+    /// Lời chào, lựa chọn đầu tiên và mẹo dùng.
+    Guide,
     About,
 }
 
 impl Section {
-    pub const ALL: [Section; 12] = [
+    pub const ALL: [Section; 13] = [
         Section::General,
         Section::Appearance,
         Section::Widgets,
@@ -77,6 +79,7 @@ impl Section {
         Section::Water,
         Section::Todo,
         Section::Capture,
+        Section::Guide,
         Section::About,
     ];
 
@@ -93,6 +96,7 @@ impl Section {
             Section::Water => t!("Water", "Uống nước"),
             Section::Todo => t!("Tasks", "Công việc"),
             Section::Capture => t!("Screen Capture & Record", "Quay/Chụp màn hình"),
+            Section::Guide => t!("Welcome and tips", "Bắt đầu và mẹo"),
             Section::About => t!("About", "Giới thiệu"),
         }
     }
@@ -110,6 +114,7 @@ impl Section {
             Section::Water => Icon::Drop,
             Section::Todo => Icon::ListChecks,
             Section::Capture => Icon::Camera,
+            Section::Guide => Icon::Coffee,
             Section::About => Icon::Info,
         }
     }
@@ -891,7 +896,7 @@ fn draw_window(
         (Some(t!("System", "Hệ thống")), 0..2),
         (Some("Notch"), 2..6),
         (Some(t!("Utilities", "Tiện ích")), 6..11),
-        (None, 11..12),
+        (None, 11..13),
     ];
     let item_x = 8.0;
     let item_w = RAIL_W - 16.0;
@@ -1047,7 +1052,7 @@ const SEARCH_INDEX: &[SearchEntry] = &[
             "Charger, headphones, internet, Windows alerts, copy confirmation & HUD",
             "Sạc, tai nghe, mạng, thông báo Windows, báo sao chép và HUD",
         ),
-        keywords: "notifications notice toast banner apps hud copy clipboard sao chep volume brightness caps lock keyboard language charger wifi bluetooth",
+        keywords: "taskbar thanh tac vu notifications notice toast banner apps hud copy clipboard sao chep volume brightness caps lock keyboard language charger wifi bluetooth",
     },
     SearchEntry {
         section: Section::Devices,
@@ -1098,6 +1103,11 @@ const SEARCH_INDEX: &[SearchEntry] = &[
             "Phím tắt chụp màn hình, OCR & quay video (30/60 fps, con trỏ, khung đỏ, âm thanh, micro, thư mục lưu)",
         ),
         keywords: "capture screenshot record video mp4 aac audio system loopback mic microphone fps 30 60 cursor border notch hide show folder save path hotkey prtsc ocr language onnx shelf",
+    },
+    SearchEntry {
+        section: Section::Guide,
+        desc: notchneik_core::i18n::Text::new("First steps and tips", "Các bước đầu và mẹo dùng"),
+        keywords: "welcome tips guide help tour start huong dan meo chao mung",
     },
     SearchEntry {
         section: Section::About,
@@ -1210,6 +1220,7 @@ mod tests {
                 "Water",
                 "Tasks",
                 "Screen Capture & Record",
+                "Welcome and tips",
                 "About"
             ]
         );

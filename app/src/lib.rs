@@ -27,6 +27,7 @@ mod services;
 mod settings_window;
 mod sim;
 mod state;
+mod strip;
 mod ui;
 
 use windows::core::w;
@@ -47,6 +48,10 @@ pub fn entry() -> i32 {
             let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         }
         return services::capture_helper::run_cli(&args);
+    }
+    // Lệnh gửi thông báo từ chương trình khác: không mở thanh, không ghi nhật ký.
+    if args.first().is_some_and(|a| a == "notify") {
+        return services::notify::run_cli(&args[1..]);
     }
     plog::init(paths::log_path());
     if services::updater::ENABLED {

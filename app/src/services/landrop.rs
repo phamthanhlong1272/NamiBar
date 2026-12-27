@@ -5,6 +5,7 @@
 
 use crate::events::{AppEvent, EventSink};
 use crate::paths;
+use notchneik_core::t;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream, UdpSocket};
@@ -14,7 +15,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-const MAX_UPLOAD_BYTES: u64 = 200 * 1024 * 1024;
+/// Đủ cho video quay bằng điện thoại; tệp được ghi thẳng ra đĩa, không giữ trong RAM.
+const MAX_UPLOAD_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 const MAX_ZIP_FILES: usize = 2_000;
 const MAX_ZIP_BYTES: u64 = 500 * 1024 * 1024;
 const IDLE_TIMEOUT: Duration = Duration::from_secs(600);
@@ -45,7 +47,8 @@ impl LanDropServer {
         let port = listener.local_addr()?.port();
         listener.set_nonblocking(true)?;
         let ip = detect_lan_ip();
-        let url = format!("http://{ip}:{port}/");
+        let key = new_key();
+        let url = format!("http://{ip}:{port}/{key}/");
         let stop = Arc::new(AtomicBool::new(false));
         let shared = Arc::new(Mutex::new(files));
 
@@ -53,10 +56,10 @@ impl LanDropServer {
         let shared_bg = Arc::clone(&shared);
         let thread = std::thread::Builder::new().name("notchneik-landrop".into()).spawn(move || {
             crate::services::background_thread();
-            run_server(listener, stop_bg, shared_bg, sink);
+            run_server(listener, stop_bg, shared_bg, sink, &key);
         })?;
 
-        crate::pinfo!("landrop: started at {url}");
+        crate::pinfo!("landrop: started at {ip}:{port}");
         Ok(Self {
             url,
             stop,
@@ -95,6 +98,19 @@ impl Drop for LanDropServer {
 }
 
 /// Dò địa chỉ IPv4 mạng LAN bằng cách mở socket UDP ảo (không gửi gói tin nào).
+/// Mã ngẫu nhiên nằm trong địa chỉ: máy khác cùng Wi-Fi không có mã QR thì
+/// không xem hay gửi được gì. `RandomState` lấy khóa ngẫu nhiên từ hệ điều hành.
+fn new_key() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let n = std::hash::RandomState::new().build_hasher().finish();
+    format!("{:010x}", n & 0xFF_FFFF_FFFF)
+}
+
+/// Phần sau mã trong địa chỉ được yêu cầu; `None` nếu sai mã.
+fn after_key<'a>(path: &'a str, key: &str) -> Option<&'a str> {
+    path.strip_prefix('/')?.strip_prefix(key).filter(|rest| rest.starts_with('/'))
+}
+
 fn detect_lan_ip() -> String {
     let Ok(sock) = UdpSocket::bind("0.0.0.0:0") else {
         return "127.0.0.1".into();
@@ -110,7 +126,7 @@ fn detect_lan_ip() -> String {
     "127.0.0.1".into()
 }
 
-fn run_server(listener: TcpListener, stop: Arc<AtomicBool>, files: Arc<Mutex<Vec<SharedFile>>>, sink: EventSink) {
+fn run_server(listener: TcpListener, stop: Arc<AtomicBool>, files: Arc<Mutex<Vec<SharedFile>>>, sink: EventSink, key: &str) {
     let mut last_active = Instant::now();
     while !stop.load(Ordering::SeqCst) {
         if last_active.elapsed() > IDLE_TIMEOUT {
@@ -122,7 +138,7 @@ fn run_server(listener: TcpListener, stop: Arc<AtomicBool>, files: Arc<Mutex<Vec
                 let _ = stream.set_nonblocking(false);
                 let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
                 let _ = stream.set_write_timeout(Some(Duration::from_secs(60)));
-                handle_client(stream, &files, &sink);
+                handle_client(stream, &files, &sink, key);
             }
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                 std::thread::sleep(Duration::from_millis(80));
@@ -134,7 +150,7 @@ fn run_server(listener: TcpListener, stop: Arc<AtomicBool>, files: Arc<Mutex<Vec
     }
 }
 
-fn handle_client(stream: TcpStream, files: &Arc<Mutex<Vec<SharedFile>>>, sink: &EventSink) {
+fn handle_client(stream: TcpStream, files: &Arc<Mutex<Vec<SharedFile>>>, sink: &EventSink, key: &str) {
     let mut reader = BufReader::new(stream);
     let mut request_line = String::new();
     if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
@@ -166,6 +182,7 @@ fn handle_client(stream: TcpStream, files: &Arc<Mutex<Vec<SharedFile>>>, sink: &
         None => (target, ""),
     };
 
+    let path = after_key(path, key).unwrap_or_default();
     match (method, path) {
         ("GET", "/") | ("GET", "/index.html") => {
             let list = files.lock().map(|g| g.clone()).unwrap_or_default();
@@ -613,26 +630,46 @@ fn build_index_html(files: &[SharedFile]) -> String {
             let name = escape_html(&f.name);
             let dl_name = escape_html(&format!("{}.zip", f.name));
             items.push_str(&format!(
-                "<a class=\"file\" data-dl=\"1\" data-name=\"{dl_name}\" href=\"/dl/{}\"><span class=\"fname\">[Folder] {name}</span><span class=\"badge dir\">Folder .zip</span></a>",
-                f.id
+                "<a class=\"file\" data-dl=\"1\" data-name=\"{dl_name}\" href=\"dl/{}\"><span class=\"fname\">{name}</span><span class=\"badge dir\">{}</span></a>",
+                f.id,
+                t!("Folder .zip", "Thư mục .zip")
             ));
             count += 1;
         } else if f.path.is_file() {
             let name = escape_html(&f.name);
             items.push_str(&format!(
-                "<a class=\"file\" data-dl=\"1\" data-name=\"{name}\" href=\"/dl/{}\"><span class=\"fname\">{name}</span><span class=\"badge\">Download</span></a>",
-                f.id
+                "<a class=\"file\" data-dl=\"1\" data-name=\"{name}\" href=\"dl/{}\"><span class=\"fname\">{name}</span><span class=\"badge\">{}</span></a>",
+                f.id,
+                t!("Download", "Tải về")
             ));
             count += 1;
         }
     }
     let list_section = if count == 0 {
-        "<div class=\"empty\">No files or folders on Shelf yet</div>".to_string()
+        format!("<div class=\"empty\">{}</div>", t!("Nothing on the Shelf yet", "Kệ tệp đang trống"))
     } else {
-        format!("<button id=\"dlall\" class=\"btn dlall\" type=\"button\">Download all</button><div id=\"dlstatus\"></div>{items}")
+        format!(
+            "<button id=\"dlall\" class=\"btn dlall\" type=\"button\">{}</button><div id=\"dlstatus\"></div>{items}",
+            t!("Download all", "Tải tất cả")
+        )
     };
+    let lang = if notchneik_core::i18n::lang() == notchneik_core::i18n::Lang::Vi {
+        "vi"
+    } else {
+        "en"
+    };
+    let sub = t!(
+        "Straight over your Wi-Fi, nothing goes online",
+        "Gửi thẳng qua Wi-Fi, không đưa lên mạng"
+    );
+    let to_pc = t!("Send to the PC", "Gửi sang máy tính");
+    let choose = t!("Choose files to send", "Chọn tệp để gửi");
+    let from_pc = t!("From the PC", "Tệp từ máy tính");
+    let (sending, sent) = (t!("Sending", "Đang gửi"), t!("Sent", "Đã gửi"));
+    let (getting, got) = (t!("Downloading", "Đang tải"), t!("Downloaded", "Đã tải"));
+    let done = t!("Done", "Đã tải");
     format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>NamiBar LAN Drop</title><style>\
+        "<!doctype html><html lang=\"{lang}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>NamiBar LAN Drop</title><style>\
 body{{margin:0;padding:20px;background:#0f1115;color:#eef2f7;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif}}\
 .wrap{{max-width:480px;margin:0 auto}}\
 h1{{font-size:20px;margin:0 0 4px;font-weight:700}}\
@@ -656,19 +693,19 @@ h1{{font-size:20px;margin:0 0 4px;font-weight:700}}\
 #dlstatus:empty{{display:none}}\
 input[type=file]{{display:none}}\
 </style></head><body><div class=\"wrap\">\
-<h1>NamiBar LAN Drop</h1><p class=\"sub\">Direct local Wi-Fi transfer</p>\
-<div class=\"card\"><div class=\"ctitle\">Send to PC Shelf</div>\
-<label class=\"btn\" for=\"pick\">Choose files to send</label>\
+<h1>NamiBar LAN Drop</h1><p class=\"sub\">{sub}</p>\
+<div class=\"card\"><div class=\"ctitle\">{to_pc}</div>\
+<label class=\"btn\" for=\"pick\">{choose}</label>\
 <input id=\"pick\" type=\"file\" multiple>\
 <div id=\"status\"></div></div>\
-<div class=\"card\"><div class=\"ctitle\">Files from PC Shelf</div>{list_section}</div>\
+<div class=\"card\"><div class=\"ctitle\">{from_pc}</div>{list_section}</div>\
 </div><script>\
 const pick=document.getElementById('pick'),st=document.getElementById('status');\
 pick.addEventListener('change',async()=>{{const fs=Array.from(pick.files||[]);if(!fs.length)return;\
-let ok=0;for(let i=0;i<fs.length;i++){{const f=fs[i];st.textContent='Sending '+(i+1)+'/'+fs.length+': '+f.name;\
-try{{const r=await fetch('/upload?name='+encodeURIComponent(f.name),{{method:'POST',body:f}});if(r.ok)ok++;}}catch(e){{}}}}\
-st.textContent='Sent '+ok+'/'+fs.length+' file(s) to Shelf!';pick.value='';}});\
-function markDone(el){{el.classList.add('done');const b=el.querySelector('.badge');if(b)b.innerHTML='&#10003; Done';}}\
+let ok=0;for(let i=0;i<fs.length;i++){{const f=fs[i];st.textContent='{sending} '+(i+1)+'/'+fs.length+': '+f.name;\
+try{{const r=await fetch('upload?name='+encodeURIComponent(f.name),{{method:'POST',body:f}});if(r.ok)ok++;}}catch(e){{}}}}\
+st.textContent='{sent} '+ok+'/'+fs.length;pick.value='';}});\
+function markDone(el){{el.classList.add('done');const b=el.querySelector('.badge');if(b)b.innerHTML='&#10003; {done}';}}\
 const links=Array.from(document.querySelectorAll('.file[data-dl=\"1\"]'));\
 for(const el of links){{el.addEventListener('click',()=>markDone(el));}}\
 const sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));\
@@ -690,10 +727,10 @@ const dlall=document.getElementById('dlall'),dlst=document.getElementById('dlsta
 if(dlall){{dlall.addEventListener('click',async()=>{{if(!links.length)return;\
 dlall.disabled=true;let ok=0;\
 for(let i=0;i<links.length;i++){{const el=links[i];\
-if(dlst)dlst.textContent='Downloading '+(i+1)+'/'+links.length+': '+(el.dataset.name||'file');\
+if(dlst)dlst.textContent='{getting} '+(i+1)+'/'+links.length+': '+(el.dataset.name||'file');\
 if(await downloadOne(el))ok++;\
 if(i+1<links.length)await sleep(350);}}\
-if(dlst)dlst.textContent='Downloaded '+ok+'/'+links.length+'!';\
+if(dlst)dlst.textContent='{got} '+ok+'/'+links.length;\
 dlall.disabled=false;}});}}\
 </script></body></html>"
     )
@@ -702,6 +739,17 @@ dlall.disabled=false;}});}}\
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_scanned_address_opens_anything() {
+        let (a, b) = (new_key(), new_key());
+        assert!(a.len() == 10 && a != b);
+        assert_eq!(after_key(&format!("/{a}/dl/3"), &a), Some("/dl/3"));
+        assert_eq!(after_key(&format!("/{a}/"), &a), Some("/"));
+        for wrong in ["/".to_string(), "/dl/3".into(), format!("/{b}/"), format!("/{a}x/")] {
+            assert_eq!(after_key(&wrong, &a), None, "{wrong}");
+        }
+    }
 
     #[test]
     fn crc32_matches_standard_vector() {

@@ -23,6 +23,7 @@ const SURE: Text = Text::new("Sure?", "Chắc chắn?");
 const SELECTED: Text = Text::new("selected", "đã chọn");
 const SELECTED_ONE: Text = Text::new("selected", "đã chọn");
 const REMOVE: Text = Text::new("Remove", "Bỏ");
+const CONVERT: Text = Text::new("Convert", "Đổi tệp");
 const DONE: Text = Text::new("Done", "Xong");
 const FOLDER: Text = Text::new("Folder", "Thư mục");
 const MISSING: Text = Text::new("Missing", "Không thấy");
@@ -323,6 +324,22 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
             }
         }
         left = all_r.x;
+        if !st.ui.shelf.selection.ids().is_empty() {
+            for (id, label, make) in [
+                ("shelf.convert", CONVERT.get(), ShelfCmd::Convert as fn(Vec<u64>) -> ShelfCmd),
+                ("shelf.zip", "ZIP", ShelfCmd::Zip),
+            ] {
+                let r = pill_r(ui, left - PILL_GAP, label);
+                if ui
+                    .pill(wid(id), r, label, None, PillStyle::UtilityAccent(palette::AURORA_CYAN))
+                    .clicked
+                {
+                    cmds.push(Command::Shelf(make(st.ui.shelf.selection.ids().to_vec())));
+                    st.ui.shelf.selection.exit();
+                }
+                left = r.x;
+            }
+        }
     } else {
         let armed = st.ui.shelf.clear_armed_until > 0.0;
         let clear_label = if armed { SURE } else { CLEAR };

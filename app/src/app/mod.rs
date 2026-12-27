@@ -127,6 +127,8 @@ const SAVE_FLUSH: std::time::Duration = std::time::Duration::from_secs(3);
 const TIMER_NET: usize = 15;
 /// Trả bộ nhớ không dùng cho Windows sau khi thanh đóng một lúc.
 const TIMER_TRIM: usize = 30;
+/// Thông báo trên dải taskbar hết hạn.
+const TIMER_STRIP: usize = 31;
 /// Đủ lâu để không làm chậm lần mở lại ngay sau đó.
 const TRIM_MS: u32 = 5 * 60 * 1000;
 /// Thời lượng hiển thị một HUD; HUD cùng loại sẽ đặt lại thời gian (D92).
@@ -551,6 +553,10 @@ pub struct App {
     water_queue: ReminderQueue,
     /// Các thông báo "Time's up" đang chờ tới lượt (D75).
     task_alerts: TaskAlerts,
+    /// Thông báo từ chương trình khác đang chờ tới lượt, kèm nơi chờ trả lời.
+    notices: std::collections::VecDeque<(notchneik_core::notify::Notice, Option<isize>)>,
+    /// Nơi chờ trả lời của thông báo đang hiện.
+    notice_reply: Option<isize>,
     /// Lời nhắc uống nước gần nhất (để không lặp lại, D46).
     last_water_reminder: Option<LocalDateTime>,
     sink: EventSink,
@@ -615,6 +621,8 @@ pub struct App {
     /// Thời điểm con trỏ rời khỏi làm đóng notch gần nhất.
     left_at: f64,
     tray: Option<Tray>,
+    /// Dải thông tin trên taskbar, khi đang bật.
+    strip: Option<strip::StripState>,
     tray_retries: u32,
     taskbar_created_msg: u32,
     /// Lần khởi chạy đầu tiên với tệp cài đặt này: khóa Run được đặt theo đúng cấu hình.
@@ -721,6 +729,7 @@ impl App {
         let gfx = Gfx::new(placement::fitted_dpi(monitor.dpi, settings.scale, monitor.work), hwnd)?;
         let rest_after = settings.mascot_after_s as f64;
         let mut st = AppState::new(settings, store);
+        st.rates = services::rates::cached();
         if st.settings.keep_clipboard {
             let (clips, images) = load_clips_with_images();
             st.clips = clips;
@@ -765,6 +774,8 @@ impl App {
             peek_until: 0.0,
             water_queue: ReminderQueue::default(),
             task_alerts: TaskAlerts::default(),
+            notices: Default::default(),
+            notice_reply: None,
             last_water_reminder: None,
             sink,
             services: None,
@@ -797,6 +808,7 @@ impl App {
             outgoing: None,
             left_at: f64::NEG_INFINITY,
             tray: None,
+            strip: None,
             tray_retries: 0,
             taskbar_created_msg,
             first_run,
@@ -863,7 +875,7 @@ impl App {
         if self.st.settings.hide_in_capture {
             window::hide_in_capture(self.hwnd, true);
         }
-        if self.st.settings.hide_fullscreen || self.st.settings.notices.app_open {
+        if needs_foreground(&self.st.settings) {
             match services::fullscreen::FullscreenWatcher::start(self.helper, self.sink.clone()) {
                 Ok(w) => self.fullscreen_watch = Some(w),
                 Err(e) => pwarn!("fullscreen: service not started ({e})"),
@@ -898,8 +910,11 @@ impl App {
         if std::env::args().skip(1).any(|a| a == "--settings") {
             self.open_settings();
         } else if self.first_run {
-            self.expand_default();
-            self.arm_tray_auto_close();
+            // Thanh để đóng: mở ra thì nó che mất trang này trên màn hình nhỏ.
+            self.open_settings();
+            if let Some(w) = self.settings_win.as_mut() {
+                w.select_section(crate::settings_window::Section::Guide);
+            }
         }
         // Read the existing entry only. A new or isolated profile must not change startup.
         if std::env::var_os("NAMIBAR_HOME").is_none() {
@@ -1064,6 +1079,7 @@ impl App {
     pub(super) fn quit(&mut self, code: i32) {
         self.exit_code = code;
         self.clock.set_active(false);
+        services::convert::end();
         unsafe { PostQuitMessage(code) };
     }
 
@@ -1245,8 +1261,11 @@ mod frame;
 mod helpers;
 mod interaction;
 mod messages;
+mod notices;
 mod placement;
+mod strip;
 #[cfg(test)]
 mod tests;
+mod tools;
 
 use helpers::*;

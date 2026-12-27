@@ -18,5 +18,6 @@ pub mod settings_layout;
 pub mod settings_theme;
 pub mod shelf_layout;
 pub mod spring;
+pub mod strip_layout;
 pub mod svgpath;
 pub mod textedit;

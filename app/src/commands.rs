@@ -71,6 +71,10 @@ pub enum ShelfCmd {
     Open(u64),
     /// Yêu cầu ảnh thu nhỏ của các đường dẫn này nếu chưa yêu cầu.
     WantThumbs(Vec<String>),
+    /// Đổi định dạng các thẻ này ở bảng Công cụ.
+    Convert(Vec<u64>),
+    /// Nén các thẻ này thành một tệp ZIP.
+    Zip(Vec<u64>),
     /// Kéo các thẻ này ra ngoài (thao tác kéo thả OLE dạng modal, D85).
     DragOut(Vec<u64>),
     /// Bật/tắt máy chủ LAN Drop và mã QR ngay trong Shelf.
@@ -151,7 +155,42 @@ pub enum Command {
     ClosePlanner,
     /// Ghim hoặc bỏ ghim notch để giữ luôn mở.
     TogglePin,
+    /// Trả lời thông báo của chương trình khác.
+    Notice(NoticeCmd),
+    /// Bảng Công cụ trên Trang chủ.
+    Tool(ToolCmd),
     Quit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoticeCmd {
+    /// Bấm nút thứ mấy.
+    Choose(usize),
+    /// Bấm vào thân thông báo: mở liên kết nếu có, rồi đóng.
+    Press,
+}
+
+/// Các thao tác của bảng Công cụ.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ToolCmd {
+    /// Chọn tệp để đổi bằng hộp thoại của Windows.
+    Pick,
+    /// Lấy các tệp đang ở trên Kệ.
+    FromShelf,
+    /// Đổi các tệp đã chọn sang định dạng này.
+    Start(notchneik_core::convert::To),
+    Stop,
+    /// Mở tệp kết quả hoặc thư mục chứa nó.
+    Open(String),
+    Copy(String),
+    CopyAnswer(notchneik_core::calc::Value),
+    FetchRates,
+    /// Mở Google Dịch với chữ này; `&str` là ngôn ngữ đích.
+    Translate(String, &'static str),
+    /// Ghi âm micro; `true`: cả tiếng phát trên máy.
+    RecordVoice(bool),
+    /// Giữ máy và màn hình không tự tắt cho tới khi bấm lại hoặc thoát.
+    KeepAwake(bool),
 }
 
 /// Các thao tác cho Ghi chú nhanh & Bookmarks.

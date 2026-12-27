@@ -156,6 +156,20 @@ pub(super) fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut
         &mut s.pages.devices,
     );
 
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
+    switch_row(
+        ui,
+        ctl,
+        rows[0],
+        "set.dev.airpods",
+        Some((Icon::Headphones, Color::hex(0x0A84FF))),
+        t!("Show when the AirPods case opens", "Hiện pin khi mở hộp AirPods"),
+        Some(t!(
+            "Keeps Bluetooth listening, uses a little more power",
+            "Bluetooth nghe liên tục, tốn thêm chút điện"
+        )),
+        &mut s.devices.airpods_case,
+    );
     let rows = p.card(ui, ctl, &[RowKind::Plain; 2]);
     switch_row(
         ui,
@@ -175,7 +189,7 @@ pub(super) fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut
         ctl,
         rows[1],
         "set.dev.threshold",
-        t!("Threshold", "Ngưỡng cảnh báo"),
+        t!("Threshold, headphones always 20% and 10%", "Ngưỡng, riêng tai nghe là 20% và 10%"),
         &mut t,
         (lo as u32, hi as u32, 5),
         &label,
@@ -230,7 +244,18 @@ pub(super) fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut
 
 pub(super) fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     p.header(ui, ctl, t!("Notifications", "Thông báo"));
-    let rows = p.card(ui, ctl, &[RowKind::Plain, RowKind::Plain, RowKind::Plain, RowKind::TwoLine]);
+    let rows = p.card(
+        ui,
+        ctl,
+        &[
+            RowKind::Plain,
+            RowKind::Plain,
+            RowKind::Plain,
+            RowKind::TwoLine,
+            RowKind::TwoLine,
+            RowKind::TwoLine,
+        ],
+    );
     let n = &mut s.notices;
     switch_row(
         ui,
@@ -274,6 +299,29 @@ pub(super) fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
             "Hiển thị nhanh các thông báo toast của Windows trên notch"
         )),
         &mut n.app_notifications,
+    );
+    switch_row(
+        ui,
+        ctl,
+        rows[4],
+        "set.n.scripts",
+        Some((Icon::Activity, Color::hex(0x30B0C7))),
+        t!("Notifications from other programs", "Thông báo từ chương trình khác"),
+        Some(t!("Sent with the NamiBar.exe notify command", "Gửi bằng lệnh NamiBar.exe notify")),
+        &mut n.scripts,
+    );
+    switch_row(
+        ui,
+        ctl,
+        rows[5],
+        "set.n.taskbar",
+        Some((Icon::Monitor, palette::AURORA_SKY)),
+        t!("Show on the taskbar", "Hiện trên taskbar"),
+        Some(t!(
+            "Alerts, music and the next task, beside the clock",
+            "Thông báo, nhạc và việc sắp tới, cạnh đồng hồ"
+        )),
+        &mut n.taskbar,
     );
     p.header(ui, ctl, "HUD");
     let rows = p.card(ui, ctl, &[RowKind::Plain; 5]);

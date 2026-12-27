@@ -454,6 +454,9 @@ pub struct DeviceSettings {
     pub low_alert: bool,
     #[serde(deserialize_with = "or_u8::<_, 15>")]
     pub low_threshold: u8,
+    /// Hiện mức pin khi mở hộp AirPods. Cần quét Bluetooth liên tục nên mặc định tắt.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub airpods_case: bool,
     /// Các `DeviceId` mà người dùng đã ẩn.
     #[serde(deserialize_with = "lenient")]
     pub hidden: Vec<String>,
@@ -466,6 +469,7 @@ impl Default for DeviceSettings {
             in_bar: true,
             low_alert: true,
             low_threshold: 15,
+            airpods_case: false,
             hidden: Vec::new(),
         }
     }
@@ -493,6 +497,12 @@ pub struct NoticeToggles {
     pub app_open: bool,
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub mic: bool,
+    /// Thông báo do chương trình khác gửi bằng `NamiBar.exe notify`.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub scripts: bool,
+    /// Dải thông tin và thông báo trên taskbar Windows.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub taskbar: bool,
 }
 
 impl Default for NoticeToggles {
@@ -507,6 +517,8 @@ impl Default for NoticeToggles {
             ram: true,
             app_open: true,
             mic: true,
+            scripts: true,
+            taskbar: true,
         }
     }
 }
@@ -998,6 +1010,10 @@ pub struct ServiceNeeds {
     pub keys: bool,
     /// Các dịch vụ pin thiết bị (HID, tay cầm).
     pub devices: bool,
+    /// Đọc pin qua Bluetooth: để cảnh báo tai nghe sắp hết pin, kể cả khi tắt mục trên.
+    pub bluetooth_battery: bool,
+    /// Quét sóng AirPods khi mở hộp.
+    pub airpods: bool,
     /// Trình lắng nghe bảng nhớ tạm (`AddClipboardFormatListener`, D142).
     pub clipboard: bool,
     /// Dịch vụ Thời tiết (chỉ chạy khi bật cả Thời tiết và trang Dashboard).
@@ -1018,6 +1034,8 @@ pub fn needs(s: &Settings) -> ServiceNeeds {
         brightness: s.huds.brightness,
         keys: s.huds.caps_lock || s.huds.language,
         devices: s.devices.enabled,
+        bluetooth_battery: s.notices.headphones || s.devices.enabled,
+        airpods: s.devices.airpods_case,
         clipboard: s.pages.clipboard,
         weather: s.weather_enabled && s.pages.dashboard,
         telemetry: s.telemetry_enabled && s.pages.dashboard,
@@ -1578,6 +1596,8 @@ b	c"
             brightness: true,
             keys: true,
             devices: false,
+            bluetooth_battery: true,
+            airpods: false,
             clipboard: true,
             weather: true,
             telemetry: true,

@@ -102,6 +102,8 @@ pub enum Icon {
     Mic,
     MicOff,
     HeadphoneOff,
+    /// Cờ lê: bảng Công cụ.
+    Wrench,
 }
 
 pub struct Part {
@@ -137,6 +139,7 @@ macro_rules! p {
 pub fn parts(icon: Icon) -> &'static [Part] {
     use Icon::*;
     match icon {
+        Wrench => p![s("M20.2 7.6a5 5 0 0 1-6.7 5.9l-6.6 6.6a2 2 0 0 1-2.9-2.9l6.6-6.6a5 5 0 0 1 5.9-6.7l-2.9 2.9.6 2.9 2.9.6z")],
         Play => p![f("M8 5.6v12.8a1.1 1.1 0 0 0 1.7.93l10-6.4a1.1 1.1 0 0 0 0-1.86l-10-6.4A1.1 1.1 0 0 0 8 5.6z")],
         Pause => p![
             f("M7.2 5h1.6a1.2 1.2 0 0 1 1.2 1.2v11.6a1.2 1.2 0 0 1-1.2 1.2H7.2A1.2 1.2 0 0 1 6 17.8V6.2A1.2 1.2 0 0 1 7.2 5z"),

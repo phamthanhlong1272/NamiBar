@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod airpods;
 pub mod alert;
 pub mod book;
 pub mod hidpp;
