@@ -24,6 +24,10 @@ impl App {
                 self.request_frame();
                 Some(LRESULT(0))
             }
+            WM_HOTKEY => {
+                self.ai_hotkey();
+                Some(LRESULT(0))
+            }
             WM_TIMER => {
                 self.on_timer(wp.0);
                 Some(LRESULT(0))
@@ -458,6 +462,7 @@ impl App {
             }
             self.tray_retries = 0;
             self.try_add_tray();
+            self.strip_changed_around();
             return Some(LRESULT(0));
         }
         match msg {
@@ -511,6 +516,14 @@ impl App {
                 self.on_event(AppEvent::Power(p));
                 self.request_frame();
                 Some(LRESULT(1))
+            }
+            // SAFETY: `lp` thuộc về chính thông điệp này.
+            WM_COPYDATA if unsafe { crate::services::notify::is_ours(lp) } => {
+                let taken = match unsafe { crate::services::notify::read(wp, lp) } {
+                    Some((notice, reply)) => self.offer_notice(notice, reply),
+                    None => false,
+                };
+                Some(LRESULT(taken as isize))
             }
             WM_COPYDATA if self.simulate => {
                 // SAFETY: WM_COPYDATA mang COPYDATASTRUCT hợp lệ trong suốt thời
@@ -595,6 +608,7 @@ impl App {
             WM_DISPLAYCHANGE | WM_SETTINGCHANGE => {
                 self.refresh_monitor();
                 self.refresh_skin();
+                self.strip_changed_around();
                 None
             }
             WM_TIMECHANGE => {
@@ -679,6 +693,7 @@ impl App {
                 unsafe {
                     let _ = KillTimer(self.hwnd, TIMER_SERVICES);
                 }
+                self.apply_strip_setting();
                 if self.services.is_none() {
                     let s = services::Services::start(&self.sink, &needs(&self.st.settings));
                     s.set_lyrics_options(
@@ -703,6 +718,7 @@ impl App {
                 }
                 self.finish_begin_capture();
             }
+            TIMER_STRIP => self.end_strip_alert(),
             TIMER_LYRICS => {
                 unsafe {
                     let _ = KillTimer(self.hwnd, TIMER_LYRICS);
@@ -736,6 +752,7 @@ impl App {
                 }
             }
             TIMER_MINUTE => {
+                self.strip_changed_around();
                 self.check_quick_timer();
                 self.schedule_minute_timer();
                 // Lưới an toàn cho chế độ nghỉ: đề phòng có thao tác mà Raw Input
@@ -770,6 +787,7 @@ impl App {
                 self.pomodoro_tick();
                 self.check_tasks();
                 self.check_water();
+                self.maybe_plan_day();
                 self.maybe_auto_check_update();
             }
             TIMER_POMODORO => {
@@ -975,6 +993,8 @@ impl App {
                 }
             }
             AppEvent::OpenSearch => self.toggle_search(),
+            AppEvent::Assist(reply) => self.assist_reply(reply),
+            AppEvent::Agents(reply) => self.agents_reply(reply),
             AppEvent::Update(status) => {
                 let restart = matches!(status, notchneik_core::updater::UpdateStatus::ReadyToInstall { .. });
                 self.st.update = status;
@@ -1126,21 +1146,14 @@ impl App {
                 if window::layered_reset_pending() && self.shown && !self.fullscreen {
                     self.frame(None);
                 }
-                self.st.recording = Default::default();
+                let voice = std::mem::take(&mut self.st.recording).voice;
                 let saved_ok = res.is_ok();
                 let mut added_to_shelf = false;
                 match res {
                     Ok(path) => {
                         pinfo!("recorder: saved {path}");
                         if self.st.settings.capture.record_add_to_shelf && self.st.settings.pages.shelf {
-                            let n = self.st.store.shelf.add(&[path], clock::local_now());
-                            if n > 0 {
-                                added_to_shelf = true;
-                                self.sync_landrop_files();
-                                self.refresh_shelf();
-                                self.store_changed();
-                                self.island.gulp();
-                            }
+                            added_to_shelf = self.put_on_shelf(&[path]);
                         }
                     }
                     Err(e) => pwarn!("recorder: failed ({e})"),
@@ -1152,6 +1165,9 @@ impl App {
                         pages::next_enabled_page(PageKind::Music, &self.st.settings.pages)
                     };
                     self.set_page(next);
+                }
+                if voice && !(self.expanded && added_to_shelf) {
+                    self.voice_saved(saved_ok);
                 }
             }
             AppEvent::RecordCancelled => {
@@ -1168,6 +1184,17 @@ impl App {
                     let next = pages::next_enabled_page(PageKind::Music, &self.st.settings.pages);
                     self.set_page(next);
                 }
+            }
+            AppEvent::AirPods { name, levels } => self.offer_system(PeekKind::AirPods { name, levels }),
+            AppEvent::Notify(notice, reply) => {
+                if let Some(notice) = notice.cleaned() {
+                    self.offer_notice(notice, reply);
+                }
+            }
+            AppEvent::Convert(news) => self.convert_news(news),
+            AppEvent::Rates(found) => {
+                self.st.ui.tools.rates_result(found.is_some());
+                self.st.rates = found.or_else(|| self.st.rates.take());
             }
             AppEvent::RecordFolderPicked(dir) => {
                 let mut next = self.st.settings.clone();
@@ -1259,8 +1286,10 @@ impl App {
                     self.set_fullscreen(on);
                 }
             }
+            AppEvent::TaskbarRoom(room) => self.strip_room(room),
             AppEvent::Foreground => {
                 if !self.fullscreen {
+                    self.strip_changed_around();
                     self.raise();
                     if self.st.settings.notices.app_open
                         && !self.st.ui.dashboard.quiet
@@ -1314,6 +1343,26 @@ impl App {
                         self.offer_system(PeekKind::DeviceConnected { name, kind, battery });
                     }
                 }
+            }
+            // Trang Thiết bị tắt: vẫn báo tai nghe sắp hết pin, không ghi nhận gì khác.
+            AppEvent::Device(r)
+                if !self.st.settings.devices.enabled
+                    && self.st.settings.notices.headphones
+                    && r.kind == notchneik_core::devices::DeviceKind::Headset =>
+            {
+                let now = clock::mono();
+                self.warn_low_battery(
+                    &notchneik_core::devices::Device {
+                        id: r.id,
+                        name: r.name,
+                        kind: r.kind,
+                        battery: r.battery,
+                        asleep: r.asleep,
+                        seen_s: now,
+                        source: r.source,
+                    },
+                    now,
+                );
             }
             // Khi tính năng này tắt thì không ghi nhận thêm gì (một luồng dừng chậm
             // vẫn có thể gửi sự kiện tới).

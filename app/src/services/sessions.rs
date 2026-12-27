@@ -8,8 +8,12 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
+pub mod assist;
 mod claude;
 mod codex;
+mod limits;
+mod native;
+pub mod watch;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Provider {
@@ -111,6 +115,12 @@ fn display_title(s: &str) -> String {
 
 fn home() -> Result<PathBuf> {
     std::env::var_os("USERPROFILE").map(PathBuf::from).ok_or(Failure::Missing)
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
 }
 
 fn on_path(file: &str) -> Option<PathBuf> {

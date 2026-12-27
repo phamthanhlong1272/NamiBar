@@ -72,6 +72,9 @@ pub enum AppEvent {
     Search(crate::services::search::Update),
     /// Phím tắt mở trang Tìm kiếm.
     OpenSearch,
+    /// Câu trả lời của Claude cho một lần gợi ý việc.
+    Assist(crate::services::sessions::assist::AssistReply),
+    Agents(crate::services::sessions::watch::Reply),
     Power(PowerState),
     /// Start with Windows đang bật (true) hay tắt, đọc từ khóa Run.
     Autostart(bool),
@@ -95,6 +98,18 @@ pub enum AppEvent {
     },
     /// Trạng thái kiểm tra / tải bản cập nhật từ GitHub.
     Update(notchneik_core::updater::UpdateStatus),
+    /// Đổi tệp (bảng Công cụ): tệp vừa chọn, tiến độ, kết quả.
+    Convert(crate::services::convert::News),
+    /// Hộp AirPods vừa mở gần máy: tên dòng máy và mức pin từng phần.
+    AirPods {
+        name: String,
+        levels: String,
+    },
+    /// Thông báo từ chương trình khác, kèm cửa sổ đang chờ trả lời.
+    #[allow(dead_code)]
+    Notify(notchneik_core::notify::Notice, Option<isize>),
+    /// Tỷ giá vừa tải, hoặc `None` nếu không tải được.
+    Rates(Option<crate::services::rates::RatesInfo>),
     /// Yêu cầu bắt đầu chụp màn hình (`hide_notch = true` ẩn tạm Notch trước khi chụp).
     StartCapture {
         hide_notch: bool,
@@ -166,6 +181,8 @@ pub enum AppEvent {
     Fullscreen(bool),
     /// Một cửa sổ khác chuyển lên tiền cảnh trên màn hình không toàn màn hình.
     Foreground,
+    /// Chỗ trống trên taskbar cho dải thông tin; `None` là không có.
+    TaskbarRoom(Option<notchneik_core::ui::strip_layout::Room>),
     /// Máy tính vừa thức dậy sau chế độ ngủ.
     Resumed,
     /// Kết quả thời tiết mới nhất từ Open-Meteo.

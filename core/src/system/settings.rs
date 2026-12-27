@@ -473,6 +473,9 @@ pub struct DeviceSettings {
     pub low_alert: bool,
     #[serde(deserialize_with = "or_u8::<_, 15>")]
     pub low_threshold: u8,
+    /// Hiện mức pin khi mở hộp AirPods. Cần quét Bluetooth liên tục nên mặc định tắt.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub airpods_case: bool,
     /// Các `DeviceId` mà người dùng đã ẩn.
     #[serde(deserialize_with = "lenient")]
     pub hidden: Vec<String>,
@@ -485,6 +488,7 @@ impl Default for DeviceSettings {
             in_bar: true,
             low_alert: true,
             low_threshold: 15,
+            airpods_case: false,
             hidden: Vec::new(),
         }
     }
@@ -512,6 +516,12 @@ pub struct NoticeToggles {
     pub app_open: bool,
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub mic: bool,
+    /// Thông báo do chương trình khác gửi bằng `NamiBar.exe notify`.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub scripts: bool,
+    /// Dải thông tin và thông báo trên taskbar Windows.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub taskbar: bool,
 }
 
 impl Default for NoticeToggles {
@@ -526,6 +536,8 @@ impl Default for NoticeToggles {
             ram: true,
             app_open: true,
             mic: true,
+            scripts: true,
+            taskbar: true,
         }
     }
 }
@@ -676,6 +688,12 @@ pub struct TodoSettings {
     pub alerts: bool,
     #[serde(deserialize_with = "or_u32::<_, 10>")]
     pub snooze_min: u32,
+    /// Tự hỏi Claude mỗi sáng xem hôm nay nên làm gì. Dùng hạn mức của tài khoản nên mặc định tắt.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub ai_daily: bool,
+    /// Cho Claude đọc cả ghi chú đã lưu trên máy.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub ai_notes: bool,
 }
 
 impl Default for TodoSettings {
@@ -683,6 +701,56 @@ impl Default for TodoSettings {
         Self {
             alerts: true,
             snooze_min: 10,
+            ai_daily: false,
+            ai_notes: false,
+        }
+    }
+}
+
+/// Thứ mà phím tắt AI mở ra.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AiTarget {
+    /// Bảng AI trên notch.
+    #[default]
+    Panel,
+    Claude,
+    ChatGpt,
+    Codex,
+    /// Chỉ có bản web trên Windows.
+    Duet,
+}
+
+/// Phím tắt AI mặc định.
+pub const DEFAULT_HOTKEY_AI: &str = "ctrl+alt+i";
+
+/// Theo dõi Claude Code và Codex trên máy (bảng AI).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AiSettings {
+    /// Theo dõi các phiên, máy chủ thử và hạn mức. Chỉ đọc trạng thái trên máy, không gửi gì đi.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub watch: bool,
+    /// Báo khi một phiên cần người dùng, khi làm xong và khi sắp hết hạn mức.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub alerts: bool,
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub sound: bool,
+    /// Phím tắt toàn cục. Rỗng để tắt.
+    #[serde(deserialize_with = "or_string")]
+    pub hotkey: String,
+    #[serde(deserialize_with = "lenient")]
+    pub hotkey_opens: AiTarget,
+}
+
+impl Default for AiSettings {
+    fn default() -> Self {
+        Self {
+            watch: true,
+            alerts: true,
+            sound: true,
+            hotkey: DEFAULT_HOTKEY_AI.to_string(),
+            hotkey_opens: AiTarget::Panel,
         }
     }
 }
@@ -940,6 +1008,8 @@ pub struct Settings {
     /// Cài đặt chụp màn hình, phím tắt toàn cục và OCR cục bộ.
     #[serde(deserialize_with = "lenient")]
     pub capture: CaptureSettings,
+    #[serde(deserialize_with = "lenient")]
+    pub ai: AiSettings,
 }
 
 impl Default for Settings {
@@ -1006,6 +1076,7 @@ impl Default for Settings {
             telemetry_enabled: true,
             audd_api_key: String::new(),
             capture: CaptureSettings::default(),
+            ai: AiSettings::default(),
         }
     }
 }
@@ -1042,6 +1113,10 @@ pub struct ServiceNeeds {
     pub keys: bool,
     /// Các dịch vụ pin thiết bị (HID, tay cầm).
     pub devices: bool,
+    /// Đọc pin qua Bluetooth: để cảnh báo tai nghe sắp hết pin, kể cả khi tắt mục trên.
+    pub bluetooth_battery: bool,
+    /// Quét sóng AirPods khi mở hộp.
+    pub airpods: bool,
     /// Trình lắng nghe bảng nhớ tạm (`AddClipboardFormatListener`, D142).
     pub clipboard: bool,
     /// Dịch vụ Thời tiết (chỉ chạy khi bật cả Thời tiết và trang Dashboard).
@@ -1054,6 +1129,8 @@ pub struct ServiceNeeds {
     pub search: bool,
     /// Bộ máy tìm tệp có đọc chữ bên trong tệp không.
     pub search_contents: bool,
+    /// Theo dõi các phiên Claude Code và Codex.
+    pub agents: bool,
 }
 
 pub fn needs(s: &Settings) -> ServiceNeeds {
@@ -1066,12 +1143,15 @@ pub fn needs(s: &Settings) -> ServiceNeeds {
         brightness: s.huds.brightness,
         keys: s.huds.caps_lock || s.huds.language,
         devices: s.devices.enabled,
+        bluetooth_battery: s.notices.headphones || s.devices.enabled,
+        airpods: s.devices.airpods_case,
         clipboard: s.pages.clipboard,
         weather: s.weather_enabled && s.pages.dashboard,
         telemetry: s.telemetry_enabled && s.pages.dashboard,
         app_notifications: s.notices.app_notifications,
         search: s.search.enabled && s.pages.search,
         search_contents: s.search.contents,
+        agents: s.ai.watch && s.pages.clipboard,
     }
 }
 
@@ -1229,6 +1309,7 @@ impl Settings {
         };
         self.capture.hotkey_capture = norm_hk(&self.capture.hotkey_capture);
         self.capture.hotkey_with_notch = norm_hk(&self.capture.hotkey_with_notch);
+        self.ai.hotkey = norm_hk(&self.ai.hotkey);
         if !matches!(self.capture.ocr_lang.as_str(), "auto" | "vi" | "cjk" | "ko" | "cyr" | "th") {
             self.capture.ocr_lang = "auto".to_string();
         }
@@ -1649,12 +1730,15 @@ b	c"
             brightness: true,
             keys: true,
             devices: false,
+            bluetooth_battery: true,
+            airpods: false,
             clipboard: true,
             weather: true,
             telemetry: true,
             app_notifications: true,
             search: false,
             search_contents: true,
+            agents: true,
         };
         assert_eq!(needs(&Settings::default()), all);
         let mut q = Settings::default();

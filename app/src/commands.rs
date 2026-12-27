@@ -1,8 +1,10 @@
 //! Những yêu cầu mà các trang và menu gửi tới ứng dụng; `app.rs` sẽ thực thi chúng sau mỗi khung hình.
 
 use crate::pages::PageKind;
+use notchneik_core::agents::{AgentApp, ProcId};
 use notchneik_core::datetime::Date;
 use notchneik_core::pomodoro::Phase;
+use notchneik_core::settings::AiTarget;
 use notchneik_core::todo::{ListColor, Repeat};
 
 /// Các lệnh gửi tới trình phát đang hoạt động.
@@ -60,6 +62,41 @@ pub enum TodoCmd {
     DeleteList(u32),
 }
 
+/// Gợi ý việc bằng Claude (`data.json`, `store.assist`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AssistCmd {
+    /// Hỏi hôm nay nên làm gì.
+    Plan,
+    /// Tách việc từ đoạn văn bản này.
+    Split(String),
+    Accept(u64),
+    AcceptAll,
+    Dismiss(u64),
+    /// Tự hỏi mỗi sáng.
+    SetDaily(bool),
+    /// Cho đọc ghi chú đã lưu.
+    SetNotes(bool),
+    /// Chép tin nhắn này rồi mở Claude Duet.
+    Duet(String),
+}
+
+/// Bảng AI: các phiên Claude Code và Codex trên máy.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AgentCmd {
+    /// Bảng đang hiển thị: đọc dày hơn.
+    Watching,
+    /// Đọc lại hạn mức.
+    Limits,
+    /// Đưa cửa sổ của phiên này ra phía trước.
+    Show(AgentApp, String),
+    /// Dừng tiến trình này và các tiến trình con.
+    Stop(ProcId),
+    Open(AiTarget),
+    SetWatch(bool),
+    SetAlerts(bool),
+    SetSound(bool),
+}
+
 /// Các lệnh thao tác với Shelf (`data.json`, `store.shelf`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum ShelfCmd {
@@ -71,6 +108,10 @@ pub enum ShelfCmd {
     Open(u64),
     /// Yêu cầu ảnh thu nhỏ của các đường dẫn này nếu chưa yêu cầu.
     WantThumbs(Vec<String>),
+    /// Đổi định dạng các thẻ này ở bảng Công cụ.
+    Convert(Vec<u64>),
+    /// Nén các thẻ này thành một tệp ZIP.
+    Zip(Vec<u64>),
     /// Kéo các thẻ này ra ngoài (thao tác kéo thả OLE dạng modal, D85).
     DragOut(Vec<u64>),
     /// Bật/tắt máy chủ LAN Drop và mã QR ngay trong Shelf.
@@ -142,6 +183,9 @@ pub enum Command {
     /// Bật hoặc tắt lời nhắc uống nước và lưu cài đặt.
     SetWaterReminders(bool),
     Todo(TodoCmd),
+    Assist(AssistCmd),
+    /// Bảng AI.
+    Agents(AgentCmd),
     Shelf(ShelfCmd),
     Search(SearchCmd),
     /// Mở trình lập kế hoạch, kèm tác vụ này trong trình chỉnh sửa nếu có.
@@ -152,6 +196,10 @@ pub enum Command {
     ClosePlanner,
     /// Ghim hoặc bỏ ghim notch để giữ luôn mở.
     TogglePin,
+    /// Trả lời thông báo của chương trình khác.
+    Notice(NoticeCmd),
+    /// Bảng Công cụ trên Trang chủ.
+    Tool(ToolCmd),
     Quit,
 }
 
@@ -168,6 +216,37 @@ pub enum SearchCmd {
     Reveal { id: u64, path: String },
     /// Đưa tệp lên Kệ tệp.
     ToShelf(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoticeCmd {
+    /// Bấm nút thứ mấy.
+    Choose(usize),
+    /// Bấm vào thân thông báo: mở liên kết nếu có, rồi đóng.
+    Press,
+}
+
+/// Các thao tác của bảng Công cụ.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ToolCmd {
+    /// Chọn tệp để đổi bằng hộp thoại của Windows.
+    Pick,
+    /// Lấy các tệp đang ở trên Kệ.
+    FromShelf,
+    /// Đổi các tệp đã chọn sang định dạng này.
+    Start(notchneik_core::convert::To),
+    Stop,
+    /// Mở tệp kết quả hoặc thư mục chứa nó.
+    Open(String),
+    Copy(String),
+    CopyAnswer(notchneik_core::calc::Value),
+    FetchRates,
+    /// Mở Google Dịch với chữ này; `&str` là ngôn ngữ đích.
+    Translate(String, &'static str),
+    /// Ghi âm micro; `true`: cả tiếng phát trên máy.
+    RecordVoice(bool),
+    /// Giữ máy và màn hình không tự tắt cho tới khi bấm lại hoặc thoát.
+    KeepAwake(bool),
 }
 
 /// Các thao tác cho Ghi chú nhanh & Bookmarks.

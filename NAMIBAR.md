@@ -15,11 +15,15 @@ Muốn chỉnh tự do, kéo logo hoặc sáu chấm cạnh tên NamiBar trên T
 | Bạn muốn làm gì? | Cách thực hiện |
 |---|---|
 | Thêm việc | Chọn **Hôm nay**, nhập việc rồi nhấn Enter. Mở **Lịch** để đổi ngày hoặc đặt giờ. Trang chủ ưu tiên việc quá hạn, tiếp theo đến việc có giờ sớm nhất. |
+| Để Claude gợi ý việc | Trong **Hôm nay**, bấm **AI** rồi **Gợi ý hôm nay**. Bấm dấu cộng để nhận từng việc hoặc **Thêm cả** để nhận hết. |
+| Tách việc từ email, tin nhắn | Chép đoạn chữ, bấm **AI** rồi **Từ đoạn vừa chép**, xem lại và bấm **Gửi Claude tách việc**. |
+| Giao việc hôm nay cho Claude Duet | Bấm **AI** rồi **Giao Duet**, xem lại và bấm **Chép và mở Duet**. Trong Duet, bấm Ctrl+V rồi gửi. |
+| Xem phiên AI và hạn mức | Bấm ô **AI** trên Trang chủ hoặc phím Ctrl+Alt+I. |
 | Bắt đầu phiên tập trung | Bấm nút phát trên thẻ **Tập trung**. Bấm lần nữa để tạm dừng. Bấm vào số phút để mở trang Pomodoro. |
 | Tìm lại đoạn đã chép | Chọn **Nhớ tạm** và gõ một phần nội dung. Tìm kiếm phân biệt dấu tiếng Việt, bỏ qua hoa thường và tìm cả phần nằm ngoài dòng xem trước. |
 | Chuyển bảng sang Excel | Chọn chính dòng văn bản để chép lại các dấu tab và xuống dòng, rồi nhấn Ctrl+V trong Excel. NamiBar lưu văn bản thuần, không giữ định dạng, công thức hay kiểu ô của bảng gốc. |
 | Đưa địa chỉ hoặc đoạn PDF vào một ô | Chọn **1 dòng** bên cạnh nội dung có tab hoặc xuống dòng. NamiBar thay các cụm khoảng trắng bằng một dấu cách, giữ mục gốc trong lịch sử. |
-| Ghi chú | Chọn **Ghi chú AI** rồi nhập nội dung. Bấm **Lưu máy** để lưu riêng. Bấm **Đã lưu** để mở danh sách và chọn **AI** cạnh một ghi chú cũ. |
+| Ghi chú | Bấm ô **AI**, chọn **Ghi chú** rồi nhập nội dung. Bấm **Lưu máy** để lưu riêng. Bấm **Đã lưu** để mở danh sách và chọn **AI** cạnh một ghi chú cũ. |
 | Tìm mọi thứ bằng một ô | Bấm kính lúp trên Trang chủ, hoặc nhấn **Ctrl+Alt+F** ở bất cứ đâu, rồi gõ. Gõ không dấu vẫn tìm được. Dùng mũi tên và Enter để mở. Rê chuột vào một dòng để mở thư mục chứa, chép đường dẫn hoặc đưa lên Kệ tệp. |
 | Giữ tệp tạm | Kéo tệp vào thanh. Mở **Kệ tệp** để kéo tiếp sang ứng dụng khác. Gỡ thẻ khỏi kệ vẫn giữ nguyên tệp gốc. |
 | Đọc chữ trong ảnh | Bấm **Chụp OCR**, khoanh vùng, chọn **Đọc chữ**, soát kết quả rồi sao chép. |
@@ -49,7 +53,7 @@ Mở **Bảng điều khiển** ở chân Trang chủ. Cuộn chuột trong từ
 
 Ô tìm kiếm dùng được ngay cho những gì có trong NamiBar: bộ nhớ tạm, ghi chú, công việc, Kệ tệp, thông báo Windows vừa đến, các trang và mục cài đặt. Bấm vào chữ để chép, bấm vào mục khác để mở. Ở nhãn **Tất cả**, hai mục đúng nhất của NamiBar đứng trên các tệp; nhãn **NamiBar** hiện đầy đủ. NamiBar nhớ 50 thông báo gần nhất, không ghi ra đĩa, thoát là mất.
 
-Gõ phép tính cũng có kết quả: `250 km in miles`, `5 triệu / 3`, `31/12/2026 - hôm nay`. Bấm vào kết quả để chép.
+Gõ phép tính cũng có kết quả: `250 km in miles`, `5 triệu / 3`, `31/12/2026 - hôm nay`. Đổi tiền như `100 usd in vnd` cần bấm **Lấy tỷ giá** trước. Bấm vào kết quả để chép.
 
 Muốn tìm cả tệp trên máy, bấm **Bật tìm tệp**. NamiBar lập danh sách tệp trong nền, sau đó tự cập nhật khi tệp thay đổi. Có thể tìm ngay trong lúc danh sách đang được lập.
 
@@ -58,9 +62,58 @@ Muốn tìm cả tệp trên máy, bấm **Bật tìm tệp**. NamiBar lập dan
 - Danh sách nằm trong `%LOCALAPPDATA%\NamiBar\search`, không gửi đi đâu. Khi tắt tìm tệp trong **Cài đặt → Chung**, danh sách này bị xóa.
 - Bộ máy tìm kiếm lấy từ dự án mã nguồn mở [Anything](https://github.com/prash-p/anything) (giấy phép MIT).
 
+## Claude gợi ý việc
+
+NamiBar hỏi [Claude Code](https://code.claude.com/docs/en/cli-reference) đã cài và đăng nhập trên máy. Mỗi lần hỏi dùng hạn mức của gói Claude, không dùng khóa API trong biến môi trường.
+
+- **Gợi ý hôm nay** gửi các việc đang mở, tên việc xong trong 3 ngày qua, tên các gợi ý đã bỏ, cùng dự án, tên phiên và yêu cầu cuối của tối đa 8 phiên Claude Code trong 3 ngày qua. Ghi chú chỉ được gửi khi bật **Đọc cả ghi chú**.
+- **Từ đoạn vừa chép** gửi đoạn chữ mới nhất trong Nhớ tạm (tối đa 6.000 ký tự) và các việc đang mở. NamiBar cho xem đoạn chữ trước khi gửi.
+- **Tự gợi ý mỗi sáng** hỏi một lần mỗi ngày, từ 5 giờ, khi NamiBar đang chạy. Nếu lỗi, thử tối đa ba lần. Mặc định tắt.
+- Gợi ý chỉ thành công việc khi bạn chọn. Claude không được dùng công cụ nào và cuộc hỏi không lưu thành phiên.
+
+## Bảng AI
+
+- **Phiên AI** liệt kê các phiên Claude Code và Codex đang mở, kèm trạng thái đang làm, chờ bạn hoặc đã xong. Bấm một dòng để đưa cửa sổ của phiên đó ra trước. Phiên Codex không cho biết cửa sổ của mình nên có thể chỉ mở được ứng dụng Codex.
+- Thanh báo khi một phiên Claude Code cần bạn, khi một phiên làm xong sau ít nhất 10 giây và khi hạn mức qua 80% hoặc 95%. Codex không công bố lúc cần bạn nên chỉ có báo làm xong.
+- Hạn mức hiện theo cửa sổ 5 giờ và 7 ngày. NamiBar hỏi chính công cụ đã cài trên máy, không đọc mã đăng nhập.
+- Máy chủ thử và trình chạy kiểm thử do phiên AI mở nằm cuối danh sách, kể cả khi phiên đã đóng. Bấm **Dừng** hai lần để tắt. Mục này chỉ thấy những gì được mở khi NamiBar đang chạy.
+- Các nút **Claude**, **Duet**, **ChatGPT**, **Codex** mở ứng dụng đã cài, nếu chưa có thì mở trang web. Duet trên Windows chỉ có bản web.
+- Đổi phím tắt, thứ phím tắt mở ra và tắt theo dõi trong **Cài đặt → Công việc & AI**.
+
+## Công cụ
+
+Bấm **Công cụ** ở chân Trang chủ. Không mục nào chạy nền khi chưa dùng.
+
+- **Đổi tệp**: chọn tệp hoặc lấy từ **Kệ tệp**, rồi bấm định dạng muốn đổi sang. Hỗ trợ Word, Excel, PowerPoint, PDF và ảnh. Nhiều ảnh đổi sang PDF sẽ ghép thành một tệp. **Ảnh nhẹ** thu ảnh về cạnh dài tối đa 1.920 điểm ảnh để gửi mail. Kết quả nằm cạnh tệp gốc, tệp gốc giữ nguyên. Tệp Office, và việc đổi PDF sang Word hoặc văn bản, cần Microsoft Office cài trên máy. Tệp không được gửi lên mạng.
+- **Sổ tính**: mỗi dòng một phép tính, kết quả hiện bên phải, bấm vào để chép. Đặt tên rồi dùng lại ở dòng sau, ví dụ `đơn giá = 250000` rồi `đơn giá * 12`. Đổi đơn vị bằng `250 km sang dặm`. Nút **Chép chữ** đọc số tiền thành chữ. Dấu cộng mở sổ mới, tối đa sáu sổ, mỗi sổ 40 dòng, được lưu trên máy. Tỷ giá chỉ tải từ [Exchange Rate API](https://www.exchangerate-api.com) khi bấm **Lấy tỷ giá mới** và chỉ để tham khảo.
+- **Sửa chữ**: chép một đoạn bằng Ctrl+C rồi chọn cách sửa, như đổi hoa thường, bỏ dấu, gộp một dòng hoặc bỏ dòng trùng. Kết quả được chép sẵn để dán. Hai nút **Dịch** mở Google Dịch trên trình duyệt với đoạn chữ đó, nên đoạn chữ được gửi tới Google. Đoạn quá dài thì nhấn Ctrl+V vào trang vừa mở.
+- **Ghi âm**: ghi micro ra tệp M4A trong thư mục lưu video quay. Bật **Thu cả tiếng trên máy** khi họp trực tuyến. Trong lúc ghi, chấm đỏ trên thanh dùng để tạm dừng, lưu hoặc hủy.
+- **Giữ máy thức**: máy và màn hình không tự tắt cho tới khi bấm lại hoặc thoát NamiBar.
+
+Trên **Kệ tệp**, bấm **Chọn**, chọn thẻ rồi bấm **Đổi tệp** hoặc **ZIP**. Kết quả nằm cạnh tệp gốc và được đặt thêm lên Kệ. ZIP nhận cả thư mục.
+
+Nút **LAN QR** trên Kệ gửi và nhận tệp với điện thoại hoặc máy khác cùng Wi-Fi, qua trình duyệt, mỗi tệp gửi về máy tối đa 4 GB. Địa chỉ có mã ngẫu nhiên, chỉ máy có mã QR hoặc địa chỉ đầy đủ mới mở được. Dữ liệu đi trong mạng nội bộ và không mã hóa, nên tránh dùng ở Wi-Fi công cộng.
+
+## Pin tai nghe
+
+Tai nghe Bluetooth được báo sắp hết pin ở mức 20% và 10%. Các thiết bị khác theo ngưỡng trong **Cài đặt**, mục **Thiết bị**. Cũng ở đó có **Hiện pin khi mở hộp AirPods**, mặc định tắt vì cần nghe Bluetooth liên tục.
+
+## Nhận thông báo từ chương trình khác
+
+**Dải trên taskbar** nằm ngay cạnh đồng hồ Windows, hiện thông báo vừa tới, bài hoặc câu hát đang phát, phiên tập trung và việc sắp tới. Bấm vào để mở đúng trang, bấm chuột phải để mở menu. Dải chỉ dùng phần taskbar còn trống nên không che biểu tượng nào; khi taskbar hết chỗ, đặt dọc hoặc tự ẩn thì dải cũng ẩn. Tắt ở **Cài đặt**, mục **Thông báo và HUD**, công tắc **Hiện trên taskbar**.
+
+Lệnh `NamiBar.exe notify` hiện thông báo trên thanh, có thể kèm nút và chờ câu trả lời:
+
+```
+NamiBar.exe notify "Sao lưu xong" "Ổ D" --level success
+NamiBar.exe notify "Gửi báo cáo?" --action yes=Có --action no=Không --wait 60
+```
+
+Mã thoát: 0 đã gửi hoặc đã chọn nút, 1 bấm vào thông báo hoặc bỏ qua, 2 hết giờ chờ, 3 NamiBar chưa chạy, 4 sai cú pháp. Lệnh chỉ hoạt động trong cùng tài khoản Windows, không mở cổng mạng. Tắt ở **Cài đặt**, mục **Thông báo và HUD**.
+
 ## Ghi chú vào phiên AI
 
-1. Bấm **Ghi chú AI**. Nhập hoặc dán tối đa 300 ký tự. Có thể chọn lại ghi chú đã lưu bằng nút **AI** khi ô nháp trống.
+1. Bấm ô **AI** trên Trang chủ rồi chọn **Ghi chú**. Nhập hoặc dán tối đa 300 ký tự. Có thể chọn lại ghi chú đã lưu bằng nút **AI** khi ô nháp trống.
 2. Chọn **Codex** hoặc **Claude Code**, tìm theo tên, thư mục dự án hoặc mã phiên trong tối đa 100 phiên gần đây. Dùng nút làm mới nếu vừa tạo phiên.
 3. Chọn dòng đích rồi bấm **Xem trước**. Đối chiếu tên, dự án và sáu ký tự cuối mã phiên. Dùng con lăn nếu ghi chú dài. Enter không gửi.
 4. Chỉ bấm nút xác nhận khi muốn chuyển nội dung. Khi giao nhận chưa được xác nhận, hãy kiểm tra phiên trước khi thử lại. Bản nháp chưa lưu chỉ giữ trong lần chạy hiện tại.
@@ -87,4 +140,4 @@ NamiBar lưu thiết lập, công việc và ghi chú trong `%APPDATA%\NamiBar`.
 
 Nếu thấy hai thanh cùng hiện, hãy thoát thanh còn lại ở khay hệ thống. NamiBar không tự tắt MuBar hay NotchNeik. Bản này không lấy bản cập nhật từ kho gốc.
 
-Mã nền là [NotchNeik v2.2.3](https://github.com/toolbykien/NotchNeik/tree/v2.2.3) phát hành theo [MIT](https://github.com/toolbykien/NotchNeik/blob/v2.2.3/LICENSE). NamiBar dùng bộ vẽ Windows của dự án, không cần trình giả lập Android. Ảnh minh họa được kết xuất từ mã giao diện bằng Direct2D với dữ liệu mẫu và nền cố định.
+Mã nền là [NotchNeik v2.2.3](https://github.com/toolbykien/NotchNeik/tree/v2.2.3) phát hành theo [MIT](https://github.com/toolbykien/NotchNeik/blob/v2.2.3/LICENSE). NamiBar dùng bộ vẽ Windows của dự án, không cần trình giả lập Android. Phần đổi tệp và máy tính dựa trên [PixelPerch](https://github.com/Rover1218/PixelPerch) (MIT). Cú pháp lệnh `notify` và cách đọc pin AirPods theo [QNotch](https://github.com/Somafet/qnotch) (MIT). Ảnh minh họa được kết xuất từ mã giao diện bằng Direct2D với dữ liệu mẫu và nền cố định.

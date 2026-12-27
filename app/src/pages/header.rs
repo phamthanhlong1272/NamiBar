@@ -583,6 +583,7 @@ pub fn draw_dock(ui: &mut Ui, st: &mut AppState, body: Rect) {
             if p == PageKind::Dashboard {
                 st.ui.dashboard.widgets = false;
                 st.ui.controls.close();
+                st.ui.tools.close();
             }
             st.cmd(Command::SetPage(p));
         }

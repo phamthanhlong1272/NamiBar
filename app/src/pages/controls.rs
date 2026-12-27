@@ -104,17 +104,29 @@ fn caption(ui: &mut Ui, r: Rect, s: &str) {
 }
 pub(super) fn shortcuts(ui: &mut Ui, st: &mut AppState, r: Rect) {
     let a = blue(ui);
-    let b = Rect::new(r.x, r.y, r.w - 151.0, r.h);
+    let tools = Rect::new(r.x, r.y, 100.0, r.h);
+    let (fill, tint) = if st.ui.tools.awake {
+        (a.with_alpha(0.22), a)
+    } else {
+        (Color::white(0.075), palette::TEXT)
+    };
+    if ui
+        .pill_button(wid("tools.open"), tools, t!("Tools", "Công cụ"), Some(Icon::Wrench), fill, tint)
+        .clicked
+    {
+        st.ui.tools.show();
+    }
+    let b = Rect::new(tools.right() + 7.0, r.y, r.w - 151.0 - tools.w - 7.0, r.h);
     let hit = ui.button(wid("controls.open"), b);
     ui.c.fill_rrect(b, 13.0, a.with_alpha(if hit.hovered { 0.24 } else { 0.15 }));
     ui.c.stroke_rrect(b.inset(0.5, 0.5), 12.5, a.with_alpha(0.27), 1.0);
     icon(ui, Icon::Sliders, b.x + 21.0, b.center().y, 17.0, a);
     ui.c.text(
         t!("Control center", "Bảng điều khiển"),
-        Rect::new(b.x + 39.0, b.y, b.w - 70.0, b.h),
+        Rect::new(b.x + 36.0, b.y, b.w - 58.0, b.h),
         &font(14.0).color(a),
     );
-    icon(ui, Icon::ChevronRight, b.right() - 20.0, b.center().y, 16.0, a);
+    icon(ui, Icon::ChevronRight, b.right() - 13.0, b.center().y, 16.0, a);
     if hit.clicked {
         st.ui.controls.close();
         st.ui.controls.open = true;

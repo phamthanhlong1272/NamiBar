@@ -4,6 +4,7 @@ use crate::commands::Command;
 use crate::events::LyricsResult;
 use crate::gfx::Image;
 use crate::pages::PageKind;
+use notchneik_core::agents::{Agent, AgentApp, Limit, News};
 use notchneik_core::datetime::LocalDateTime;
 use notchneik_core::geom::Color;
 use notchneik_core::lrc::Lyrics;
@@ -37,11 +38,28 @@ pub enum Mode {
 #[derive(Clone, Debug, PartialEq)]
 pub enum PeekKind {
     Launched(String),
+    /// Hộp AirPods vừa mở.
+    AirPods {
+        name: String,
+        levels: String,
+    },
+    /// Thông báo do chương trình khác gửi tới.
+    Notice(notchneik_core::notify::Notice),
+    /// Một việc của bảng Công cụ vừa xong khi thanh đang đóng.
+    ToolDone {
+        title: String,
+        detail: String,
+        ok: bool,
+    },
     Memory {
         percent: u8,
         free_mb: u32,
     },
     Capture,
+    /// Một phiên Claude Code hoặc Codex cần người dùng, hoặc vừa làm xong.
+    Agent(Agent, News),
+    /// Sắp hết hạn mức của gói AI.
+    AgentLimit(AgentApp, Limit),
     /// Đến giờ uống nước (D52): kèm nút Drink, kéo dài `PEEK_S`.
     Water,
     /// "Time's up" của một tác vụ (đặc tả 6.4, D75): Snooze và Done.
@@ -279,6 +297,8 @@ pub struct LanDropUi {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RecordingState {
     pub active: bool,
+    /// Chỉ ghi âm, không quay màn hình.
+    pub voice: bool,
     pub paused: bool,
     pub elapsed_s: u32,
 }
@@ -329,6 +349,8 @@ pub struct PageUiState {
     pub music: crate::pages::music::MusicUi,
     pub lyrics: crate::pages::lyrics::LyricsUi,
     pub todo: crate::pages::todo::TodoUi,
+    pub assist: crate::pages::assist::AssistUi,
+    pub agents: crate::pages::agents::AgentsUi,
     pub planner: crate::pages::planner::PlannerUi,
     pub shelf: crate::pages::shelf::ShelfUi,
     pub clipboard: crate::pages::clipboard::ClipUi,
@@ -336,6 +358,7 @@ pub struct PageUiState {
     pub controls: crate::pages::controls::Controls,
     pub dashboard: crate::pages::dashboard::DashboardUi,
     pub search: crate::pages::search::SearchUi,
+    pub tools: crate::pages::tools::ToolsUi,
 }
 
 /// Số thông báo gần nhất được giữ để tìm lại.
@@ -347,6 +370,7 @@ pub struct AppState {
     pub power: PowerState,
     pub page: PageKind,
     pub ui: PageUiState,
+    pub agents: crate::pages::agents::AgentsState,
     pub cmds: Vec<Command>,
     /// Tăng mỗi khi có thay đổi của `store` được lưu: các khung nhìn tính toán
     /// của tác vụ chỉ được tạo lại khi đó (O25).
@@ -410,6 +434,8 @@ pub struct AppState {
     pub capture_helper_state: crate::services::capture_helper::CaptureHelperState,
     /// Dữ liệu Thời tiết mới nhất (Open-Meteo).
     pub weather: Option<notchneik_core::weather::WeatherInfo>,
+    /// Tỷ giá đã tải cho sổ tính, nếu có.
+    pub rates: Option<crate::services::rates::RatesInfo>,
     /// Số liệu giám sát hệ thống mới nhất (CPU/RAM/GPU/Mạng).
     pub telemetry: notchneik_core::telemetry::TelemetrySnapshot,
     /// Trạng thái quay GIF màn hình (hiện viên thuốc ghi hình trên Notch đóng).
@@ -438,6 +464,7 @@ impl AppState {
         let page = crate::pages::next_enabled_page(page, &settings.pages);
         let pomodoro = Pomodoro::new(settings.pomodoro.clone());
         Self {
+            agents: Default::default(),
             settings,
             store,
             power: PowerState::default(),
@@ -472,6 +499,7 @@ impl AppState {
             ocr_download: None,
             capture_helper_state: crate::services::capture_helper::CaptureHelperState::Off,
             weather: None,
+            rates: None,
             telemetry: Default::default(),
             recording: RecordingState::default(),
             recognize: RecognizeState::default(),

@@ -1,6 +1,8 @@
 //! Các trang của notch khi mở. Mỗi trang vẽ bằng `Ui` chế độ tức thời và
 //! yêu cầu tác vụ qua `Command`; không bao giờ gọi trực tiếp dịch vụ.
 
+pub mod agents;
+pub mod assist;
 pub mod clipboard;
 pub mod controls;
 pub mod dashboard;
@@ -16,6 +18,7 @@ pub mod search;
 pub mod sessions;
 pub mod shelf;
 pub mod todo;
+pub mod tools;
 pub mod water;
 
 use crate::state::AppState;
@@ -165,10 +168,12 @@ pub const SEARCH_H: f32 = 340.0;
 pub fn open_height(page: PageKind, st: &AppState) -> f32 {
     match page {
         PageKind::Dashboard if st.ui.controls.open => st.ui.controls.height,
+        PageKind::Dashboard if st.ui.tools.open => tools::TOOLS_H,
         PageKind::Dashboard if !st.ui.dashboard.widgets => OFFICE_H,
-        PageKind::Clipboard if st.ui.clipboard.tab == clipboard::ClipTab::Sessions => SESSION_H,
+        PageKind::Clipboard if matches!(st.ui.clipboard.tab, clipboard::ClipTab::Sessions | clipboard::ClipTab::Agents) => SESSION_H,
         PageKind::Clipboard => CLIP_H,
         PageKind::Search => SEARCH_H,
+        PageKind::Todo if assist::is_open(st) => assist::OPEN_H,
         _ => PAGE_H,
     }
 }
@@ -239,7 +244,7 @@ pub fn enabled_pages(p: &notchneik_core::settings::PageToggles) -> Vec<PageKind>
     ordered_pages(p).into_iter().filter(|k| page_on(*k, p)).collect()
 }
 
-fn page_on(k: PageKind, p: &notchneik_core::settings::PageToggles) -> bool {
+pub fn page_on(k: PageKind, p: &notchneik_core::settings::PageToggles) -> bool {
     match k {
         PageKind::Music => p.music,
         PageKind::Pomodoro => p.pomodoro,

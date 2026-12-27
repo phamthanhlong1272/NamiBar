@@ -23,6 +23,7 @@ serde_json.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
 sha2 = "0.10"
 tract-onnx = "0.23"
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [target.'cfg(windows)'.dependencies]
 # Bộ máy tìm kiếm tệp của dự án Anything (MIT, github.com/prash-p/anything), ghim đúng một commit.
@@ -35,11 +36,14 @@ features = [
     "Foundation",
     "Foundation_Collections",
     "Foundation_Numerics",
+    "Data_Pdf",
     "Devices_Bluetooth",
+    "Devices_Bluetooth_Advertisement",
     "Devices_Bluetooth_GenericAttributeProfile",
     "Devices_Enumeration",
     "Devices_Power",
     "Gaming_Input",
+    "Storage",
     "Storage_Streams",
     "System_Power",
     "Networking_Connectivity",
@@ -72,8 +76,12 @@ features = [
     "Win32_NetworkManagement_IpHelper",
     "Win32_NetworkManagement_Ndis",
     "Win32_System_Com",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_Com_StructuredStorage",
+    "Win32_System_Console",
     "Win32_System_DataExchange",
+    "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_LibraryLoader",
     "Win32_System_Memory",
     "Win32_System_Ole",

@@ -29,6 +29,9 @@ impl App {
                 h.reload(new.capture.hotkey_capture.clone(), new.capture.hotkey_with_notch.clone());
             }
         }
+        if (&old.ai, old.pages.clipboard) != (&new.ai, new.pages.clipboard) {
+            self.sync_ai_hotkey();
+        }
         if old.capture.record_border != new.capture.record_border {
             if let Some(region) = self.recording_region {
                 if new.capture.record_border {
@@ -124,8 +127,8 @@ impl App {
         {
             self.request_lyrics();
         }
-        if (old.hide_fullscreen || old.notices.app_open) != (new.hide_fullscreen || new.notices.app_open) {
-            if new.hide_fullscreen || new.notices.app_open {
+        if needs_foreground(&old) != needs_foreground(&new) {
+            if needs_foreground(&new) {
                 match services::fullscreen::FullscreenWatcher::start(self.helper, self.sink.clone()) {
                     Ok(w) => self.fullscreen_watch = Some(w),
                     Err(e) => pwarn!("fullscreen: service not started ({e})"),
@@ -147,6 +150,7 @@ impl App {
                 w.report_current();
             }
         }
+        let strip_changed = old.notices.taskbar != new.notices.taskbar || old.hide_in_capture != new.hide_in_capture;
         if old.hide_in_capture != new.hide_in_capture {
             window::hide_in_capture(self.hwnd, new.hide_in_capture);
         }
@@ -166,6 +170,9 @@ impl App {
                 // một lỗi cũ) sẽ khởi tạo lại ở khung hình tiếp theo (D113).
                 self.glass.stop(self.hwnd, &mut self.gfx);
             }
+        }
+        if strip_changed {
+            self.apply_strip_setting();
         }
         if e.monitor_changed {
             self.refresh_monitor();
@@ -437,9 +444,14 @@ impl App {
         let Some(d) = self.st.devices.get(id) else {
             return;
         };
-        let threshold = s.low_threshold;
-        let calm = quiet(now, self.resumed_at, RESUME_QUIET_S);
-        if self.st.low_battery.observe(&d, threshold, calm) {
+        self.warn_low_battery(&d, now);
+    }
+
+    pub(super) fn warn_low_battery(&mut self, d: &notchneik_core::devices::Device, now: f64) {
+        let threshold = self.st.settings.devices.low_threshold;
+        // Đang mở thanh hoặc toàn màn hình thì chưa ai thấy: để lần đọc sau báo.
+        let calm = quiet(now, self.resumed_at, RESUME_QUIET_S) || arrive(self.blocked(), self.showing(), Incoming::System) != Verdict::Show;
+        if self.st.low_battery.observe(d, threshold, calm) {
             if let Some(b) = d.battery {
                 self.offer_system(PeekKind::LowBattery {
                     name: d.name.clone(),
@@ -454,6 +466,7 @@ impl App {
         if self.st.ui.dashboard.quiet || !system_peek_allowed(&kind, &self.st.settings) {
             return;
         }
+        self.strip_alert(&kind);
         if arrive(self.blocked(), self.showing(), Incoming::System) == Verdict::Show {
             pinfo!("peek: {}", system_log_name(&kind));
             self.dismiss_peek();
@@ -464,6 +477,9 @@ impl App {
     /// Hiện một thông báo khi notch đóng, kèm thời hạn và phát chuông nếu `sound`.
     pub(super) fn show_peek(&mut self, kind: PeekKind, sound: bool) {
         let secs = peek_secs(&kind);
+        if is_reminder(&kind) || matches!(kind, PeekKind::Agent(..) | PeekKind::AgentLimit(..)) {
+            self.strip_alert(&kind);
+        }
         self.peek = Some(kind);
         self.peek_held = false;
         self.peek_until = clock::mono() + secs;
@@ -481,6 +497,7 @@ impl App {
     /// việc hover chỉ bắt đầu lại ở lần di chuột tiếp theo (có thể con trỏ đã
     /// ra ngoài phần còn lại), và hiện thông báo tiếp theo (D75, D78).
     pub(super) fn end_peek(&mut self) {
+        self.reply_notice(services::notify::Answer::TimedOut);
         self.dismiss_peek();
         if self.hovering {
             self.pointer_left();
@@ -540,7 +557,14 @@ impl App {
 
     pub(super) fn dismiss_peek(&mut self) {
         self.peek_held = false;
-        if self.peek.take().is_some() {
+        if let Some(peek) = self.peek.take() {
+            if is_reminder(&peek) {
+                self.end_strip_alert();
+            }
+            // Thanh mở ra hoặc bị ẩn khi câu hỏi chưa được trả lời: hỏi lại sau.
+            if let (PeekKind::Notice(n), Some(to)) = (peek, self.notice_reply.take()) {
+                self.notices.push_front((n, Some(to)));
+            }
             self.st.ui.controls.capture = None;
             unsafe {
                 let _ = KillTimer(self.hwnd, TIMER_PEEK);
@@ -572,6 +596,7 @@ impl App {
                 window::hide_in_recording(self.hwnd, !self.st.settings.capture.record_show_notch);
                 self.st.recording = state::RecordingState {
                     active: true,
+                    voice: false,
                     paused: false,
                     elapsed_s: 0,
                 };
@@ -878,10 +903,14 @@ impl App {
                 Command::CopyText(txt) => {
                     services::clipboard::set_text(self.hwnd, &txt);
                 }
+                Command::Notice(c) => self.notice_cmd(c),
+                Command::Tool(c) => self.tool_cmd(c),
                 Command::OpenUrl(url) => {
                     shell::open_url(&url);
                 }
                 Command::Todo(c) => self.todo_cmd(c),
+                Command::Assist(c) => self.assist_cmd(c),
+                Command::Agents(c) => self.agents_cmd(c),
                 Command::Shelf(c) => self.shelf_cmd(c),
                 Command::Search(c) => self.search_cmd(c),
                 Command::OpenPlanner(task) => self.open_planner(task),

@@ -23,7 +23,8 @@ const PLANNER: Text = Text::new("Calendar", "Lịch");
 /// Bộ đếm, ô nhập và các hàng (dp, tương đối theo phần thân 460×156).
 const COUNTER: (f32, f32, f32, f32) = (40.0, 42.0, 64.0, 22.0);
 const COUNTER_SIZE: f32 = 11.5;
-const FIELD: (f32, f32, f32, f32) = (108.0, 42.0, 204.0, 22.0);
+const FIELD: (f32, f32, f32, f32) = (108.0, 42.0, 148.0, 22.0);
+const ASSIST_PILL: (f32, f32, f32, f32) = (262.0, 42.0, 50.0, 22.0);
 const PLANNER_PILL: (f32, f32, f32, f32) = (318.0, 42.0, 102.0, 22.0);
 const ROWS: (f32, f32, f32, f32) = (40.0, 70.0, 380.0, 68.0);
 const ROW_H: f32 = 22.0;
@@ -173,6 +174,19 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         cmds.push(Command::OpenPlanner(None));
     }
 
+    let open = super::assist::is_open(st);
+    let style = if open {
+        PillStyle::Primary(super::assist::tint(ui))
+    } else {
+        PillStyle::Neutral
+    };
+    if ui
+        .pill(wid("todo.assist"), at(ASSIST_PILL), "AI", Some(Icon::Sparkles), style)
+        .clicked
+    {
+        st.ui.assist.open = Some(!open);
+    }
+
     let rows = at(ROWS);
     let entries = st.store.todo.today_view(today);
     let scroll = &mut st.ui.todo.scroll;
@@ -205,4 +219,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         }
     }
     st.cmds.extend(cmds);
+    if open {
+        super::assist::draw(ui, st, body);
+    }
 }

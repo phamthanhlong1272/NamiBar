@@ -12,7 +12,7 @@ const MAX_APP_CHARS: usize = 40;
 const MAX_TITLE_CHARS: usize = 80;
 const MAX_BODY_CHARS: usize = 120;
 
-fn clean_text(raw: &str, max_chars: usize) -> String {
+pub(crate) fn clean_text(raw: &str, max_chars: usize) -> String {
     let mut out = String::new();
     let mut prev_space = false;
     for ch in raw.chars() {

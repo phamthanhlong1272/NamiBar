@@ -2,7 +2,7 @@
 //! Kệ tệp và thông báo vừa đến; kèm kết quả phép tính gõ thẳng vào ô. Dữ liệu đã ở sẵn trong bộ nhớ nên không cần
 //! bộ máy tìm tệp, và dùng được cả khi người dùng chưa bật tìm tệp.
 
-use crate::commands::{ClipCmd, Command, NoteCmd, ShelfCmd};
+use crate::commands::{ClipCmd, Command, NoteCmd, ShelfCmd, ToolCmd};
 use crate::icons::Icon;
 use crate::pages::{enabled_pages, PageKind};
 use crate::settings_window::search_entries;
@@ -81,19 +81,41 @@ fn key(source: u64, id: u64) -> u64 {
     (source << 56) | (id & 0x00FF_FFFF_FFFF_FFFF)
 }
 
-/// Kết quả nếu chữ đang gõ là phép tính hoặc phép đổi đơn vị; luôn đứng đầu.
+/// Kết quả nếu chữ đang gõ là phép tính hoặc phép đổi; luôn đứng đầu.
 fn answer(st: &AppState, query: &str) -> Option<Found> {
-    // Chưa có tỷ giá nên đổi tiền chưa có kết quả.
-    let v = calc::quick(query, Date::of(&st.local), None)?;
-    Some(Found {
+    let today = Date::of(&st.local);
+    let row = |title: String, detail: String, verb: Verb, command: Command| Found {
         key: key(ANSWER, 0),
         icon: Icon::Plus,
         tint: Color::hex(0x64E4CC),
-        title: format!("= {}", v.shown()),
-        detail: line_of(query),
-        verb: Verb::Copy,
-        command: Command::CopyText(v.for_pasting(crate::shell::decimal_sign())),
+        title,
+        detail,
+        verb,
+        command,
         score: u8::MAX,
+    };
+    let copy = |v: calc::Value, detail: String| {
+        let text = v.for_pasting(crate::shell::decimal_sign());
+        row(format!("= {}", v.shown()), detail, Verb::Copy, Command::CopyText(text))
+    };
+    if let Some(v) = calc::quick(query, today, None) {
+        return Some(copy(v, line_of(query)));
+    }
+    if let Some(r) = &st.rates {
+        // Có tỷ giá mới ra kết quả: nguồn tỷ giá phải được ghi ngay cạnh.
+        let v = calc::quick(query, today, Some(&r.rates))?;
+        return Some(copy(
+            v,
+            t!("Rates: exchangerate-api.com", "Tỷ giá: exchangerate-api.com").to_string(),
+        ));
+    }
+    (calc::sheet(query, today, None) == [calc::Line::NeedsRates]).then(|| {
+        row(
+            t!("Get exchange rates", "Lấy tỷ giá để đổi tiền").to_string(),
+            t!("From exchangerate-api.com", "Tải từ exchangerate-api.com").to_string(),
+            Verb::Open,
+            Command::Tool(ToolCmd::FetchRates),
+        )
     })
 }
 
@@ -316,6 +338,15 @@ mod tests {
         assert!(found[0].is_answer() && found.len() > 1);
         assert!(find(&st, "250 km in miles")[0].title.starts_with("= 155,34"));
         assert!(!find(&st, "bao gia").iter().any(Found::is_answer));
+        // Đổi tiền: chưa có tỷ giá thì mời tải, có rồi thì ra kết quả kèm nguồn.
+        assert_eq!(find(&st, "100 usd in vnd")[0].command, Command::Tool(ToolCmd::FetchRates));
+        st.rates = Some(crate::services::rates::RatesInfo {
+            rates: [("USD".to_string(), 1.0), ("VND".to_string(), 26_000.0)].into(),
+            next: 0,
+        });
+        let money = &find(&st, "100 usd in vnd")[0];
+        assert_eq!(money.command, Command::CopyText("2600000".into()));
+        assert!(money.detail.contains("exchangerate-api.com"));
     }
 
     #[test]

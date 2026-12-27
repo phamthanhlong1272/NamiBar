@@ -86,6 +86,8 @@ pub enum Icon {
     ArrowUpRight,
     Slash,
     Pen,
+    /// Hai ngôi sao bốn cánh: gợi ý của Claude.
+    Sparkles,
     Highlighter,
     Type,
     Bubble,
@@ -102,6 +104,8 @@ pub enum Icon {
     Mic,
     MicOff,
     HeadphoneOff,
+    /// Cờ lê: bảng Công cụ.
+    Wrench,
 }
 
 pub struct Part {
@@ -137,6 +141,7 @@ macro_rules! p {
 pub fn parts(icon: Icon) -> &'static [Part] {
     use Icon::*;
     match icon {
+        Wrench => p![s("M20.2 7.6a5 5 0 0 1-6.7 5.9l-6.6 6.6a2 2 0 0 1-2.9-2.9l6.6-6.6a5 5 0 0 1 5.9-6.7l-2.9 2.9.6 2.9 2.9.6z")],
         Play => p![f("M8 5.6v12.8a1.1 1.1 0 0 0 1.7.93l10-6.4a1.1 1.1 0 0 0 0-1.86l-10-6.4A1.1 1.1 0 0 0 8 5.6z")],
         Pause => p![
             f("M7.2 5h1.6a1.2 1.2 0 0 1 1.2 1.2v11.6a1.2 1.2 0 0 1-1.2 1.2H7.2A1.2 1.2 0 0 1 6 17.8V6.2A1.2 1.2 0 0 1 7.2 5z"),
@@ -289,6 +294,10 @@ pub fn parts(icon: Icon) -> &'static [Part] {
         Square => p![s("M4.5 6.5A2 2 0 0 1 6.5 4.5h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2z")],
         ArrowUpRight => p![s("M6 18L18 6"), s("M10.5 6H18v7.5")],
         Slash => p![s("M5.5 18.5L18.5 5.5")],
+        Sparkles => p![
+            s("M10 4.5c.9 4.4 2.6 6.1 7 7-4.4.9-6.1 2.6-7 7-.9-4.4-2.6-6.1-7-7 4.4-.9 6.1-2.6 7-7z"),
+            s("M18.5 3v4M16.5 5h4M18.5 17v4M16.5 19h4"),
+        ],
         Pen => p![
             s("M4 20l4.3-.9L19.1 8.3a1.8 1.8 0 0 0 0-2.5l-.9-.9a1.8 1.8 0 0 0-2.5 0L4.9 15.7z"),
             s("M13.5 7.2l3.3 3.3"),
@@ -446,6 +455,7 @@ mod tests {
         Icon::ArrowUpRight,
         Icon::Slash,
         Icon::Pen,
+        Icon::Sparkles,
         Icon::Highlighter,
         Icon::Type,
         Icon::Bubble,

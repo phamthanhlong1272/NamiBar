@@ -1,4 +1,8 @@
 use super::*;
+use notchneik_core::agents::{codex_state, folder_name, Agent, AgentApp, AgentState};
+use std::collections::HashMap;
+use std::io::{Seek, SeekFrom};
+use std::time::SystemTime;
 use windows::core::{w, PWSTR};
 use windows::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS};
 use windows::Win32::Storage::Packaging::Appx::{GetPackagePathByFullName, GetPackagesByPackageFamily};
@@ -135,6 +139,155 @@ pub(super) fn list() -> Result<Vec<Session>> {
     Ok(rows)
 }
 
+pub(super) fn rate_limits() -> Result<Value> {
+    let mut client = Client::start(None)?;
+    let v = client.ask("account/rateLimits/read", Value::Null)?;
+    client.pipe.close();
+    Ok(v)
+}
+
+/// Sessions read from the logs Codex writes: `sessions/YYYY/MM/DD/rollout-*.jsonl`.
+#[derive(Default)]
+pub(super) struct Log {
+    files: HashMap<PathBuf, Rollout>,
+    names: HashMap<String, String>,
+    names_at: Option<SystemTime>,
+}
+
+struct Rollout {
+    len: u64,
+    /// `None`: not a session of the user (a helper thread) or not readable.
+    head: Option<(String, String)>,
+    state: AgentState,
+}
+
+impl Log {
+    /// Sessions written to in the last half hour.
+    pub(super) fn running(&mut self, now_ms: i64) -> Vec<Agent> {
+        let dir = std::env::var_os("CODEX_HOME")
+            .map(PathBuf::from)
+            .or_else(|| Some(home().ok()?.join(".codex")));
+        dir.map(|d| self.running_in(&d, now_ms)).unwrap_or_default()
+    }
+
+    fn running_in(&mut self, root: &Path, now_ms: i64) -> Vec<Agent> {
+        const RECENT_MS: i64 = 30 * 60_000;
+        let mut out = Vec::new();
+        let mut kept = HashMap::new();
+        for path in recent_days(&root.join("sessions")).iter().flat_map(|d| children(d)) {
+            if path.extension().is_none_or(|e| e != "jsonl") {
+                continue;
+            }
+            let Ok(meta) = path.metadata() else { continue };
+            let at = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_millis() as i64);
+            if now_ms - at > RECENT_MS {
+                continue;
+            }
+            let row = match self.files.remove(&path) {
+                Some(old) if old.len == meta.len() => old,
+                old => {
+                    let was = old.as_ref().map_or(AgentState::Busy, |o| o.state);
+                    Rollout {
+                        len: meta.len(),
+                        // A long turn can push its first event out of the part we read.
+                        state: tail(&path, meta.len()).and_then(|t| codex_state(&t)).unwrap_or(was),
+                        head: old.map_or_else(|| head(&path), |o| o.head),
+                    }
+                }
+            };
+            if let Some((id, project)) = &row.head {
+                out.push(Agent {
+                    app: AgentApp::Codex,
+                    id: id.clone(),
+                    title: project.clone(),
+                    project: project.clone(),
+                    state: row.state,
+                    since: at,
+                    pid: None,
+                });
+            }
+            kept.insert(path, row);
+        }
+        self.files = kept;
+        if !out.is_empty() {
+            self.read_names(&root.join("session_index.jsonl"));
+            for a in &mut out {
+                if let Some(name) = self.names.get(&a.id) {
+                    a.title.clone_from(name);
+                }
+            }
+        }
+        out
+    }
+
+    fn read_names(&mut self, path: &Path) {
+        let Ok(meta) = path.metadata() else { return };
+        let at = meta.modified().ok();
+        if at == self.names_at {
+            return;
+        }
+        self.names_at = at;
+        for line in tail(path, meta.len()).unwrap_or_default().lines() {
+            let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+            if let (Some(id), Some(name)) = (v["id"].as_str(), v["thread_name"].as_str().filter(|n| !n.trim().is_empty())) {
+                self.names.insert(id.into(), display_title(name));
+            }
+        }
+    }
+}
+
+fn children(dir: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(dir)
+        .map(|e| e.flatten().map(|e| e.path()).collect())
+        .unwrap_or_default()
+}
+
+/// The newest day folders. A session goes on in the folder of the day it began.
+fn recent_days(sessions: &Path) -> Vec<PathBuf> {
+    let newest = |dir: &Path, n: usize| {
+        let mut all = children(dir);
+        all.sort_unstable_by(|a, b| b.cmp(a));
+        all.truncate(n);
+        all
+    };
+    let mut days: Vec<PathBuf> = newest(sessions, 2)
+        .iter()
+        .flat_map(|y| newest(y, 2))
+        .flat_map(|m| newest(&m, 7))
+        .collect();
+    days.truncate(7);
+    days
+}
+
+fn tail(path: &Path, len: u64) -> Option<String> {
+    const TAIL: u64 = 256 * 1024;
+    let mut f = std::fs::File::open(path).ok()?;
+    f.seek(SeekFrom::Start(len.saturating_sub(TAIL))).ok()?;
+    let mut buf = Vec::new();
+    f.take(TAIL).read_to_end(&mut buf).ok()?;
+    Some(String::from_utf8_lossy(&buf).into_owned())
+}
+
+/// Id and project folder from the first line. Threads that Codex opens for its own helpers are left out.
+fn head(path: &Path) -> Option<(String, String)> {
+    let mut line = Vec::new();
+    BufReader::new(std::fs::File::open(path).ok()?.take(1024 * 1024))
+        .read_until(b'\n', &mut line)
+        .ok()?;
+    let v: Value = serde_json::from_slice(&line).ok()?;
+    let p = &v["payload"];
+    let id = p["id"].as_str().filter(|id| valid_id(id))?;
+    if v["type"] != "session_meta" || p["source"].is_object() {
+        return None;
+    }
+    let project = folder_name(p["cwd"].as_str().unwrap_or(""));
+    Some((id.into(), if project.is_empty() { "Codex".into() } else { project }))
+}
+
 pub(super) fn send(dest: &Session, text: &str) -> Result<()> {
     let mut client = Client::start(None)?;
     // Recheck against the non-archived list. Do not silently deliver to the most recent session.
@@ -160,6 +313,35 @@ mod tests {
         t["ephemeral"] = json!(true);
         assert!(session(&t).is_none());
         assert!(session(&json!({"id":"last"})).is_none());
+    }
+    #[test]
+    fn session_logs_give_state_folder_and_name() {
+        let root = std::env::temp_dir().join(format!("namibar-codex-{}", std::process::id()));
+        let day = root.join("sessions").join("2026").join("12").join("27");
+        std::fs::create_dir_all(&day).unwrap();
+        let id = "01912766-2636-7123-abcd-50604775f920";
+        let meta = json!({"type":"session_meta","payload":{"id":id,"cwd":"D:\\shop","source":"cli"}});
+        let start = json!({"type":"event_msg","payload":{"type":"task_started"}});
+        let done = json!({"type":"event_msg","payload":{"type":"task_complete"}});
+        let file = day.join("rollout-a.jsonl");
+        std::fs::write(&file, format!("{meta}\n{start}\n")).unwrap();
+        let helper = json!({"type":"session_meta","payload":{"id":id,"cwd":"D:\\shop","source":{"subagent":"review"}}});
+        std::fs::write(day.join("rollout-b.jsonl"), format!("{helper}\n{start}\n")).unwrap();
+        let mut log = Log::default();
+        let first = log.running_in(&root, now_ms());
+        std::fs::write(&file, format!("{meta}\n{start}\n{done}\n")).unwrap();
+        std::fs::write(
+            root.join("session_index.jsonl"),
+            json!({"id":id,"thread_name":"Trang bán hàng"}).to_string(),
+        )
+        .unwrap();
+        let second = log.running_in(&root, now_ms());
+        let old = log.running_in(&root, now_ms() + 3_600_000);
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(first.len(), 1);
+        assert_eq!((first[0].title.as_str(), first[0].state), ("shop", AgentState::Busy));
+        assert_eq!((second[0].title.as_str(), second[0].state), ("Trang bán hàng", AgentState::Idle));
+        assert!(old.is_empty());
     }
     #[test]
     #[ignore = "requires desktop Codex; read-only list, no prompts"]

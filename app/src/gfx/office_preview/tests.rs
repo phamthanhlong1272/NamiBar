@@ -4,6 +4,7 @@ use crate::commands::{ClipCmd, Command, PomodoroCmd};
 use crate::pages::{self, PageKind};
 use crate::state::AppState;
 use crate::ui::{wid, wid_n, Hit, Input, MouseButton, Ui};
+use notchneik_core::agents::Agent;
 use notchneik_core::datetime::{Date, LocalDateTime};
 
 fn fixture() -> AppState {
@@ -164,7 +165,7 @@ fn office_buttons_dispatch_one_action_and_respect_disabled_pages() {
         render(&mut st, &mut input, false, 1, "");
         assert_eq!(std::mem::take(&mut st.cmds), [cmd]);
         if key == "office.notes" {
-            assert_eq!(st.ui.clipboard.tab, pages::clipboard::ClipTab::Sessions);
+            assert_eq!(st.ui.clipboard.tab, pages::clipboard::ClipTab::Agents);
         }
         if key == "office.history" {
             assert_eq!(st.ui.clipboard.tab, pages::clipboard::ClipTab::History);
@@ -731,6 +732,256 @@ fn search_page_asks_first_then_finds_opens_and_reveals() {
     assert_eq!(std::mem::take(&mut st.cmds), [Command::Search(SearchCmd::Open { id: 2, path })]);
 }
 
+#[test]
+fn claude_panel_asks_before_sending_and_adds_only_picked_tasks() {
+    use crate::commands::AssistCmd;
+    use crate::pages::assist::AssistPhase;
+    use crate::services::sessions::assist::AssistError;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    st.page = PageKind::Todo;
+    let today = Date::of(&st.local);
+    st.store.todo.add("Cập nhật dự toán", Some(today), st.local);
+    let late = st.store.todo.add("Gửi báo giá", Some(today.add_days(-1)), st.local).unwrap();
+    let mut input = Input::default();
+    render(&mut st, &mut input, false, 2, "todo");
+    assert_eq!(pages::open_height(st.page, &st), pages::PAGE_H);
+    let click = |st: &mut AppState, input: &mut Input, id, name: &str| {
+        input.clicked = Some((id, MouseButton::Left));
+        let hits = render(st, input, false, 2, name);
+        (hits, std::mem::take(&mut st.cmds))
+    };
+    let (_, cmds) = click(&mut st, &mut input, wid("todo.assist"), "");
+    assert!(cmds.is_empty(), "opening the panel sends nothing");
+    render(&mut st, &mut input, false, 2, "assist-intro");
+    assert_eq!(pages::open_height(st.page, &st), pages::assist::OPEN_H);
+    let (_, cmds) = click(&mut st, &mut input, wid("assist.plan"), "");
+    assert_eq!(cmds, [Command::Assist(AssistCmd::Plan)]);
+    let text = "Chào anh, nhờ anh gọi lại cho bên in lúc 3h chiều mai và gửi file logo trước thứ Sáu giúp em nhé.";
+    st.clips.add(text, 9900);
+    let (hits, cmds) = click(&mut st, &mut input, wid("assist.split"), "assist-preview");
+    assert!(cmds.is_empty() && hits.iter().any(|h| h.id == wid("assist.send")));
+    let (_, cmds) = click(&mut st, &mut input, wid("assist.send"), "");
+    assert_eq!(cmds, [Command::Assist(AssistCmd::Split(text.into()))]);
+    st.ui.assist.preview = Default::default();
+    st.ui.assist.phase = AssistPhase::Running;
+    let (_, cmds) = click(&mut st, &mut input, wid("assist.plan"), "assist-running");
+    assert!(cmds.is_empty(), "one request at a time");
+    st.ui.assist.phase = AssistPhase::Error(AssistError::SignedOut);
+    render(&mut st, &mut input, false, 2, "assist-error");
+    st.ui.assist.phase = AssistPhase::Idle;
+    let reply = serde_json::json!({"tasks": [
+        {"title": "", "task_id": late, "date": null, "time": "10:30", "reason": "Quá hạn từ hôm qua"},
+        {"title": "Gọi lại cho bên in", "task_id": null, "date": "2026-12-29", "time": "15:00", "reason": "Khách nhắn nhờ gọi lại chiều mai"},
+        {"title": "Soát bảng lương tháng 12", "task_id": null, "date": null, "time": null, "reason": "Phiên Claude Code Tài chính còn dở"},
+        {"title": "Đặt phòng họp", "task_id": null, "date": null, "time": null, "reason": "Có trong ghi chú"}
+    ]});
+    assert_eq!(st.store.assist.receive(&reply, false, &st.store.todo, today), Some(4));
+    let hits = render(&mut st, &mut input, false, 2, "assist");
+    render(&mut st, &mut input, true, 2, "assist-light");
+    let body = Rect::new(16.0, 12.0, pages::PAGE_W, pages::assist::OPEN_H);
+    assert!(hits
+        .iter()
+        .filter(|h| h.id == wid("assist.all"))
+        .all(|h| h.rect.bottom() <= body.bottom()));
+    let second = st.store.assist.items[1].id;
+    let (_, cmds) = click(&mut st, &mut input, wid_n("assist.add", second), "");
+    assert_eq!(cmds, [Command::Assist(AssistCmd::Accept(second))]);
+    let (_, cmds) = click(&mut st, &mut input, wid_n("assist.skip", second), "");
+    assert_eq!(cmds, [Command::Assist(AssistCmd::Dismiss(second))]);
+    let (_, cmds) = click(&mut st, &mut input, wid("assist.all"), "");
+    assert_eq!(cmds, [Command::Assist(AssistCmd::AcceptAll)]);
+    st.page = PageKind::Dashboard;
+    render(&mut st, &mut input, false, 2, "assist-home");
+}
+
+fn demo_agent(app: notchneik_core::agents::AgentApp, id: &str, title: &str, state: notchneik_core::agents::AgentState) -> Agent {
+    Agent {
+        app,
+        id: id.into(),
+        title: title.into(),
+        project: "Văn phòng".into(),
+        state,
+        since: 9_400_000,
+        pid: Some(7),
+    }
+}
+
+#[test]
+fn ai_panel_shows_sessions_and_stops_only_on_a_second_click() {
+    use crate::commands::AgentCmd;
+    use crate::pages::agents::{LimitReading, Note};
+    use crate::pages::clipboard::ClipTab;
+    use crate::services::sessions::watch::JobRow;
+    use notchneik_core::agents::{AgentApp, AgentState, Ask, Limit, Window};
+    use notchneik_core::settings::AiTarget;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    st.page = PageKind::Clipboard;
+    st.ui.clipboard.tab = ClipTab::Agents;
+    let mut input = Input::default();
+    render(&mut st, &mut input, false, 2, "ai-empty");
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Agents(AgentCmd::Watching)]);
+    let limit = |window, used, left: i64| Limit {
+        window,
+        used,
+        resets_at: 10_000 + left,
+    };
+    st.agents.claude = LimitReading::Read(
+        vec![limit(Window::FiveHours, 84.0, 5_400), limit(Window::Week, 37.0, 300_000)],
+        9_900.0,
+    );
+    st.agents.codex = LimitReading::Missing;
+    st.agents.now.agents = vec![
+        demo_agent(AgentApp::Claude, "a", "Soạn báo giá tháng 1", AgentState::Waiting(Ask::Permission)),
+        demo_agent(AgentApp::Claude, "b", "Dọn thư mục hợp đồng", AgentState::Busy),
+        demo_agent(AgentApp::Codex, "c", "Trang giới thiệu", AgentState::Idle),
+    ];
+    st.agents.now.jobs = (0..2)
+        .map(|i| JobRow {
+            root: (40 + i, 1),
+            label: "npm run dev".into(),
+            project: "Trang giới thiệu".into(),
+            ports: vec![5173 + i as u16],
+            left_running: i == 0,
+        })
+        .collect();
+    let click = |st: &mut AppState, input: &mut Input, id, name: &str| {
+        input.clicked = Some((id, MouseButton::Left));
+        render(st, input, false, 2, name);
+        std::mem::take(&mut st.cmds)
+    };
+    let hits = render(&mut st, &mut input, false, 2, "ai-panel");
+    render(&mut st, &mut input, true, 2, "ai-panel-light");
+    let body = Rect::new(16.0, 12.0, pages::PAGE_W, pages::open_height(st.page, &st));
+    for key in ["agents.claude", "agents.duet", "agents.chatgpt", "agents.codex", "agents.reload"] {
+        let r = hits.iter().find(|h| h.id == wid(key)).unwrap().rect;
+        assert!(r.right() <= body.right() && r.bottom() <= body.bottom(), "{key}");
+        let top = hits.iter().rev().find(|h| h.rect.contains(r.center())).unwrap();
+        assert_eq!(top.id, wid(key), "nothing covers {key}");
+    }
+    st.cmds.clear();
+    assert_eq!(
+        click(&mut st, &mut input, wid_n("agents.show", 0), ""),
+        [Command::Agents(AgentCmd::Show(AgentApp::Claude, "a".into()))]
+    );
+    assert_eq!(
+        click(&mut st, &mut input, wid("agents.duet"), ""),
+        [Command::Agents(AgentCmd::Open(AiTarget::Duet))]
+    );
+    assert!(click(&mut st, &mut input, wid_n("agents.stop", 40), "ai-stop").is_empty());
+    assert_eq!(
+        click(&mut st, &mut input, wid_n("agents.stop", 40), ""),
+        [Command::Agents(AgentCmd::Stop((40, 1)))]
+    );
+    st.ui.agents.tell(Note::Stopped, st.now);
+    render(&mut st, &mut input, false, 2, "ai-stopped");
+    st.settings.ai.watch = false;
+    assert_eq!(
+        click(&mut st, &mut input, wid("agents.on"), "ai-off"),
+        [Command::Agents(AgentCmd::SetWatch(true))]
+    );
+    st.settings.ai.watch = true;
+    st.page = PageKind::Dashboard;
+    render(&mut st, &mut input, false, 2, "ai-home");
+}
+
+#[test]
+fn todays_tasks_go_to_duet_only_after_they_were_shown() {
+    use crate::commands::AssistCmd;
+    use crate::pages::assist::Preview;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    st.page = PageKind::Todo;
+    st.ui.assist.open = Some(true);
+    let mut input = Input::default();
+    let click = |st: &mut AppState, input: &mut Input, key: &str, name: &str| {
+        input.clicked = Some((wid(key), MouseButton::Left));
+        render(st, input, false, 2, name);
+        std::mem::take(&mut st.cmds)
+    };
+    assert!(click(&mut st, &mut input, "assist.duet", "duet-none").is_empty());
+    assert_eq!(st.ui.assist.preview, Preview::NoTasks);
+    st.store.todo.add("Gửi báo giá", Some(Date::of(&st.local)), st.local).unwrap();
+    assert!(click(&mut st, &mut input, "assist.duet", "duet").is_empty());
+    let sent = click(&mut st, &mut input, "assist.duet_go", "");
+    assert!(matches!(&sent[..], [Command::Assist(AssistCmd::Duet(text))] if text.contains("- Gửi báo giá")));
+}
+
+#[test]
+fn agent_alerts_lead_to_the_session_and_settings_fit() {
+    use crate::activities::draw_agent_peek;
+    use crate::commands::AgentCmd;
+    use crate::state::PeekKind;
+    use notchneik_core::agents::{AgentApp, AgentState, Ask, Limit, News, Window};
+    use notchneik_core::settings::AiTarget;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    let ask = demo_agent(AgentApp::Claude, "a", "Soạn báo giá tháng 1", AgentState::Waiting(Ask::Input));
+    let done = demo_agent(AgentApp::Codex, "c", "Trang giới thiệu công ty", AgentState::Idle);
+    let limit = Limit {
+        window: Window::FiveHours,
+        used: 95.0,
+        resets_at: 0,
+    };
+    for (name, kind, want) in [
+        (
+            "alert-ask",
+            PeekKind::Agent(ask, News::NeedsYou(Ask::Input)),
+            AgentCmd::Show(AgentApp::Claude, "a".into()),
+        ),
+        (
+            "alert-done",
+            PeekKind::Agent(done, News::Finished),
+            AgentCmd::Show(AgentApp::Codex, "c".into()),
+        ),
+        (
+            "alert-limit",
+            PeekKind::AgentLimit(AgentApp::Claude, limit),
+            AgentCmd::Open(AiTarget::Panel),
+        ),
+    ] {
+        let mut input = Input {
+            clicked: Some((wid("agent.peek"), MouseButton::Left)),
+            ..Input::default()
+        };
+        offscreen(400, 96, name, &mut input, |ui| {
+            let body = Rect::new(45.0, 16.0, 310.0, 60.0);
+            ui.c.fill_rect(Rect::new(0.0, 0.0, 400.0, 96.0), Color::hex(0x132034));
+            ui.c.notch(body, 26.0, 0.0, Color::black(1.0), Some(look::SMOKE.border));
+            draw_agent_peek(ui, &mut st, body, &kind);
+        });
+        assert_eq!(std::mem::take(&mut st.cmds), [Command::Agents(want)]);
+    }
+    let settings = st.settings.clone();
+    offscreen(560, 640, "ai-settings", &mut Input::default(), |ui| {
+        ui.c.fill_rect(Rect::new(0.0, 0.0, 560.0, 640.0), Color::hex(0xf2f2f7));
+        let area = Rect::new(0.0, 0.0, 560.0, 640.0);
+        crate::settings_window::draw_section(ui, crate::settings_window::Section::Todo, &settings, area, 100.0);
+    });
+}
+
+/// One frame at twice the size, without the notch page around it.
+fn offscreen(w: i32, h: i32, name: &str, input: &mut Input, draw: impl FnOnce(&mut Ui)) {
+    let mut gfx = Gfx::software(192.0, HWND::default()).unwrap();
+    gfx.set_surface(w * 2, h * 2).unwrap();
+    gfx.set_look(&look::SMOKE);
+    let mut hits = Vec::new();
+    {
+        let mut c = gfx
+            .begin(RECT {
+                left: 0,
+                top: 0,
+                right: w * 2,
+                bottom: h * 2,
+            })
+            .unwrap();
+        draw(&mut Ui::new(&mut c, input, &mut hits, 100.0));
+    }
+    gfx.end().unwrap();
+    export(&gfx, name);
+}
+
 /// The closed bar upright beside the left edge: plain, in focus, and with music.
 #[test]
 fn side_pill_preview() {
@@ -775,4 +1026,242 @@ fn side_pill_preview() {
     }
     gfx.end().unwrap();
     export(&gfx, "side");
+}
+
+fn click(st: &mut AppState, input: &mut Input, id: crate::ui::WidgetId) {
+    let hits = render(st, input, false, 1, "");
+    let hit = hits.iter().find(|h| h.id == id).expect("the button is there");
+    input.mouse = Some(hit.rect.center());
+    input.clicked = Some((id, MouseButton::Left));
+    render(st, input, false, 1, "");
+}
+
+fn tools_fixture() -> AppState {
+    let mut st = fixture();
+    st.ui.tools.show();
+    st
+}
+
+#[test]
+fn tools_convert_goes_from_choice_to_result() {
+    use crate::commands::ToolCmd;
+    use crate::services::convert::{News, Outcome, Picked};
+    use notchneik_core::convert::{Kind, To};
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = tools_fixture();
+    let mut input = Input::default();
+    render(&mut st, &mut input, false, 2, "tools-convert");
+    click(&mut st, &mut input, wid("tools.pick"));
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Tool(ToolCmd::Pick)]);
+    let files = vec!["D:\\Hồ sơ\\Báo giá.docx".to_string()];
+    let picked = Picked {
+        kind: Kind::Document,
+        files,
+        skipped: 0,
+        office: true,
+    };
+    st.ui.tools.news(News::Picked(Some(picked)));
+    render(&mut st, &mut input, false, 2, "tools-offers");
+    click(&mut st, &mut input, wid_n("tools.to", To::Pdf as u64));
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Tool(ToolCmd::Start(To::Pdf))]);
+    let job = st.ui.tools.begin(To::Pdf);
+    st.ui.tools.news(News::Progress { job, part: 0.4 });
+    render(&mut st, &mut input, false, 2, "tools-job");
+    // Đóng thanh khi đang đổi: lần mở sau vẫn thấy lượt này.
+    st.ui.tools.leave();
+    assert!(st.ui.tools.open);
+    // Tin của một lượt cũ không làm gì.
+    let outcome = Outcome {
+        made: vec!["D:\\Hồ sơ\\Báo giá.pdf".into()],
+        ..Default::default()
+    };
+    let old = News::Done {
+        job: job + 1,
+        outcome: outcome.clone(),
+    };
+    assert!(st.ui.tools.news(old).is_none() && st.ui.tools.job.is_some());
+    assert!(st.ui.tools.news(News::Done { job, outcome }).is_some());
+    st.ui.tools.leave();
+    assert!(st.ui.tools.open, "the result has not been seen");
+    render(&mut st, &mut input, false, 2, "tools-done");
+    click(&mut st, &mut input, wid("tools.open"));
+    let open = ToolCmd::Open("D:\\Hồ sơ\\Báo giá.pdf".into());
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Tool(open)]);
+    st.ui.tools.leave();
+    assert!(!st.ui.tools.open);
+}
+
+#[test]
+fn tools_sheet_is_typed_line_by_line() {
+    use crate::commands::ToolCmd;
+    use crate::pages::tools::Tab;
+    use crate::ui::KeyInput;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = tools_fixture();
+    st.ui.tools.tab = Tab::Calc;
+    let mut input = Input::default();
+    render(&mut st, &mut input, true, 2, "tools-calc-empty");
+    let hits = render(&mut st, &mut input, false, 1, "");
+    let field = hits.iter().find(|h| h.id == wid_n("calc.line", 0)).unwrap().rect.center();
+    (input.mouse, input.press_pos) = (Some(field), Some(field));
+    (input.pressed_id, input.just_pressed) = (Some(wid_n("calc.line", 0)), true);
+    input.down = true;
+    render(&mut st, &mut input, false, 1, "");
+    (input.pressed_id, input.down) = (None, false);
+    let mut keys = |st: &mut AppState, k: Vec<KeyInput>| {
+        input.keys = k;
+        render(st, &mut input, false, 1, "");
+    };
+    let typed = |s: &str| s.chars().map(KeyInput::Char).collect::<Vec<_>>();
+    let mut all = typed("đơn giá = 250000");
+    all.push(KeyInput::Enter);
+    all.extend(typed("đơn giá * 12"));
+    keys(&mut st, all);
+    assert_eq!(st.store.sheets.text(), "đơn giá = 250000\nđơn giá * 12");
+    keys(
+        &mut st,
+        vec![KeyInput::Enter, KeyInput::Paste("250 km in miles\r\n100 usd in vnd\r\n".into())],
+    );
+    assert_eq!(st.store.sheets.text().lines().count(), 4);
+    // Xóa dòng trống, lên xuống giữa các dòng.
+    keys(&mut st, vec![KeyInput::Enter]);
+    assert_eq!(st.store.sheets.text().split('\n').count(), 5);
+    keys(&mut st, vec![KeyInput::Backspace]);
+    assert_eq!(st.store.sheets.text().split('\n').count(), 4);
+    keys(&mut st, vec![KeyInput::Up, KeyInput::Up]);
+    st.cmds.clear();
+    render(&mut st, &mut input, false, 2, "tools-calc");
+    click(&mut st, &mut input, wid_n("calc.answer", 1));
+    let cmds = std::mem::take(&mut st.cmds);
+    let [Command::Tool(ToolCmd::CopyAnswer(v))] = &cmds[..] else {
+        panic!("{cmds:?}")
+    };
+    assert_eq!(v.for_pasting(','), "3000000");
+    click(&mut st, &mut input, wid("calc.rates"));
+    assert_eq!(st.cmds, [Command::Tool(ToolCmd::FetchRates)]);
+}
+
+#[test]
+fn tools_text_changes_the_latest_clip() {
+    use crate::commands::ToolCmd;
+    use crate::pages::tools::Tab;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = tools_fixture();
+    st.ui.tools.tab = Tab::Text;
+    let mut input = Input::default();
+    render(&mut st, &mut input, false, 2, "tools-text-empty");
+    st.clips.add("cũ", 9000);
+    st.clips.add("CỘNG HÒA xã hội", 9500);
+    render(&mut st, &mut input, false, 2, "tools-text");
+    click(&mut st, &mut input, wid_n("text.tool", 0));
+    let [Command::Tool(ToolCmd::Copy(text))] = &st.cmds[..] else {
+        panic!("{:?}", st.cmds)
+    };
+    assert!(!text.is_empty() && text != "cũ");
+    st.cmds.clear();
+    click(&mut st, &mut input, wid("text.vi"));
+    assert!(matches!(&st.cmds[..], [Command::Tool(ToolCmd::Translate(t, "vi"))] if t == "CỘNG HÒA xã hội"));
+    st.cmds.clear();
+    st.ui.tools.tab = Tab::Voice;
+    render(&mut st, &mut input, false, 2, "tools-voice");
+    click(&mut st, &mut input, wid("voice.both"));
+    click(&mut st, &mut input, wid("voice.go"));
+    assert!(matches!(&st.cmds[..], [Command::Tool(ToolCmd::RecordVoice(true))]));
+    st.ui.tools.close();
+    st.ui.controls.open = true;
+    render(&mut st, &mut input, false, 2, "controls");
+}
+
+#[test]
+fn notices_show_their_buttons() {
+    use crate::commands::NoticeCmd;
+    use notchneik_core::notify::parse_args;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let args = |list: &[&str]| parse_args(&list.iter().map(|s| s.to_string()).collect::<Vec<_>>()).unwrap();
+    let ask = args(&[
+        "Chạy bộ kiểm thử?",
+        "Dự án bán hàng",
+        "--app",
+        "Claude Code",
+        "--action",
+        "yes=Đồng ý",
+        "--action",
+        "no=Bỏ qua",
+    ]);
+    let done = args(&["Đã xuất xong báo cáo", "142 dòng", "--app", "Excel", "--level", "success"]);
+    let mut st = fixture();
+    let mut input = Input::default();
+    let mut gfx = Gfx::software(192.0, HWND::default()).unwrap();
+    gfx.set_surface(840, 320).unwrap();
+    gfx.set_look(&look::SMOKE);
+    let mut hits = Vec::new();
+    input.clicked = Some((wid_n("notice.action", 1), MouseButton::Left));
+    {
+        let mut c = gfx.begin(RECT::default()).unwrap();
+        c.fill_rect(Rect::new(0.0, 0.0, 420.0, 160.0), Color::hex(0x132034));
+        let mut ui = Ui::new(&mut c, &mut input, &mut hits, 100.0);
+        for (i, n) in [&ask, &done].into_iter().enumerate() {
+            let body = Rect::new(10.0, 10.0 + i as f32 * 75.0, [400.0, 310.0][i], 60.0);
+            ui.c.fill_rrect(body, 26.0, Color::black(1.0));
+            crate::activities::draw_notice_peek(&mut ui, &mut st, body, n);
+        }
+    }
+    gfx.end().unwrap();
+    export(&gfx, "notices");
+    assert_eq!(st.cmds, [Command::Notice(NoticeCmd::Choose(1))]);
+    let yes = hits.iter().find(|h| h.id == wid_n("notice.action", 0)).unwrap().rect;
+    let no = hits.iter().find(|h| h.id == wid_n("notice.action", 1)).unwrap().rect;
+    assert!(yes.right() < no.x && yes.x > 120.0);
+}
+
+/// The taskbar strip on a dark and a light taskbar: a task, music, a message, focus.
+#[test]
+fn taskbar_strip_preview() {
+    use crate::state::PeekKind;
+    use notchneik_core::ui::strip_layout::Room;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    let message = PeekKind::AppNotice {
+        app: "Zalo".into(),
+        title: "Phòng Kế toán".into(),
+        body: "Anh gửi giúp em báo giá đã ký trước 15 giờ chiều nay nhé".into(),
+    };
+    let mut lines = vec![crate::strip::idle(&st), crate::strip::alert(&message, &st, None).unwrap()];
+    if let Some(crate::events::AppEvent::Media(m)) =
+        crate::sim::parse(r#"{"media":{"title":"Bản tin sáng","artist":"VOV","playing":true}}"#)
+    {
+        st.media = m;
+    }
+    st.pomodoro.start(st.wall - 183.0);
+    lines.push(crate::strip::idle(&st));
+    st.media = None;
+    lines.push(crate::strip::idle(&st));
+    let ask = notchneik_core::agents::News::NeedsYou(notchneik_core::agents::Ask::Input);
+    let agent = demo_agent(
+        notchneik_core::agents::AgentApp::Claude,
+        "a",
+        "Soạn báo giá tháng 1",
+        notchneik_core::agents::AgentState::Idle,
+    );
+    lines.push(crate::strip::alert(&PeekKind::Agent(agent, ask), &st, None).unwrap());
+    let mut widths = Vec::new();
+    for (bar, height) in [("tall", 48), ("low", 32)] {
+        for (i, line) in lines.iter().enumerate() {
+            let room = Room {
+                left: 0,
+                right: 1200,
+                top: 0,
+                bottom: height * 2,
+                dpi: 192,
+            };
+            let mut gfx = Gfx::software(96.0, HWND::default()).unwrap();
+            gfx.set_surface(1, 1).unwrap();
+            crate::strip::preview(&mut gfx, &room, line, &st);
+            assert_eq!(gfx.surf_h, (height - 8) * 2);
+            widths.push(gfx.surf_w);
+            export(&gfx, &format!("strip-{bar}-{i}"));
+        }
+    }
+    assert!(widths.iter().all(|w| (192..=680).contains(w)), "{widths:?}");
+    assert!(widths[1] > widths[0], "a message gets more room");
 }

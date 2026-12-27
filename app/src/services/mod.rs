@@ -1,12 +1,14 @@
 //! Các dịch vụ: mọi thành phần giao tiếp với Windows bên ngoài luồng UI hoặc
 //! qua thông điệp. Mỗi dịch vụ chỉ báo về app thông qua `EventSink`.
 
+pub mod airpods;
 pub mod audio;
 pub mod backdrop;
 pub mod bluetooth;
 pub mod brightness;
 pub mod capture_helper;
 pub mod clipboard;
+pub mod convert;
 pub mod fullscreen;
 pub mod gamepad;
 pub mod hid_battery;
@@ -20,8 +22,10 @@ pub mod media;
 pub mod mixer;
 pub mod network;
 pub mod notifications;
+pub mod notify;
 pub mod ocr;
 pub mod power;
+pub mod rates;
 pub mod recognize;
 pub mod recorder;
 pub mod screenshot;
@@ -29,6 +33,7 @@ pub mod search;
 pub mod sessions;
 pub mod shelf_worker;
 pub mod sound;
+pub mod taskbar;
 pub mod telemetry;
 pub mod updater;
 pub mod weather;
@@ -54,6 +59,8 @@ pub struct Services {
     keys: Option<keys::KeysService>,
     /// Giữ lại để khi thả sẽ dừng các trình theo dõi và luồng của nó.
     bluetooth: Option<bluetooth::BluetoothService>,
+    /// Mức pin khi mở hộp AirPods.
+    airpods: Option<airpods::AirPodsService>,
     /// Giữ lại để khi thả sẽ gỡ handler WinRT của nó.
     network: Option<network::NetworkService>,
     /// Pin của các thiết bị HID (luồng và đăng ký sự kiện kết nối của nó).
@@ -72,6 +79,8 @@ pub struct Services {
     notifications: Option<notifications::NotificationService>,
     /// Bộ máy tìm tệp trên máy.
     search: Option<search::SearchService>,
+    /// Theo dõi các phiên Claude Code và Codex.
+    agents: Option<sessions::watch::AgentService>,
 }
 
 /// Luồng hiện tại làm việc nền không gấp (lời bài hát, ảnh thu nhỏ, khóa Run,
@@ -166,13 +175,20 @@ impl Services {
         });
         match &self.bluetooth {
             // Chỉ cập nhật khi thay đổi (hoặc khi dịch vụ Bluetooth vừa mới khởi động).
-            Some(b) if self.bt_devices != Some(needs.devices) => {
-                b.set_devices(needs.devices);
-                self.bt_devices = Some(needs.devices);
+            Some(b) if self.bt_devices != Some(needs.bluetooth_battery) => {
+                b.set_devices(needs.bluetooth_battery);
+                self.bt_devices = Some(needs.bluetooth_battery);
             }
             Some(_) => {}
             None => self.bt_devices = None,
         }
+        toggle(&mut self.airpods, needs.airpods, "airpods", || {
+            try_start(
+                "airpods",
+                "no level when the case opens",
+                airpods::AirPodsService::start(sink.clone()),
+            )
+        });
         toggle(&mut self.hid_battery, needs.devices, "hid-battery", || {
             try_start(
                 "hid-battery",
@@ -207,6 +223,9 @@ impl Services {
         if let Some(s) = &self.search {
             s.set_contents(needs.search_contents);
         }
+        toggle(&mut self.agents, needs.agents, "agents", || {
+            try_start("agents", "no AI session status", sessions::watch::AgentService::start(sink.clone()))
+        });
         if let Some(l) = &self.lyrics {
             l.set_online(needs.lyrics);
         }
@@ -227,6 +246,10 @@ impl Services {
         if let Some(s) = &self.search {
             s.send(req);
         }
+    }
+
+    pub fn agents(&self) -> Option<&sessions::watch::AgentService> {
+        self.agents.as_ref()
     }
 
     /// Yêu cầu một lượt đọc mức pin của các thiết bị.

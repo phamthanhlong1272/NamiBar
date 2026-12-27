@@ -61,11 +61,13 @@ pub enum Section {
     Water,
     Todo,
     Capture,
+    /// Lời chào, lựa chọn đầu tiên và mẹo dùng.
+    Guide,
     About,
 }
 
 impl Section {
-    pub const ALL: [Section; 12] = [
+    pub const ALL: [Section; 13] = [
         Section::General,
         Section::Appearance,
         Section::Widgets,
@@ -77,6 +79,7 @@ impl Section {
         Section::Water,
         Section::Todo,
         Section::Capture,
+        Section::Guide,
         Section::About,
     ];
 
@@ -91,8 +94,9 @@ impl Section {
             Section::Music => t!("Music & video", "Nhạc & video"),
             Section::Pomodoro => "Pomodoro",
             Section::Water => t!("Water", "Uống nước"),
-            Section::Todo => t!("Tasks", "Công việc"),
+            Section::Todo => t!("Tasks & AI", "Công việc & AI"),
             Section::Capture => t!("Screen Capture & Record", "Quay/Chụp màn hình"),
+            Section::Guide => t!("Welcome and tips", "Bắt đầu và mẹo"),
             Section::About => t!("About", "Giới thiệu"),
         }
     }
@@ -110,6 +114,7 @@ impl Section {
             Section::Water => Icon::Drop,
             Section::Todo => Icon::ListChecks,
             Section::Capture => Icon::Camera,
+            Section::Guide => Icon::Coffee,
             Section::About => Icon::Info,
         }
     }
@@ -736,10 +741,10 @@ impl SettingsWindow {
                 };
                 if let Some((slot, combo)) = self.recorded_hotkey.take() {
                     let mut updated = new.unwrap_or_else(|| settings.clone());
-                    if slot == 0 {
-                        updated.capture.hotkey_capture = combo;
-                    } else {
-                        updated.capture.hotkey_with_notch = combo;
+                    match slot {
+                        0 => updated.capture.hotkey_capture = combo,
+                        1 => updated.capture.hotkey_with_notch = combo,
+                        _ => updated.ai.hotkey = combo,
                     }
                     new = Some(updated);
                 }
@@ -891,7 +896,7 @@ fn draw_window(
         (Some(t!("System", "Hệ thống")), 0..2),
         (Some("Notch"), 2..6),
         (Some(t!("Utilities", "Tiện ích")), 6..11),
-        (None, 11..12),
+        (None, 11..13),
     ];
     let item_x = 8.0;
     let item_w = RAIL_W - 16.0;
@@ -1047,7 +1052,7 @@ const SEARCH_INDEX: &[SearchEntry] = &[
             "Charger, headphones, internet, Windows alerts, copy confirmation & HUD",
             "Sạc, tai nghe, mạng, thông báo Windows, báo sao chép và HUD",
         ),
-        keywords: "notifications notice toast banner apps hud copy clipboard sao chep volume brightness caps lock keyboard language charger wifi bluetooth",
+        keywords: "taskbar thanh tac vu notifications notice toast banner apps hud copy clipboard sao chep volume brightness caps lock keyboard language charger wifi bluetooth",
     },
     SearchEntry {
         section: Section::Devices,
@@ -1088,8 +1093,11 @@ const SEARCH_INDEX: &[SearchEntry] = &[
     },
     SearchEntry {
         section: Section::Todo,
-        desc: notchneik_core::i18n::Text::new("Task alerts & snooze duration", "Thông báo công việc & thời gian báo lại"),
-        keywords: "todo tasks planner snooze alert reminder",
+        desc: notchneik_core::i18n::Text::new(
+            "Task alerts, snooze, AI sessions & AI hotkey",
+            "Thông báo công việc, báo lại, theo dõi phiên AI & phím tắt AI",
+        ),
+        keywords: "todo tasks planner snooze alert reminder ai claude codex duet chatgpt limit session hotkey",
     },
     SearchEntry {
         section: Section::Capture,
@@ -1098,6 +1106,11 @@ const SEARCH_INDEX: &[SearchEntry] = &[
             "Phím tắt chụp màn hình, OCR & quay video (30/60 fps, con trỏ, khung đỏ, âm thanh, micro, thư mục lưu)",
         ),
         keywords: "capture screenshot record video mp4 aac audio system loopback mic microphone fps 30 60 cursor border notch hide show folder save path hotkey prtsc ocr language onnx shelf",
+    },
+    SearchEntry {
+        section: Section::Guide,
+        desc: notchneik_core::i18n::Text::new("First steps and tips", "Các bước đầu và mẹo dùng"),
+        keywords: "welcome tips guide help tour start huong dan meo chao mung",
     },
     SearchEntry {
         section: Section::About,
@@ -1164,6 +1177,27 @@ fn draw_search_results(ui: &mut Ui, c: &SettingsColors, area: Rect, scroll: f32,
     (picked, y - (area.y - scroll) + 20.0)
 }
 
+/// One section on its own, for the off-screen previews.
+#[cfg(test)]
+pub fn draw_section(ui: &mut Ui, section: Section, settings: &Settings, area: Rect, now: f64) {
+    let mut ctl = controls::Ctl::default();
+    ctl.begin(&notchneik_core::settings_theme::LIGHT, now, (area.right(), area.bottom()));
+    sections::draw(
+        ui,
+        &mut ctl,
+        area,
+        0.0,
+        section,
+        settings,
+        &[],
+        &[],
+        &Default::default(),
+        &None,
+        Default::default(),
+        &mut None,
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1215,8 +1249,9 @@ mod tests {
                 "Music & video",
                 "Pomodoro",
                 "Water",
-                "Tasks",
+                "Tasks & AI",
                 "Screen Capture & Record",
+                "Welcome and tips",
                 "About"
             ]
         );
@@ -1225,7 +1260,7 @@ mod tests {
     #[test]
     fn sections_have_a_title_and_an_icon() {
         assert_eq!(Section::Appearance.title(), "Appearance");
-        assert_eq!(Section::Todo.title(), "Tasks");
+        assert_eq!(Section::Todo.title(), "Tasks & AI");
         assert_eq!(Section::About.title(), "About");
         assert!(
             Section::ALL.iter().all(|s| s.title() != "Apps"),

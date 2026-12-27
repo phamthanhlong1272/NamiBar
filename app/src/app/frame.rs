@@ -513,6 +513,7 @@ impl App {
         }
         self.schedule_pomodoro();
         self.schedule_lyrics_deadline();
+        self.sync_strip();
 
         // Quyết định xem đồng hồ khung hình có chạy tiếp không. Chuyển động
         // thật chạy ở tần số đầy đủ; khung hình nền (bộ cân bằng âm thanh) chạy
@@ -674,7 +675,12 @@ impl App {
                 self.last_water_reminder = Some(now);
                 self.show_peek(PeekKind::Water, sound);
             }
-            None => {}
+            None => {
+                self.show_next_notice();
+                if self.peek.is_none() {
+                    self.show_next_agent_alert();
+                }
+            }
         }
     }
 
@@ -782,6 +788,18 @@ impl App {
                         shelf_worker::request_thumb(p, px, self.sink.clone());
                     }
                 }
+                false
+            }
+            ShelfCmd::Convert(ids) => {
+                let files = shelf.items.iter().filter(|i| ids.contains(&i.id)).map(|i| i.path.clone());
+                let files = files.collect();
+                self.convert_from_shelf(files);
+                false
+            }
+            ShelfCmd::Zip(ids) => {
+                let files = shelf.items.iter().filter(|i| ids.contains(&i.id)).map(|i| i.path.clone());
+                let files = files.collect();
+                self.zip_from_shelf(files);
                 false
             }
             ShelfCmd::DragOut(ids) => {
@@ -1028,6 +1046,7 @@ impl App {
     /// hiển thị Pomodoro bị hoãn cùng các thông báo đang chờ.
     pub(super) fn set_fullscreen(&mut self, on: bool) {
         self.fullscreen = on;
+        self.sync_strip();
         if on {
             if self.planner_open {
                 self.close_planner(false);
@@ -1119,7 +1138,7 @@ impl App {
                     self.sync_clip_images();
                     pdebug!("clipboard: added");
                     self.offer_hud(HudKind::Copied { image: false });
-                    if self.expanded && (self.st.page == PageKind::Clipboard || self.st.ui.controls.open) {
+                    if self.expanded && (self.st.page == PageKind::Clipboard || self.st.ui.controls.open || self.st.ui.tools.open) {
                         self.request_frame();
                     }
                 }
@@ -1138,7 +1157,7 @@ impl App {
                     if self.peek != Some(PeekKind::Capture) {
                         self.offer_hud(HudKind::Copied { image: true });
                     }
-                    if self.expanded && (self.st.page == PageKind::Clipboard || self.st.ui.controls.open) {
+                    if self.expanded && (self.st.page == PageKind::Clipboard || self.st.ui.controls.open || self.st.ui.tools.open) {
                         self.request_frame();
                     }
                 }
@@ -1570,6 +1589,7 @@ impl App {
                     }
                     SettingsAction::SetHotkeyRecording(on) => {
                         services::hotkey::set_suspended(on);
+                        self.sync_ai_hotkey();
                         if let Some(h) = &self.capture_helper {
                             h.set_suspended(on);
                         }
@@ -1632,6 +1652,7 @@ impl App {
         let (res, close) = win.handle(msg, wp, lp);
         if close {
             services::hotkey::set_suspended(false);
+            self.sync_ai_hotkey();
             if let Some(h) = &self.capture_helper {
                 h.set_suspended(false);
             }
