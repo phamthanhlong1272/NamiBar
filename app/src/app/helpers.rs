@@ -464,7 +464,7 @@ pub(super) fn peek_secs(kind: &PeekKind) -> f64 {
         PEEK_S
     } else if matches!(
         kind,
-        PeekKind::AppNotice { .. } | PeekKind::Capture | PeekKind::Memory { .. } | PeekKind::ToolDone { .. }
+        PeekKind::AppNotice { .. } | PeekKind::Capture | PeekKind::Memory { .. } | PeekKind::ToolDone { .. } | PeekKind::AirPods { .. }
     ) {
         APP_NOTICE_PEEK_S
     } else {
@@ -489,6 +489,7 @@ pub(super) fn system_log_name(kind: &PeekKind) -> &'static str {
         PeekKind::Capture => "screen capture",
         PeekKind::Water => "water",
         PeekKind::Task(_) => "task",
+        PeekKind::AirPods { .. } => "airpods case",
         PeekKind::Notice(_) => "program notice",
         PeekKind::AskAutostart => "autostart question",
     }
@@ -663,7 +664,10 @@ pub(super) fn system_peek_allowed(k: &PeekKind, s: &Settings) -> bool {
         PeekKind::Charger { .. } => s.notices.charger,
         PeekKind::Headphones { .. } => s.notices.headphones,
         PeekKind::DeviceConnected { .. } => s.devices.enabled,
-        PeekKind::LowBattery { .. } => s.devices.enabled && s.devices.low_alert,
+        PeekKind::LowBattery { kind, .. } => {
+            let headset = *kind == notchneik_core::devices::DeviceKind::Headset && s.notices.headphones;
+            s.devices.low_alert && (s.devices.enabled || headset)
+        }
         PeekKind::Network { .. } => s.notices.network,
         PeekKind::AppNotice { .. } => s.notices.app_notifications,
         PeekKind::Launched(_) => s.notices.app_open,
@@ -672,6 +676,7 @@ pub(super) fn system_peek_allowed(k: &PeekKind, s: &Settings) -> bool {
         PeekKind::Water => s.pages.water && s.water.reminders,
         PeekKind::Task(_) => s.pages.todo && s.todo.alerts,
         PeekKind::AskAutostart | PeekKind::ToolDone { .. } => true,
+        PeekKind::AirPods { .. } => s.devices.airpods_case,
         PeekKind::Notice(_) => s.notices.scripts,
     }
 }

@@ -423,9 +423,14 @@ impl App {
         let Some(d) = self.st.devices.get(id) else {
             return;
         };
-        let threshold = s.low_threshold;
-        let calm = quiet(now, self.resumed_at, RESUME_QUIET_S);
-        if self.st.low_battery.observe(&d, threshold, calm) {
+        self.warn_low_battery(&d, now);
+    }
+
+    pub(super) fn warn_low_battery(&mut self, d: &notchneik_core::devices::Device, now: f64) {
+        let threshold = self.st.settings.devices.low_threshold;
+        // Đang mở thanh hoặc toàn màn hình thì chưa ai thấy: để lần đọc sau báo.
+        let calm = quiet(now, self.resumed_at, RESUME_QUIET_S) || arrive(self.blocked(), self.showing(), Incoming::System) != Verdict::Show;
+        if self.st.low_battery.observe(d, threshold, calm) {
             if let Some(b) = d.battery {
                 self.offer_system(PeekKind::LowBattery {
                     name: d.name.clone(),

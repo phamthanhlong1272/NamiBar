@@ -156,6 +156,20 @@ pub(super) fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut
         &mut s.pages.devices,
     );
 
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
+    switch_row(
+        ui,
+        ctl,
+        rows[0],
+        "set.dev.airpods",
+        Some((Icon::Headphones, Color::hex(0x0A84FF))),
+        t!("Show when the AirPods case opens", "Hiện pin khi mở hộp AirPods"),
+        Some(t!(
+            "Keeps Bluetooth listening, uses a little more power",
+            "Bluetooth nghe liên tục, tốn thêm chút điện"
+        )),
+        &mut s.devices.airpods_case,
+    );
     let rows = p.card(ui, ctl, &[RowKind::Plain; 2]);
     switch_row(
         ui,
@@ -175,7 +189,7 @@ pub(super) fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut
         ctl,
         rows[1],
         "set.dev.threshold",
-        t!("Threshold", "Ngưỡng cảnh báo"),
+        t!("Threshold, headphones always 20% and 10%", "Ngưỡng, riêng tai nghe là 20% và 10%"),
         &mut t,
         (lo as u32, hi as u32, 5),
         &label,

@@ -35,6 +35,7 @@ features = [
     "Foundation_Numerics",
     "Data_Pdf",
     "Devices_Bluetooth",
+    "Devices_Bluetooth_Advertisement",
     "Devices_Bluetooth_GenericAttributeProfile",
     "Devices_Enumeration",
     "Devices_Power",

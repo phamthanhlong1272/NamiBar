@@ -93,6 +93,11 @@ pub enum AppEvent {
     Update(notchneik_core::updater::UpdateStatus),
     /// Đổi tệp (bảng Công cụ): tệp vừa chọn, tiến độ, kết quả.
     Convert(crate::services::convert::News),
+    /// Hộp AirPods vừa mở gần máy: tên dòng máy và mức pin từng phần.
+    AirPods {
+        name: String,
+        levels: String,
+    },
     /// Thông báo từ chương trình khác, kèm cửa sổ đang chờ trả lời.
     #[allow(dead_code)]
     Notify(notchneik_core::notify::Notice, Option<isize>),

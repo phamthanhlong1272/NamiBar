@@ -1150,6 +1150,7 @@ impl App {
                     self.set_page(next);
                 }
             }
+            AppEvent::AirPods { name, levels } => self.offer_system(PeekKind::AirPods { name, levels }),
             AppEvent::Notify(notice, reply) => {
                 if let Some(notice) = notice.cleaned() {
                     self.offer_notice(notice, reply);
@@ -1304,6 +1305,26 @@ impl App {
                         self.offer_system(PeekKind::DeviceConnected { name, kind, battery });
                     }
                 }
+            }
+            // Trang Thiết bị tắt: vẫn báo tai nghe sắp hết pin, không ghi nhận gì khác.
+            AppEvent::Device(r)
+                if !self.st.settings.devices.enabled
+                    && self.st.settings.notices.headphones
+                    && r.kind == notchneik_core::devices::DeviceKind::Headset =>
+            {
+                let now = clock::mono();
+                self.warn_low_battery(
+                    &notchneik_core::devices::Device {
+                        id: r.id,
+                        name: r.name,
+                        kind: r.kind,
+                        battery: r.battery,
+                        asleep: r.asleep,
+                        seen_s: now,
+                        source: r.source,
+                    },
+                    now,
+                );
             }
             // Khi tính năng này tắt thì không ghi nhận thêm gì (một luồng dừng chậm
             // vẫn có thể gửi sự kiện tới).
