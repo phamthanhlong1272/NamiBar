@@ -916,8 +916,11 @@ impl App {
         if std::env::args().skip(1).any(|a| a == "--settings") {
             self.open_settings();
         } else if self.first_run {
-            self.expand_default();
-            self.arm_tray_auto_close();
+            // Thanh để đóng: mở ra thì nó che mất trang này trên màn hình nhỏ.
+            self.open_settings();
+            if let Some(w) = self.settings_win.as_mut() {
+                w.select_section(crate::settings_window::Section::Guide);
+            }
         }
         // Read the existing entry only. A new or isolated profile must not change startup.
         if std::env::var_os("NAMIBAR_HOME").is_none() {

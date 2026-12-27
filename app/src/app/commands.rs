@@ -574,6 +574,7 @@ impl App {
                 window::hide_in_recording(self.hwnd, !self.st.settings.capture.record_show_notch);
                 self.st.recording = state::RecordingState {
                     active: true,
+                    voice: false,
                     paused: false,
                     elapsed_s: 0,
                 };

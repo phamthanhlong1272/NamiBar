@@ -63,11 +63,16 @@ pub fn open(wic: &IWICImagingFactory, file: &Path) -> Result<IWICBitmapSource> {
     }
 }
 
-/// `p` at full size as premultiplied BGRA: (width, height, pixels).
-pub fn pixels(wic: &IWICImagingFactory, p: &IWICBitmapSource) -> Result<(u32, u32, Vec<u8>)> {
+/// `p` as premultiplied BGRA, no side longer than `side`: (width, height, pixels).
+pub fn pixels(wic: &IWICImagingFactory, p: &IWICBitmapSource, side: u32) -> Result<(u32, u32, Vec<u8>)> {
     unsafe {
-        let (w, h) = imaging::source_size(p)?;
-        Ok((w, h, imaging::to_pbgra(wic, p, (w, h), (w, h))?))
+        let from = imaging::source_size(p)?;
+        let (w, h) = if from.0.max(from.1) > side {
+            imaging::fit_within(from.0, from.1, side)
+        } else {
+            from
+        };
+        Ok((w, h, imaging::to_pbgra(wic, p, from, (w, h))?))
     }
 }
 
@@ -75,13 +80,15 @@ pub fn pixels(wic: &IWICImagingFactory, p: &IWICBitmapSource) -> Result<(u32, u3
 pub enum Format {
     Png,
     Jpeg,
+    /// JPEG made to be sent: a smaller file.
+    Light,
 }
 
 impl Format {
     fn container(self) -> GUID {
         match self {
             Format::Png => GUID_ContainerFormatPng,
-            Format::Jpeg => GUID_ContainerFormatJpeg,
+            Format::Jpeg | Format::Light => GUID_ContainerFormatJpeg,
         }
     }
 
@@ -92,6 +99,7 @@ impl Format {
 }
 
 const JPEG_QUALITY: f32 = 0.92;
+const LIGHT_QUALITY: f32 = 0.78;
 
 /// Premultiplied BGRA on white paper, as BGR.
 fn on_white(px: &[u8]) -> Vec<u8> {
@@ -128,13 +136,14 @@ pub fn encode(wic: &IWICImagingFactory, w: u32, h: u32, px: &[u8], to: Format) -
         let (mut page, mut options) = (None, None);
         encoder.CreateNewFrame(&mut page, &mut options)?;
         let page = page.ok_or_else(windows::core::Error::empty)?;
-        if let (Format::Jpeg, Some(o)) = (to, &options) {
+        if let (Format::Jpeg | Format::Light, Some(o)) = (to, &options) {
+            let how_good = if to == Format::Light { LIGHT_QUALITY } else { JPEG_QUALITY };
             let mut name: Vec<u16> = w!("ImageQuality").as_wide().iter().copied().chain([0]).collect();
             let quality = PROPBAG2 {
                 pstrName: PWSTR(name.as_mut_ptr()),
                 ..Default::default()
             };
-            o.Write(1, &quality, &VARIANT::from(JPEG_QUALITY))?;
+            o.Write(1, &quality, &VARIANT::from(how_good))?;
         }
         page.Initialize(options.as_ref())?;
         page.SetSize(w, h)?;
@@ -168,7 +177,7 @@ mod tests {
         let wic = imaging::wic_factory().unwrap();
         // Half see-through red (premultiplied), beside solid blue.
         let px = [0, 0, 128, 128, 255, 0, 0, 255];
-        for f in [Format::Png, Format::Jpeg] {
+        for f in [Format::Png, Format::Jpeg, Format::Light] {
             let bytes = encode(&wic, 2, 1, &px, f).unwrap();
             let back = imaging::decode_art(&bytes, 100).unwrap();
             assert_eq!((back.width, back.height), (2, 1), "{f:?}");

@@ -39,6 +39,7 @@ pub enum Tab {
     Convert,
     Calc,
     Text,
+    Voice,
 }
 
 /// Một lượt đổi tệp đang chạy.
@@ -64,6 +65,12 @@ pub struct ToolsUi {
     pub job: Option<Job>,
     /// Bật lên để dừng lượt đang chạy.
     pub stop: Option<Arc<AtomicBool>>,
+    /// Kết quả của lượt này được đặt lên Kệ.
+    pub to_shelf: bool,
+    /// Đoạn vừa dịch quá dài: phải tự dán vào trang dịch.
+    pub paste_there: bool,
+    /// Ghi cả tiếng phát trên máy.
+    computer_sound: bool,
     last_job: u64,
     done: Option<Outcome>,
     /// Kết quả chưa được nhìn thấy: giữ bảng cho lần mở tới.
@@ -111,6 +118,18 @@ impl ToolsUi {
             stopping: false,
         });
         self.last_job
+    }
+
+    pub fn begin_zip(&mut self, files: Vec<String>) -> u64 {
+        self.reset();
+        self.to_shelf = true;
+        self.picked = Some(Picked {
+            kind: Kind::Any,
+            files,
+            skipped: 0,
+            office: false,
+        });
+        self.begin(To::Zip)
     }
 
     /// Ghi nhận tin từ dịch vụ đổi tệp; trả về kết quả của lượt vừa xong.
@@ -222,9 +241,10 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     let x = body.x + PAD;
     let y = body.y + TABS_Y;
     let tabs = [
-        (Tab::Convert, "tools.tab.convert", t!("Convert", "Đổi tệp"), 84.0),
-        (Tab::Calc, "tools.tab.calc", t!("Calculator", "Sổ tính"), 84.0),
-        (Tab::Text, "tools.tab.text", t!("Fix text", "Sửa chữ"), 84.0),
+        (Tab::Convert, "tools.tab.convert", t!("Convert", "Đổi tệp"), 72.0),
+        (Tab::Calc, "tools.tab.calc", t!("Calculate", "Sổ tính"), 72.0),
+        (Tab::Text, "tools.tab.text", t!("Text", "Sửa chữ"), 72.0),
+        (Tab::Voice, "tools.tab.voice", t!("Record", "Ghi âm"), 72.0),
     ];
     let mut at = x;
     for (tab, id, title, w) in tabs {
@@ -237,8 +257,9 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
             ui.blur();
             st.ui.tools.tab = tab;
             st.ui.tools.copied = None;
+            st.ui.tools.paste_there = false;
         }
-        at += w + 6.0;
+        at += w + 5.0;
     }
     let awake = st.ui.tools.awake;
     let (label, style) = if awake {
@@ -246,7 +267,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     } else {
         (t!("Keep awake", "Giữ máy thức"), PillStyle::Neutral)
     };
-    let w = 134.0;
+    let w = 118.0;
     if ui
         .pill(
             wid("tools.awake"),
@@ -270,6 +291,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         Tab::Convert => draw_convert(ui, st, r),
         Tab::Calc => draw_calc(ui, st, r),
         Tab::Text => draw_text(ui, st, r),
+        Tab::Voice => draw_voice(ui, st, r),
     }
 }
 
@@ -295,7 +317,7 @@ fn kind_icon(kind: Kind) -> Icon {
         Kind::Picture => Icon::Camera,
         Kind::Sheet => Icon::Grid,
         Kind::Slides => Icon::Monitor,
-        Kind::Document | Kind::Pdf => Icon::File,
+        Kind::Document | Kind::Pdf | Kind::Any => Icon::File,
     }
 }
 
@@ -431,7 +453,8 @@ fn draw_offers(ui: &mut Ui, st: &mut AppState, r: Rect) {
     }
     let hint = match p.kind {
         Kind::Picture if p.files.len() > 1 => t!("PDF joins the pictures into one file", "Chọn PDF sẽ ghép các ảnh thành một tệp"),
-        Kind::Picture => "",
+        Kind::Picture => t!("Smaller: for e-mail and chat", "Ảnh nhẹ: thu nhỏ để gửi mail, nhắn tin"),
+        Kind::Any => "",
         Kind::Pdf if p.office => t!("Scanned pages stay pictures in Word", "Trang quét từ giấy vẫn là ảnh khi sang Word"),
         Kind::Pdf => t!(
             "Word and text need Microsoft Office",
@@ -568,6 +591,57 @@ fn draw_done(ui: &mut Ui, st: &mut AppState, r: Rect) {
         st.cmd(Command::Tool(ToolCmd::Open(dir)));
     }
     again(ui, st, b.right() + 8.0);
+}
+
+// ---------------------------------------------------------------- ghi âm
+
+fn draw_voice(ui: &mut Ui, st: &mut AppState, r: Rect) {
+    card(ui, r);
+    let blue = sky(ui);
+    ui.c.icon(Icon::Mic, Rect::new(r.center().x - 14.0, r.y + 22.0, 28.0, 28.0), blue);
+    ui.c.text(
+        t!("Record the microphone to an M4A file", "Ghi âm từ micro ra tệp M4A"),
+        Rect::new(r.x + 12.0, r.y + 58.0, r.w - 24.0, 22.0),
+        &bold(14.5).center(),
+    );
+    ui.c.text(
+        t!("Tell people before recording them", "Nhớ báo trước cho người được ghi âm"),
+        Rect::new(r.x + 12.0, r.y + 81.0, r.w - 24.0, 20.0),
+        &dim(12.5).center(),
+    );
+    let (a, b, gap) = (206.0, 130.0, 8.0);
+    let x = r.center().x - (a + gap + b) / 2.0;
+    let both = st.ui.tools.computer_sound;
+    let (icon, style) = if both {
+        (Icon::Check, PillStyle::Primary(mint(ui)))
+    } else {
+        (Icon::Volume, PillStyle::Neutral)
+    };
+    let label = t!("Computer sound too", "Thu cả tiếng trên máy");
+    if ui
+        .pill(wid("voice.both"), Rect::new(x, r.y + 126.0, a, 34.0), label, Some(icon), style)
+        .clicked
+    {
+        st.ui.tools.computer_sound = !both;
+    }
+    let busy = st.recording.active;
+    let (label, style) = if busy {
+        (t!("Recording…", "Đang ghi…"), PillStyle::Disabled)
+    } else {
+        (t!("Record", "Ghi âm"), PillStyle::Primary(palette::RED))
+    };
+    let go = Rect::new(x + a + gap, r.y + 126.0, b, 34.0);
+    if ui.pill(wid("voice.go"), go, label, Some(Icon::Mic), style).clicked && !busy {
+        st.cmd(Command::Tool(ToolCmd::RecordVoice(both)));
+    }
+    ui.c.text(
+        t!(
+            "For online meetings, turn on computer sound",
+            "Họp trực tuyến thì bật thêm tiếng trên máy"
+        ),
+        Rect::new(r.x + 12.0, r.y + 170.0, r.w - 24.0, 20.0),
+        &dim(12.0).center(),
+    );
 }
 
 // ---------------------------------------------------------------- sổ tính
@@ -889,12 +963,25 @@ fn draw_text(ui: &mut Ui, st: &mut AppState, r: Rect) {
             st.cmd(Command::Tool(ToolCmd::Copy(tool.apply(&text))));
         }
     }
-    ui.c.text(
+    let y = top.bottom() + 12.0 + 2.0 * (h + gap);
+    let half = (r.w - gap) / 2.0;
+    let to = [
+        ("text.vi", "vi", t!("Translate to Vietnamese", "Dịch sang tiếng Việt")),
+        ("text.en", "en", t!("Translate to English", "Dịch sang tiếng Anh")),
+    ];
+    for (i, (id, lang, label)) in to.into_iter().enumerate() {
+        let b = Rect::new(r.x + i as f32 * (half + gap), y, half, 34.0);
+        if ui.pill(wid(id), b, label, Some(Icon::Open), PillStyle::Primary(blue)).clicked {
+            st.cmd(Command::Tool(ToolCmd::Translate(text.clone(), lang)));
+        }
+    }
+    let hint = if st.ui.tools.paste_there {
+        t!("Long text: press Ctrl+V on that page", "Đoạn dài: nhấn Ctrl+V vào trang vừa mở")
+    } else {
         t!(
-            "The result replaces what Ctrl+V pastes",
-            "Bấm một kiểu sửa, kết quả sẽ được chép sẵn để dán"
-        ),
-        Rect::new(r.x + 2.0, top.bottom() + 12.0 + 2.0 * (h + gap) + 4.0, r.w - 4.0, 20.0),
-        &dim(12.0),
-    );
+            "Translating sends the text to Google Translate",
+            "Dịch sẽ gửi đoạn chữ này tới Google Dịch trên trình duyệt"
+        )
+    };
+    ui.c.text(hint, Rect::new(r.x + 2.0, y + 38.0, r.w - 4.0, 18.0), &dim(12.0));
 }

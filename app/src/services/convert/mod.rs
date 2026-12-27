@@ -3,6 +3,7 @@
 //! Adapted from PixelPerch (MIT, see LICENSE). Nothing runs until the user
 //! asks for a conversion, and nothing stays in memory after it.
 
+mod archive;
 mod choose;
 mod documents;
 mod office;
@@ -14,7 +15,7 @@ pub use choose::{choose, survey};
 use crate::events::{AppEvent, EventSink};
 use crate::services::imaging::{wic_factory, ComInit};
 use documents::WorkDir;
-use notchneik_core::convert::{cleaned, pdf_of, Kind, Page, To};
+use notchneik_core::convert::{cleaned, pdf_of, Kind, Page, To, SMALL_SIDE};
 use notchneik_core::t;
 use office::Made;
 use std::cell::Cell;
@@ -140,23 +141,23 @@ fn no_room() -> &'static str {
     t!("That folder can’t be written to", "Không ghi được vào thư mục chứa tệp gốc")
 }
 
-/// The picture upright, at full size.
-fn read(wic: &IWICImagingFactory, file: &str) -> Result<(u32, u32, Vec<u8>), String> {
+/// The picture upright, no side longer than `side`.
+fn read(wic: &IWICImagingFactory, file: &str, side: u32) -> Result<(u32, u32, Vec<u8>), String> {
     pictures::open(wic, Path::new(file))
-        .and_then(|p| pictures::pixels(wic, &p))
+        .and_then(|p| pictures::pixels(wic, &p, side))
         .map_err(|e| cannot(unreadable(), e))
 }
 
 /// A picture file's new bytes.
 fn picture_bytes(files: &[String], to: To, stop: &AtomicBool, progress: &dyn Fn(f32)) -> Result<Vec<u8>, String> {
     let wic = wic_factory().map_err(|e| cannot(unreadable(), e))?;
-    let format = if to == To::Png {
-        pictures::Format::Png
-    } else {
-        pictures::Format::Jpeg
+    let (format, side) = match to {
+        To::Png => (pictures::Format::Png, u32::MAX),
+        To::Small => (pictures::Format::Light, SMALL_SIDE),
+        _ => (pictures::Format::Jpeg, u32::MAX),
     };
     let encode = |file: &String| -> Result<Page, String> {
-        let (w, h, px) = read(&wic, file)?;
+        let (w, h, px) = read(&wic, file, side)?;
         let jpeg = pictures::encode(&wic, w, h, &px, format)
             .map_err(|e| cannot(t!("That picture couldn’t be written", "Không ghi được ảnh này"), e))?;
         Ok(Page { jpeg, size: (w, h) })
@@ -232,8 +233,37 @@ fn place(made: &[Made], dir: &Path, stem: &str, ending: &str, stop: &AtomicBool)
     })
 }
 
+fn unpackable() -> &'static str {
+    t!(
+        "Some files couldn’t be read",
+        "Có tệp không đọc được, có thể đang mở ở ứng dụng khác"
+    )
+}
+
+/// All of `files` in one ZIP next to the first.
+fn make_zip(files: &[String], stop: &AtomicBool, progress: &dyn Fn(f32)) -> Result<String, String> {
+    let first = Path::new(&files[0]);
+    let dir = first.parent().ok_or(nothing())?;
+    let name = if first.is_dir() { first.file_name() } else { first.file_stem() };
+    let stem = name.ok_or(nothing())?.to_string_lossy();
+    let part = Unfinished::begin(dir, &format!("{stem}.zip")).map_err(|e| cannot(no_room(), e))?;
+    let out = OpenOptions::new().write(true).open(&part.0).map_err(|e| cannot(no_room(), e))?;
+    archive::pack(files, out, stop, progress).map_err(|e| {
+        if e.kind() == ErrorKind::Interrupted {
+            String::new()
+        } else {
+            cannot(unpackable(), e)
+        }
+    })?;
+    let done = part.finish(dir, &stem, "zip").map_err(|e| cannot(no_room(), e))?;
+    Ok(done.to_string_lossy().into_owned())
+}
+
 /// One new file from `files` (several pictures become one PDF).
 fn make(files: &[String], kind: Kind, to: To, stop: &AtomicBool, progress: &dyn Fn(f32)) -> Result<String, String> {
+    if to == To::Zip {
+        return make_zip(files, stop, progress);
+    }
     let first = Path::new(&files[0]);
     let (dir, stem) = first.parent().zip(first.file_stem()).ok_or(nothing())?;
     let stem = stem.to_string_lossy();
@@ -271,7 +301,7 @@ pub struct Outcome {
 /// Converts `files` one after another (pictures into one PDF together). One
 /// that can't be converted doesn't keep the others from it.
 pub fn convert(files: &[String], kind: Kind, to: To, stop: &AtomicBool, progress: &dyn Fn(f32)) -> Outcome {
-    let jobs: Vec<&[String]> = if to == To::Pdf && kind == Kind::Picture {
+    let jobs: Vec<&[String]> = if to == To::Zip || (to == To::Pdf && kind == Kind::Picture) {
         vec![files]
     } else {
         files.chunks(1).collect()

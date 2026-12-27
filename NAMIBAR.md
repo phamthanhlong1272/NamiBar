@@ -70,10 +70,30 @@ NamiBar hỏi [Claude Code](https://code.claude.com/docs/en/cli-reference) đã 
 
 Bấm **Công cụ** ở chân Trang chủ. Không mục nào chạy nền khi chưa dùng.
 
-- **Đổi tệp**: chọn tệp hoặc lấy từ **Kệ tệp**, rồi bấm định dạng muốn đổi sang. Hỗ trợ Word, Excel, PowerPoint, PDF và ảnh. Nhiều ảnh đổi sang PDF sẽ ghép thành một tệp. Kết quả nằm cạnh tệp gốc, tệp gốc giữ nguyên. Tệp Office, và việc đổi PDF sang Word hoặc văn bản, cần Microsoft Office cài trên máy. Tệp không được gửi lên mạng.
+- **Đổi tệp**: chọn tệp hoặc lấy từ **Kệ tệp**, rồi bấm định dạng muốn đổi sang. Hỗ trợ Word, Excel, PowerPoint, PDF và ảnh. Nhiều ảnh đổi sang PDF sẽ ghép thành một tệp. **Ảnh nhẹ** thu ảnh về cạnh dài tối đa 1.920 điểm ảnh để gửi mail. Kết quả nằm cạnh tệp gốc, tệp gốc giữ nguyên. Tệp Office, và việc đổi PDF sang Word hoặc văn bản, cần Microsoft Office cài trên máy. Tệp không được gửi lên mạng.
 - **Sổ tính**: mỗi dòng một phép tính, kết quả hiện bên phải, bấm vào để chép. Đặt tên rồi dùng lại ở dòng sau, ví dụ `đơn giá = 250000` rồi `đơn giá * 12`. Đổi đơn vị bằng `250 km sang dặm`. Nút **Chép chữ** đọc số tiền thành chữ. Dấu cộng mở sổ mới, tối đa sáu sổ, mỗi sổ 40 dòng, được lưu trên máy. Tỷ giá chỉ tải từ [Exchange Rate API](https://www.exchangerate-api.com) khi bấm **Lấy tỷ giá mới** và chỉ để tham khảo.
-- **Sửa chữ**: chép một đoạn bằng Ctrl+C rồi chọn cách sửa, như đổi hoa thường, bỏ dấu, gộp một dòng hoặc bỏ dòng trùng. Kết quả được chép sẵn để dán.
+- **Sửa chữ**: chép một đoạn bằng Ctrl+C rồi chọn cách sửa, như đổi hoa thường, bỏ dấu, gộp một dòng hoặc bỏ dòng trùng. Kết quả được chép sẵn để dán. Hai nút **Dịch** mở Google Dịch trên trình duyệt với đoạn chữ đó, nên đoạn chữ được gửi tới Google. Đoạn quá dài thì nhấn Ctrl+V vào trang vừa mở.
+- **Ghi âm**: ghi micro ra tệp M4A trong thư mục lưu video quay. Bật **Thu cả tiếng trên máy** khi họp trực tuyến. Trong lúc ghi, chấm đỏ trên thanh dùng để tạm dừng, lưu hoặc hủy.
 - **Giữ máy thức**: máy và màn hình không tự tắt cho tới khi bấm lại hoặc thoát NamiBar.
+
+Trên **Kệ tệp**, bấm **Chọn**, chọn thẻ rồi bấm **Đổi tệp** hoặc **ZIP**. Kết quả nằm cạnh tệp gốc và được đặt thêm lên Kệ. ZIP nhận cả thư mục.
+
+Nút **LAN QR** trên Kệ gửi và nhận tệp với điện thoại hoặc máy khác cùng Wi-Fi, qua trình duyệt, mỗi tệp gửi về máy tối đa 4 GB. Địa chỉ có mã ngẫu nhiên, chỉ máy có mã QR hoặc địa chỉ đầy đủ mới mở được. Dữ liệu đi trong mạng nội bộ và không mã hóa, nên tránh dùng ở Wi-Fi công cộng.
+
+## Pin tai nghe
+
+Tai nghe Bluetooth được báo sắp hết pin ở mức 20% và 10%. Các thiết bị khác theo ngưỡng trong **Cài đặt**, mục **Thiết bị**. Cũng ở đó có **Hiện pin khi mở hộp AirPods**, mặc định tắt vì cần nghe Bluetooth liên tục.
+
+## Nhận thông báo từ chương trình khác
+
+Lệnh `NamiBar.exe notify` hiện thông báo trên thanh, có thể kèm nút và chờ câu trả lời:
+
+```
+NamiBar.exe notify "Sao lưu xong" "Ổ D" --level success
+NamiBar.exe notify "Gửi báo cáo?" --action yes=Có --action no=Không --wait 60
+```
+
+Mã thoát: 0 đã gửi hoặc đã chọn nút, 1 bấm vào thông báo hoặc bỏ qua, 2 hết giờ chờ, 3 NamiBar chưa chạy, 4 sai cú pháp. Lệnh chỉ hoạt động trong cùng tài khoản Windows, không mở cổng mạng. Tắt ở **Cài đặt**, mục **Thông báo và HUD**.
 
 ## Ghi chú vào phiên AI
 
@@ -104,4 +124,4 @@ NamiBar lưu thiết lập, công việc và ghi chú trong `%APPDATA%\NamiBar`.
 
 Nếu thấy hai thanh cùng hiện, hãy thoát thanh còn lại ở khay hệ thống. NamiBar không tự tắt MuBar hay NotchNeik. Bản này không lấy bản cập nhật từ kho gốc.
 
-Mã nền là [NotchNeik v2.2.3](https://github.com/toolbykien/NotchNeik/tree/v2.2.3) phát hành theo [MIT](https://github.com/toolbykien/NotchNeik/blob/v2.2.3/LICENSE). NamiBar dùng bộ vẽ Windows của dự án, không cần trình giả lập Android. Phần đổi tệp và máy tính dựa trên [PixelPerch](https://github.com/Rover1218/PixelPerch) (MIT). Ảnh minh họa được kết xuất từ mã giao diện bằng Direct2D với dữ liệu mẫu và nền cố định.
+Mã nền là [NotchNeik v2.2.3](https://github.com/toolbykien/NotchNeik/tree/v2.2.3) phát hành theo [MIT](https://github.com/toolbykien/NotchNeik/blob/v2.2.3/LICENSE). NamiBar dùng bộ vẽ Windows của dự án, không cần trình giả lập Android. Phần đổi tệp và máy tính dựa trên [PixelPerch](https://github.com/Rover1218/PixelPerch) (MIT). Cú pháp lệnh `notify` và cách đọc pin AirPods theo [QNotch](https://github.com/Somafet/qnotch) (MIT). Ảnh minh họa được kết xuất từ mã giao diện bằng Direct2D với dữ liệu mẫu và nền cố định.

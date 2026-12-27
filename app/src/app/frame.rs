@@ -789,6 +789,18 @@ impl App {
                 }
                 false
             }
+            ShelfCmd::Convert(ids) => {
+                let files = shelf.items.iter().filter(|i| ids.contains(&i.id)).map(|i| i.path.clone());
+                let files = files.collect();
+                self.convert_from_shelf(files);
+                false
+            }
+            ShelfCmd::Zip(ids) => {
+                let files = shelf.items.iter().filter(|i| ids.contains(&i.id)).map(|i| i.path.clone());
+                let files = files.collect();
+                self.zip_from_shelf(files);
+                false
+            }
             ShelfCmd::DragOut(ids) => {
                 // Chỉ một lượt tại một thời điểm: lượt thứ hai sẽ bắt đầu khi nút
                 // chuột đã thả và tự thả nhầm ngay tại chỗ.
