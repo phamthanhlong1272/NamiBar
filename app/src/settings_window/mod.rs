@@ -1109,6 +1109,13 @@ const SEARCH_INDEX: &[SearchEntry] = &[
     },
 ];
 
+/// Mục lục cài đặt cho ô tìm kiếm chung: mục, mô tả và toàn bộ chữ để so khớp.
+pub fn search_entries() -> impl Iterator<Item = (Section, &'static str, String)> {
+    SEARCH_INDEX
+        .iter()
+        .map(|e| (e.section, e.desc.get(), format!("{} {} {}", e.desc.vi, e.desc.en, e.keywords)))
+}
+
 fn draw_search_results(ui: &mut Ui, c: &SettingsColors, area: Rect, scroll: f32, query: &str) -> (Option<Section>, f32) {
     let q = query.trim().to_lowercase();
     let matches: Vec<&SearchEntry> = SEARCH_INDEX

@@ -1156,6 +1156,7 @@ impl App {
                 self.refresh_settings_window();
             }
             AppEvent::AppNotice(n) => {
+                self.st.keep_notice(n.clone());
                 self.offer_system(pages::controls::notice(&self.st.settings, n.app, n.title, n.body));
             }
             AppEvent::SongRecognized(res) => {

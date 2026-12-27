@@ -1,7 +1,10 @@
 //! Trang Tìm kiếm: gõ là ra tệp, thư mục và ứng dụng trên máy.
 //!
 //! Nhấp vào một dòng (hoặc Enter) để mở; rê chuột để hiện nút mở thư mục chứa,
-//! chép đường dẫn và đưa lên Kệ tệp. Việc tìm chạy ở `services::search`.
+//! chép đường dẫn và đưa lên Kệ tệp. Tệp do `services::search` tìm; những gì có
+//! sẵn trong NamiBar do `local` tìm và đứng đầu danh sách.
+
+mod local;
 
 use crate::commands::{Command, SearchCmd};
 use crate::gfx::{TextStyle, Weight};
@@ -9,6 +12,7 @@ use crate::icons::Icon;
 use crate::services::search::{Kind, Query, Row, Shape, Status, Update};
 use crate::state::AppState;
 use crate::ui::{wid, wid_n, CursorKind, KeyInput, PillStyle, Ui};
+use local::{Found, Verb};
 use notchneik_core::geom::{palette, Color, Rect};
 use notchneik_core::{t, tf};
 
@@ -22,6 +26,8 @@ const FOOT: Rect = Rect::new(24.0, 314.0, 412.0, 18.0);
 const ROW_H: f32 = 39.0;
 const VISIBLE: usize = 5;
 const BTN: f32 = 28.0;
+/// Số mục của NamiBar đứng trên các tệp ở nhãn "Tất cả".
+const MINE_ON_TOP: usize = 2;
 const MAX_CHARS: usize = 200;
 /// Thời gian hiện lời báo sau khi chép đường dẫn hoặc đưa lên kệ.
 const NOTE_S: f64 = 1.8;
@@ -30,6 +36,7 @@ const ACCENT: Color = Color::hex(0x64D2FF);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Note {
     PathCopied,
+    TextCopied,
     OnShelf,
 }
 
@@ -38,6 +45,12 @@ enum Note {
 pub struct SearchUi {
     pub query: String,
     kind: Kind,
+    /// Đang ở nhãn "NamiBar": chỉ hiện những gì có trong NamiBar.
+    only_mine: bool,
+    /// Những mục khớp trong NamiBar.
+    mine: Vec<Found>,
+    /// Chữ và nhãn của lần vẽ trước: đổi thì chọn lại từ dòng đầu.
+    seen: (String, Kind, bool),
     /// Đặt con trỏ vào ô tìm ở khung hình tiếp theo.
     pub focus: bool,
     /// Yêu cầu gần nhất đã gửi cho bộ máy.
@@ -61,6 +74,7 @@ impl SearchUi {
             status: self.status.take(),
             failed: self.failed,
             kind: self.kind,
+            only_mine: self.only_mine,
             ..Self::default()
         };
     }
@@ -82,26 +96,50 @@ impl SearchUi {
                 if self.sent.as_ref() != Some(&query) {
                     return;
                 }
-                if self.answered.as_ref() == Some(&query) {
-                    // Cùng câu hỏi, danh sách tệp vừa đổi: giữ dòng đang chọn.
-                    let keep = self.rows.get(self.selected).map(|r| r.id);
+                let top = self.mine_shown();
+                if self.selected >= top && !self.only_mine {
+                    // Đang chọn một tệp: cùng câu hỏi thì đi theo tệp đó, câu
+                    // hỏi mới thì về tệp đầu tiên.
+                    let same = self.answered.as_ref() == Some(&query);
+                    let keep = self.rows.get(self.selected - top).filter(|_| same).map(|r| r.id);
                     let at = keep.and_then(|id| rows.iter().position(|r| r.id == id));
-                    self.selected = at.unwrap_or(self.selected).min(rows.len().saturating_sub(1));
-                } else {
-                    self.selected = 0;
-                    self.scroll = 0;
+                    let stay = if same { self.selected - top } else { 0 };
+                    self.selected = top + at.unwrap_or(stay).min(rows.len().saturating_sub(1));
                 }
                 self.answered = Some(query);
                 self.rows = rows;
                 self.total = total;
                 self.corrected = corrected;
-                self.scroll = self.scroll.min(self.rows.len().saturating_sub(VISIBLE));
+                self.scroll = self.scroll.min(self.len().saturating_sub(VISIBLE));
             }
         }
     }
 
+    /// Về nhãn "Tất cả".
+    pub fn show_all(&mut self) {
+        self.kind = Kind::All;
+        self.only_mine = false;
+    }
+
+    /// Số mục của NamiBar trong danh sách đang hiện.
+    fn mine_shown(&self) -> usize {
+        match (self.only_mine, self.kind) {
+            (true, _) => self.mine.len(),
+            (false, Kind::All) => {
+                let answer = usize::from(self.mine.first().is_some_and(Found::is_answer));
+                self.mine.len().min(MINE_ON_TOP + answer)
+            }
+            _ => 0,
+        }
+    }
+
+    /// Số dòng của danh sách đang hiện.
+    fn len(&self) -> usize {
+        self.mine_shown() + if self.only_mine { 0 } else { self.rows.len() }
+    }
+
     fn select(&mut self, by: isize) {
-        let last = self.rows.len().saturating_sub(1);
+        let last = self.len().saturating_sub(1);
         self.selected = self.selected.saturating_add_signed(by).min(last);
         self.scroll = self.scroll.clamp((self.selected + 1).saturating_sub(VISIBLE), self.selected);
     }
@@ -142,14 +180,14 @@ fn row_icon(s: Shape) -> (Icon, Color) {
 
 pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     let at = |r: Rect| Rect::new(body.x + r.x, body.y + r.y, r.w, r.h);
-    if !st.settings.search.enabled {
-        welcome(ui, st, body);
-        return;
-    }
+    let files_on = st.settings.search.enabled;
     let mut cmds = Vec::new();
     let now = ui.now;
     let shelf_on = st.settings.pages.shelf;
     let su = &mut st.ui.search;
+    if !files_on {
+        su.only_mine = true;
+    }
     let field_id = wid("search.field");
     if std::mem::take(&mut su.focus) {
         ui.focus_field(field_id, &su.query, MAX_CHARS);
@@ -164,57 +202,75 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
             }
         }
     }
-    let hint = t!("File, folder, app or words inside…", "Tên tệp, thư mục, ứng dụng, chữ trong tệp…");
+    let hint = t!(
+        "Files, notes, tasks, settings, or 250 km in miles…",
+        "Tệp, ghi chú, công việc, cài đặt, hoặc phép tính…"
+    );
     let field = ui.text_field(field_id, at(FIELD), &mut su.query, hint, MAX_CHARS);
-    let mut x = body.x + FIELD.x;
-    for (i, k) in Kind::ALL.into_iter().enumerate() {
-        let label = kind_label(k);
-        let w = ui.pill_width(label, false, true);
-        let style = if su.kind == k {
-            PillStyle::Primary(ACCENT)
-        } else {
-            PillStyle::Utility
-        };
-        let r = Rect::new(x, body.y + CHIPS_Y, w, CHIP_H);
-        if ui.pill(wid_n("search.kind", i as u64), r, label, None, style).clicked {
-            su.kind = k;
-        }
-        x += w + CHIP_GAP;
+    if files_on {
+        chips(ui, su, body);
     }
+    // Tìm lại ở mỗi lần vẽ: bộ nhớ tạm, ghi chú… có thể vừa đổi.
+    let mine = local::find(st, &st.ui.search.query);
+    let su = &mut st.ui.search;
+    su.mine = mine;
+    let seen = (su.query.clone(), su.kind, su.only_mine);
+    if su.seen != seen {
+        su.seen = seen;
+        su.selected = 0;
+        su.scroll = 0;
+    }
+    su.selected = su.selected.min(su.len().saturating_sub(1));
     let want = Query {
         text: su.query.clone(),
         kind: su.kind,
     };
-    if su.sent.as_ref() != Some(&want) {
+    let empty = want.text.trim().is_empty();
+    if files_on && su.sent.as_ref() != Some(&want) {
         su.sent = Some(want.clone());
         cmds.push(Command::Search(SearchCmd::Query(want.clone())));
-        if want.text.trim().is_empty() {
+        if empty {
             su.rows.clear();
             su.answered = None;
             su.total = 0;
         }
     }
     let current = su.answered.as_ref() == Some(&want);
-    // Enter ngay sau khi gõ: chỉ mở khi danh sách đã khớp với chữ đang có.
-    if field.submitted && current {
-        if let Some(r) = su.rows.get(su.selected) {
-            cmds.push(Command::Search(SearchCmd::Open {
-                id: r.id,
-                path: r.path.clone(),
-            }));
+    let top = su.mine_shown();
+    if field.submitted {
+        if su.selected < top {
+            let f = &su.mine[su.selected];
+            cmds.push(f.command.clone());
+            if f.verb == Verb::Copy {
+                su.note = Some((Note::TextCopied, now + NOTE_S));
+            }
+        } else if current && !su.only_mine {
+            // Enter ngay sau khi gõ: chỉ mở khi danh sách đã khớp với chữ đang có.
+            if let Some(r) = su.rows.get(su.selected - top) {
+                cmds.push(Command::Search(SearchCmd::Open {
+                    id: r.id,
+                    path: r.path.clone(),
+                }));
+            }
         }
     }
 
     let list = at(LIST);
-    if su.rows.is_empty() {
-        let (icon, text) = if su.failed {
-            (Icon::Close, t!("Search could not start", "Chưa khởi động được phần tìm kiếm"))
-        } else if want.text.trim().is_empty() {
+    let len = su.len();
+    if len == 0 && empty && !files_on {
+        welcome(ui, body, &mut cmds);
+        st.cmds.extend(cmds);
+        return;
+    }
+    if len == 0 {
+        let (icon, text) = if su.failed && !su.only_mine {
+            (Icon::Close, t!("File search could not start", "Chưa khởi động được phần tìm tệp"))
+        } else if empty {
             (
                 Icon::Search,
                 t!("No need to type accents", "Gõ không dấu vẫn tìm được, ví dụ: bao gia"),
             )
-        } else if !current {
+        } else if !current && !su.only_mine {
             (Icon::Search, t!("Searching…", "Đang tìm…"))
         } else {
             (Icon::Search, t!("Nothing found", "Không tìm thấy kết quả nào"))
@@ -226,65 +282,32 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     } else {
         let w = ui.wheel_in(list);
         if w != 0.0 {
-            let max = su.rows.len().saturating_sub(VISIBLE);
+            let max = len.saturating_sub(VISIBLE);
             su.scroll = su.scroll.saturating_add_signed(if w > 0.0 { -1 } else { 1 }).min(max);
         }
-        for (i, row) in su.rows.iter().enumerate().skip(su.scroll).take(VISIBLE) {
+        for i in (su.scroll..len).take(VISIBLE) {
             let r = Rect::new(list.x, list.y + (i - su.scroll) as f32 * ROW_H, list.w, ROW_H - 2.0);
-            let hit = ui.interact(wid_n("search.row", row.id), r, CursorKind::Hand);
-            let over = ui.hovered(r);
-            if over || i == su.selected {
-                ui.c.fill_rrect(r, 10.0, Color::white(if over { 0.10 } else { 0.065 }));
-            }
-            let (icon, tint) = row_icon(row.shape);
-            let badge = Rect::new(r.x + 6.0, r.center().y - 14.0, 28.0, 28.0);
-            ui.c.fill_rrect(badge, 8.0, tint.with_alpha(0.16));
-            ui.c.icon(icon, badge.inset(6.5, 6.5), tint);
-            let mut right = r.right() - 6.0;
-            let mut pressed_button = false;
-            if over {
-                let mut button = |ui: &mut Ui, key: &str, icon: Icon| {
-                    right -= BTN;
-                    let b = Rect::new(right, r.center().y - BTN / 2.0, BTN, BTN);
-                    let hit = ui.icon_button(wid_n(key, row.id), b, icon, palette::TEXT, 14.0);
-                    pressed_button |= hit.clicked;
-                    hit.clicked
-                };
-                if shelf_on && row.shape != Shape::App && button(ui, "search.shelf", Icon::Tray) {
-                    cmds.push(Command::Search(SearchCmd::ToShelf(row.path.clone())));
-                    su.note = Some((Note::OnShelf, now + NOTE_S));
+            if i < top {
+                if mine_row(ui, &su.mine[i], r, i == su.selected) {
+                    cmds.push(su.mine[i].command.clone());
+                    if su.mine[i].verb == Verb::Copy {
+                        su.note = Some((Note::TextCopied, now + NOTE_S));
+                    }
                 }
-                if button(ui, "search.copy", Icon::Copy) {
-                    cmds.push(Command::CopyText(row.path.clone()));
-                    su.note = Some((Note::PathCopied, now + NOTE_S));
-                }
-                if button(ui, "search.reveal", Icon::Folder) {
-                    cmds.push(Command::Search(SearchCmd::Reveal {
-                        id: row.id,
-                        path: row.path.clone(),
-                    }));
-                }
-            }
-            let tx = badge.right() + 9.0;
-            let tw = (right - 6.0 - tx).max(0.0);
-            let name = TextStyle::new(13.0).weight(Weight::Semibold).color(palette::TEXT);
-            ui.c.text(&row.name, Rect::new(tx, r.y + 2.0, tw, 18.0), &name);
-            let detail = match (&row.snippet, row.shape) {
-                (Some(s), _) => s.as_str(),
-                (None, Shape::App) => t!("App", "Ứng dụng"),
-                (None, _) => row.dir.as_str(),
-            };
-            let small = TextStyle::new(11.0).color(palette::TEXT_DIM);
-            ui.c.text(detail, Rect::new(tx, r.y + 19.0, tw, 15.0), &small);
-            if hit.clicked && !pressed_button {
-                cmds.push(Command::Search(SearchCmd::Open {
-                    id: row.id,
-                    path: row.path.clone(),
-                }));
+            } else if let Some(n) = file_row(ui, &su.rows[i - top], r, i == su.selected, shelf_on, &mut cmds) {
+                su.note = Some((n, now + NOTE_S));
             }
         }
     }
-    let foot = footer(su, current && !want.text.trim().is_empty(), now);
+    if !files_on {
+        // Chưa bật tìm tệp: nhắc nhẹ ngay chỗ các nhãn.
+        let label = t!("Also search files on this PC", "Tìm cả tệp trên máy");
+        let r = Rect::new(body.x + FIELD.x, body.y + CHIPS_Y, ui.pill_width(label, false, true), CHIP_H);
+        if ui.pill(wid("search.enable"), r, label, None, PillStyle::Utility).clicked {
+            cmds.push(Command::Search(SearchCmd::Enable));
+        }
+    }
+    let foot = footer(su, current && !empty, files_on, now);
     if su.note.is_some_and(|(_, until)| now < until) {
         ui.request_live_fps(4.0);
     }
@@ -292,19 +315,140 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     st.cmds.extend(cmds);
 }
 
+/// Các nhãn lọc: tất cả, NamiBar, rồi từng loại tệp.
+fn chips(ui: &mut Ui, su: &mut SearchUi, body: Rect) {
+    let mut x = body.x + FIELD.x;
+    let mut chip = |ui: &mut Ui, n: u64, label: &str, on: bool| {
+        let w = ui.pill_width(label, false, true);
+        let style = if on { PillStyle::Primary(ACCENT) } else { PillStyle::Utility };
+        let r = Rect::new(x, body.y + CHIPS_Y, w, CHIP_H);
+        x += w + CHIP_GAP;
+        ui.pill(wid_n("search.kind", n), r, label, None, style).clicked
+    };
+    for (i, k) in Kind::ALL.into_iter().enumerate() {
+        if chip(ui, i as u64, kind_label(k), !su.only_mine && su.kind == k) {
+            su.kind = k;
+            su.only_mine = false;
+        }
+        if k == Kind::All && chip(ui, 100, "NamiBar", su.only_mine) {
+            su.kind = Kind::All;
+            su.only_mine = true;
+        }
+    }
+}
+
+/// Nền, biểu tượng và hai dòng chữ chung của mọi dòng kết quả.
+fn row_base(ui: &mut Ui, r: Rect, lit: (bool, bool), icon: (Icon, Color)) -> f32 {
+    let (over, selected) = lit;
+    if over || selected {
+        ui.c.fill_rrect(r, 10.0, Color::white(if over { 0.10 } else { 0.065 }));
+    }
+    let badge = Rect::new(r.x + 6.0, r.center().y - 14.0, 28.0, 28.0);
+    ui.c.fill_rrect(badge, 8.0, icon.1.with_alpha(0.16));
+    ui.c.icon(icon.0, badge.inset(6.5, 6.5), icon.1);
+    badge.right() + 9.0
+}
+
+fn row_text(ui: &mut Ui, r: Rect, x: f32, right: f32, name: &str, detail: &str) {
+    let w = (right - 6.0 - x).max(0.0);
+    let bold = TextStyle::new(13.0).weight(Weight::Semibold).color(palette::TEXT);
+    ui.c.text(name, Rect::new(x, r.y + 2.0, w, 18.0), &bold);
+    let small = TextStyle::new(11.0).color(palette::TEXT_DIM);
+    ui.c.text(detail, Rect::new(x, r.y + 19.0, w, 15.0), &small);
+}
+
+/// Một mục của NamiBar; trả về `true` khi được nhấp.
+fn mine_row(ui: &mut Ui, f: &Found, r: Rect, selected: bool) -> bool {
+    let hit = ui.interact(wid_n("search.mine", f.key), r, CursorKind::Hand);
+    let over = ui.hovered(r);
+    let x = row_base(ui, r, (over, selected), (f.icon, f.tint));
+    let mut right = r.right() - 6.0;
+    if over || selected {
+        let verb = match f.verb {
+            Verb::Open => t!("Open", "Mở"),
+            Verb::Copy => t!("Copy", "Chép"),
+        };
+        right -= 40.0;
+        let v = Rect::new(right, r.center().y - 9.0, 36.0, 18.0);
+        ui.c.text(verb, v, &TextStyle::new(11.5).color(ACCENT).center());
+    }
+    row_text(ui, r, x, right, &f.title, &f.detail);
+    hit.clicked
+}
+
+/// Một tệp, thư mục hoặc ứng dụng; trả về lời báo nếu vừa bấm nút chép hay nút kệ.
+fn file_row(ui: &mut Ui, row: &Row, r: Rect, selected: bool, shelf_on: bool, cmds: &mut Vec<Command>) -> Option<Note> {
+    let hit = ui.interact(wid_n("search.row", row.id), r, CursorKind::Hand);
+    let over = ui.hovered(r);
+    let x = row_base(ui, r, (over, selected), row_icon(row.shape));
+    let mut right = r.right() - 6.0;
+    let mut pressed_button = false;
+    let mut note = None;
+    if over {
+        let mut button = |ui: &mut Ui, key: &str, icon: Icon| {
+            right -= BTN;
+            let b = Rect::new(right, r.center().y - BTN / 2.0, BTN, BTN);
+            let hit = ui.icon_button(wid_n(key, row.id), b, icon, palette::TEXT, 14.0);
+            pressed_button |= hit.clicked;
+            hit.clicked
+        };
+        if shelf_on && row.shape != Shape::App && button(ui, "search.shelf", Icon::Tray) {
+            cmds.push(Command::Search(SearchCmd::ToShelf(row.path.clone())));
+            note = Some(Note::OnShelf);
+        }
+        if button(ui, "search.copy", Icon::Copy) {
+            cmds.push(Command::CopyText(row.path.clone()));
+            note = Some(Note::PathCopied);
+        }
+        if button(ui, "search.reveal", Icon::Folder) {
+            cmds.push(Command::Search(SearchCmd::Reveal {
+                id: row.id,
+                path: row.path.clone(),
+            }));
+        }
+    }
+    let detail = match (&row.snippet, row.shape) {
+        (Some(s), _) => s.as_str(),
+        (None, Shape::App) => t!("App", "Ứng dụng"),
+        (None, _) => row.dir.as_str(),
+    };
+    row_text(ui, r, x, right, &row.name, detail);
+    if hit.clicked && !pressed_button {
+        cmds.push(Command::Search(SearchCmd::Open {
+            id: row.id,
+            path: row.path.clone(),
+        }));
+    }
+    note
+}
+
 /// Dòng chân trang: lời báo vừa xong, tiến độ lập danh sách hoặc số kết quả.
-fn footer(su: &SearchUi, answered: bool, now: f64) -> String {
+fn footer(su: &SearchUi, answered: bool, files_on: bool, now: f64) -> String {
     match su.note {
         Some((Note::PathCopied, until)) if now < until => return t!("Path copied", "Đã chép đường dẫn").into(),
+        Some((Note::TextCopied, until)) if now < until => return t!("Copied", "Đã chép").into(),
         Some((Note::OnShelf, until)) if now < until => return t!("Added to the shelf", "Đã đưa lên Kệ tệp").into(),
         _ => {}
     }
     let mut parts = Vec::new();
+    if su.only_mine {
+        if !su.query.trim().is_empty() {
+            let n = su.mine.iter().filter(|f| !f.is_answer()).count();
+            parts.push(tf!("{n} in NamiBar", "{n} mục trong NamiBar"));
+        }
+        if !files_on || !su.query.trim().is_empty() {
+            return parts.join(" · ");
+        }
+    }
     if answered {
         let n = grouped(su.total);
         parts.push(tf!("{n} results", "{n} kết quả"));
         if su.corrected {
             parts.push(t!("closest spelling", "theo chữ gần đúng nhất").to_string());
+        }
+        let hidden = su.mine.len() - su.mine_shown();
+        if su.kind == Kind::All && hidden > 0 {
+            parts.push(tf!("{hidden} more in NamiBar", "còn {hidden} mục ở nhãn NamiBar"));
         }
     }
     match &su.status {
@@ -327,33 +471,33 @@ fn footer(su: &SearchUi, answered: bool, now: f64) -> String {
     parts.join(" · ")
 }
 
-/// Lần đầu mở trang: nói rõ NamiBar sẽ làm gì rồi mới lập danh sách tệp.
-fn welcome(ui: &mut Ui, st: &mut AppState, body: Rect) {
+/// Chưa bật tìm tệp và chưa gõ gì: nói rõ NamiBar sẽ làm gì rồi mới lập danh sách tệp.
+fn welcome(ui: &mut Ui, body: Rect, cmds: &mut Vec<Command>) {
     let c = body.center().x;
-    let badge = Rect::new(c - 26.0, body.y + 62.0, 52.0, 52.0);
-    ui.c.fill_circle(badge.center(), 26.0, ACCENT.with_alpha(0.16));
-    ui.c.icon(Icon::Search, badge.inset(14.0, 14.0), ACCENT);
+    let badge = Rect::new(c - 21.0, body.y + 88.0, 42.0, 42.0);
+    ui.c.fill_circle(badge.center(), 21.0, ACCENT.with_alpha(0.16));
+    ui.c.icon(Icon::Search, badge.inset(11.0, 11.0), ACCENT);
     let line = |y: f32| Rect::new(body.x + 24.0, body.y + y, body.w - 48.0, 20.0);
-    let title = TextStyle::new(17.0).weight(Weight::Semibold).color(palette::TEXT).center();
-    ui.c.text(t!("Search this PC", "Tìm mọi thứ trên máy"), line(126.0), &title);
+    let title = TextStyle::new(16.0).weight(Weight::Semibold).color(palette::TEXT).center();
+    ui.c.text(t!("Search files on this PC too", "Tìm cả tệp trên máy"), line(139.0), &title);
     let text = TextStyle::new(13.0).color(palette::TEXT_DIM).center();
     for (y, s) in [
         (
-            154.0,
+            165.0,
             t!(
                 "Finds files, folders and apps by name on every drive.",
                 "Tìm tệp, thư mục và ứng dụng theo tên trên mọi ổ đĩa."
             ),
         ),
         (
-            175.0,
+            185.0,
             t!(
                 "Also reads documents in Desktop, Documents, Downloads.",
                 "Tìm cả chữ trong tài liệu ở Màn hình nền, Tài liệu, Tải xuống."
             ),
         ),
         (
-            196.0,
+            205.0,
             t!(
                 "The first listing takes a few minutes and stays on this PC.",
                 "Lần đầu cần vài phút lập danh sách. Dữ liệu chỉ nằm trên máy."
@@ -362,17 +506,17 @@ fn welcome(ui: &mut Ui, st: &mut AppState, body: Rect) {
     ] {
         ui.c.text(s, line(y), &text);
     }
-    let label = t!("Turn on search", "Bật tìm kiếm");
+    let label = t!("Turn on file search", "Bật tìm tệp");
     let w = ui.pill_width(label, true, false) + 12.0;
-    let r = Rect::new(c - w / 2.0, body.y + 236.0, w, 36.0);
+    let r = Rect::new(c - w / 2.0, body.y + 240.0, w, 36.0);
     if ui
         .pill(wid("search.enable"), r, label, Some(Icon::Search), PillStyle::Primary(ACCENT))
         .clicked
     {
-        st.cmd(Command::Search(SearchCmd::Enable));
+        cmds.push(Command::Search(SearchCmd::Enable));
     }
     let hint = t!("Shortcut: Ctrl+Alt+F", "Phím tắt: Ctrl+Alt+F");
-    ui.c.text(hint, line(284.0), &TextStyle::new(11.5).color(palette::TEXT_FAINT).center());
+    ui.c.text(hint, line(286.0), &TextStyle::new(11.5).color(palette::TEXT_FAINT).center());
 }
 
 #[cfg(test)]

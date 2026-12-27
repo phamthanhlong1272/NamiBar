@@ -525,6 +525,17 @@ unsafe fn window_app_id(hwnd: HWND) -> Option<String> {
     (!id.is_empty()).then_some(id)
 }
 
+/// Dấu thập phân đang đặt trong Windows, để số chép ra dán vào Excel là số.
+pub fn decimal_sign() -> char {
+    use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_SDECIMAL};
+    let mut buf = [0u16; 8];
+    let n = unsafe { GetLocaleInfoEx(windows::core::PCWSTR::null(), LOCALE_SDECIMAL, Some(&mut buf)) };
+    match n {
+        2.. => char::from_u32(buf[0] as u32).unwrap_or('.'),
+        _ => '.',
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

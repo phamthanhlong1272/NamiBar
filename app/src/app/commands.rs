@@ -729,6 +729,7 @@ impl App {
                 let mut s = self.st.settings.clone();
                 s.search.enabled = true;
                 self.apply_settings(s);
+                self.st.ui.search.show_all();
                 self.st.ui.search.focus = true;
             }
             SearchCmd::Query(q) => tell(self, Req::Query(q)),

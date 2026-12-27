@@ -224,12 +224,8 @@ impl App {
             return;
         }
         self.set_page(PageKind::Search);
-        if self.st.settings.search.enabled {
-            self.st.ui.search.focus = true;
-            self.focus_text();
-        } else {
-            self.arm_tray_auto_close();
-        }
+        self.st.ui.search.focus = true;
+        self.focus_text();
         self.request_frame();
     }
 
