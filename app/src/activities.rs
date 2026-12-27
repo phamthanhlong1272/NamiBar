@@ -2,15 +2,17 @@
 //! khi đang phát nhạc (và ở các phần tiếp theo, linh vật, thông báo nhanh và
 //! các HUD).
 
-use crate::commands::{Command, TodoCmd};
+use crate::commands::{AgentCmd, Command, TodoCmd};
 use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
 use crate::state::{AppState, HudKind, Mode, PeekKind, PowerState};
 use crate::ui::{wid, PillStyle, Ui};
 use crate::winfmt;
+use notchneik_core::agents::News;
 use notchneik_core::equalizer;
 use notchneik_core::geom::{palette, Color, Point, Rect};
 use notchneik_core::i18n::Text;
+use notchneik_core::settings::AiTarget;
 use notchneik_core::todo::{fmt_time, Task};
 use notchneik_core::water::{fmt_liters, today_ml};
 
@@ -167,6 +169,20 @@ pub fn system_peek_text(kind: &PeekKind) -> (String, String) {
             };
             (head, sub)
         }
+        PeekKind::Agent(a, news) => {
+            let what = match news {
+                News::NeedsYou(ask) => crate::pages::agents::ask_name(*ask),
+                News::Finished => notchneik_core::t!("Finished", "Đã làm xong"),
+            };
+            (what.into(), format!("{} · {}", a.app.name(), a.title))
+        }
+        PeekKind::AgentLimit(app, l) => {
+            let (app, used) = (app.name(), notchneik_core::i18n::percent(l.used.round() as u8));
+            (
+                notchneik_core::t!("AI limit almost used up", "Sắp hết hạn mức AI").into(),
+                format!("{app} · {} · {used}", crate::pages::agents::window_name(l.window)),
+            )
+        }
         PeekKind::Capture | PeekKind::Water | PeekKind::Task(_) | PeekKind::AskAutostart => (String::new(), String::new()),
     };
     (title, sub)
@@ -260,7 +276,12 @@ pub fn draw_system_peek(ui: &mut Ui, body: Rect, kind: &PeekKind) {
             ui.c.stroke_circle(icon_c, 16.0, palette::AURORA_VIOLET.with_alpha(0.32), 1.0);
             ui.c.icon(Icon::Bell, Rect::from_center(icon_c, 17.0, 17.0), palette::AURORA_VIOLET);
         }
-        PeekKind::Capture | PeekKind::Water | PeekKind::Task(_) | PeekKind::AskAutostart => return,
+        PeekKind::Capture
+        | PeekKind::Water
+        | PeekKind::Task(_)
+        | PeekKind::AskAutostart
+        | PeekKind::Agent(..)
+        | PeekKind::AgentLimit(..) => return,
     }
     let (title, sub) = system_peek_text(kind);
     ui.c.text(
@@ -269,6 +290,34 @@ pub fn draw_system_peek(ui: &mut Ui, body: Rect, kind: &PeekKind) {
         &TextStyle::new(13.0).weight(Weight::Semibold),
     );
     ui.c.text(&sub, at(56.0, 32.0, title_w, 14.0), &TextStyle::new(11.5).color(palette::TEXT_DIM));
+}
+
+/// A Claude Code or Codex session needs the user, or a plan is running out. One click goes there.
+pub fn draw_agent_peek(ui: &mut Ui, st: &mut AppState, body: Rect, kind: &PeekKind) {
+    let (icon, color) = match kind {
+        PeekKind::Agent(_, News::Finished) => (Icon::Check, palette::GREEN),
+        PeekKind::Agent(..) => (Icon::Bubble, palette::ORANGE),
+        _ => (Icon::Activity, palette::ORANGE),
+    };
+    let open = ui.button(wid("agent.peek"), body);
+    let art = Rect::new(body.x + 12.0, body.y + 10.0, 42.0, 40.0);
+    ui.c.fill_rrect(art, 12.0, color.with_alpha(0.18));
+    ui.c.icon(icon, art.inset(11.0, 10.0), color);
+    let (title, sub) = system_peek_text(kind);
+    let r = Rect::new(body.x + 64.0, body.y + 10.0, 206.0, 21.0);
+    ui.c.text(&title, r, &TextStyle::new(14.0).weight(Weight::Semibold));
+    ui.c.text(&sub, r.offset(0.0, 19.0), &TextStyle::new(12.0).color(palette::TEXT_DIM));
+    ui.c.icon(
+        Icon::ArrowUpRight,
+        Rect::from_center(Point::new(body.right() - 24.0, body.y + 30.0), 15.0, 15.0),
+        if open.hovered { palette::TEXT } else { palette::TEXT_DIM },
+    );
+    if open.clicked {
+        st.cmd(Command::Agents(match kind {
+            PeekKind::Agent(a, _) => AgentCmd::Show(a.app, a.id.clone()),
+            _ => AgentCmd::Open(AiTarget::Panel),
+        }));
+    }
 }
 
 pub fn draw_capture_peek(ui: &mut Ui, st: &mut AppState, body: Rect) {

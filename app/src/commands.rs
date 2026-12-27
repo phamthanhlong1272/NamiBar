@@ -1,8 +1,10 @@
 //! Những yêu cầu mà các trang và menu gửi tới ứng dụng; `app.rs` sẽ thực thi chúng sau mỗi khung hình.
 
 use crate::pages::PageKind;
+use notchneik_core::agents::{AgentApp, ProcId};
 use notchneik_core::datetime::Date;
 use notchneik_core::pomodoro::Phase;
+use notchneik_core::settings::AiTarget;
 use notchneik_core::todo::{ListColor, Repeat};
 
 /// Các lệnh gửi tới trình phát đang hoạt động.
@@ -74,6 +76,25 @@ pub enum AssistCmd {
     SetDaily(bool),
     /// Cho đọc ghi chú đã lưu.
     SetNotes(bool),
+    /// Chép tin nhắn này rồi mở Claude Duet.
+    Duet(String),
+}
+
+/// Bảng AI: các phiên Claude Code và Codex trên máy.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AgentCmd {
+    /// Bảng đang hiển thị: đọc dày hơn.
+    Watching,
+    /// Đọc lại hạn mức.
+    Limits,
+    /// Đưa cửa sổ của phiên này ra phía trước.
+    Show(AgentApp, String),
+    /// Dừng tiến trình này và các tiến trình con.
+    Stop(ProcId),
+    Open(AiTarget),
+    SetWatch(bool),
+    SetAlerts(bool),
+    SetSound(bool),
 }
 
 /// Các lệnh thao tác với Shelf (`data.json`, `store.shelf`).
@@ -159,6 +180,8 @@ pub enum Command {
     SetWaterReminders(bool),
     Todo(TodoCmd),
     Assist(AssistCmd),
+    /// Bảng AI.
+    Agents(AgentCmd),
     Shelf(ShelfCmd),
     /// Mở trình lập kế hoạch, kèm tác vụ này trong trình chỉnh sửa nếu có.
     OpenPlanner(Option<u64>),

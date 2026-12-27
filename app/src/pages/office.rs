@@ -177,6 +177,11 @@ pub(super) fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
             row.h = 78.0;
         }
     }
+    let ai = match st.agents.counts() {
+        (0, 0) => t!("AI", "AI").to_owned(),
+        (0, n) => tf!("AI · {n} busy", "AI · {n} chạy"),
+        (n, _) => tf!("AI · {n} waiting", "AI · {n} chờ"),
+    };
     let tools = [
         (
             clips,
@@ -190,10 +195,10 @@ pub(super) fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         (
             clips,
             "office.notes",
-            Icon::Pen,
+            Icon::Sparkles,
             AMBER,
-            t!("AI notes", "Ghi chú AI"),
-            Some(ClipTab::Sessions),
+            &ai,
+            Some(ClipTab::Agents),
             Command::SetPage(PageKind::Clipboard),
         ),
         (

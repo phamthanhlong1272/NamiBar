@@ -6,7 +6,7 @@ use crate::icons::Icon;
 use crate::services::sessions::assist::AssistError;
 use crate::state::AppState;
 use crate::ui::{wid, wid_n, PillStyle, Ui};
-use notchneik_core::assist::Suggestion;
+use notchneik_core::assist::{duet_message, Suggestion};
 use notchneik_core::datetime::Date;
 use notchneik_core::geom::{palette, Color, Point, Rect};
 use notchneik_core::todo::{fmt_day, fmt_time};
@@ -33,6 +33,10 @@ pub enum Preview {
     None,
     Empty,
     Text(String),
+    /// Today's tasks, to paste into Claude Duet.
+    Duet(String),
+    /// Nothing is open today.
+    NoTasks,
 }
 
 #[derive(Debug, Default)]
@@ -152,26 +156,32 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         1.0,
     );
     ui.c.icon(Icon::Sparkles, at(40.0, 158.0, 15.0, 15.0), accent);
-    ui.c.text(
-        t!("Claude suggests", "Claude gợi ý"),
-        at(60.0, 153.0, 96.0, 25.0),
-        &TextStyle::new(13.0).weight(Weight::Semibold).color(accent),
-    );
     let style = if running { PillStyle::Disabled } else { PillStyle::Neutral };
     let plan = ui.pill(
         wid("assist.plan"),
-        at(158.0, 152.0, 114.0, 28.0),
+        at(62.0, 152.0, 110.0, 28.0),
         t!("Plan today", "Gợi ý hôm nay"),
         None,
         style,
     );
     let split = ui.pill(
         wid("assist.split"),
-        at(278.0, 152.0, 142.0, 28.0),
+        at(177.0, 152.0, 140.0, 28.0),
         t!("From copied text", "Từ đoạn vừa chép"),
         Some(Icon::Clipboard),
         style,
     );
+    let duet = ui.pill(
+        wid("assist.duet"),
+        at(322.0, 152.0, 98.0, 28.0),
+        t!("Ask Duet", "Giao Duet"),
+        Some(Icon::ArrowUpRight),
+        style,
+    );
+    if !running && duet.clicked {
+        st.ui.assist.phase = AssistPhase::Idle;
+        st.ui.assist.preview = duet_message(&st.store.todo, today).map_or(Preview::NoTasks, Preview::Duet);
+    }
     if !running && plan.clicked {
         st.ui.assist.preview = Preview::None;
         cmd = Some(AssistCmd::Plan);
@@ -204,14 +214,31 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         }
     } else if st.ui.assist.preview != Preview::None {
         let inner = list.inset(6.0, 0.0);
-        if let Preview::Text(text) = &st.ui.assist.preview {
-            let card = Rect::new(inner.x, inner.y, inner.w, 70.0);
+        if let Preview::Text(text) | Preview::Duet(text) = &st.ui.assist.preview {
+            let duet = matches!(st.ui.assist.preview, Preview::Duet(_));
+            let card = Rect::new(inner.x, inner.y, inner.w, if duet { 54.0 } else { 70.0 });
+            if duet {
+                ui.c.text(
+                    t!(
+                        "This text is copied. In Duet, press Ctrl + V, then send.",
+                        "Đoạn này sẽ được chép sẵn. Sang Duet, bấm Ctrl + V rồi gửi."
+                    ),
+                    Rect::new(inner.x, card.bottom() + 2.0, inner.w, 18.0),
+                    &TextStyle::new(11.5).color(palette::TEXT_DIM).center(),
+                );
+            }
             ui.c.fill_rrect(card, 10.0, Color::white(0.065));
             let text_r = card.inset(10.0, 6.0);
             ui.c.clip(text_r);
             let shown: String = text.trim().chars().take(400).collect();
             ui.c.text(&shown, text_r, &TextStyle::new(12.0).wrap().top());
             ui.c.unclip();
+        } else if st.ui.assist.preview == Preview::NoTasks {
+            ui.c.text(
+                t!("No open task for today yet.", "Hôm nay chưa có việc nào đang mở."),
+                inner,
+                &body_text,
+            );
         } else {
             ui.c.text(
                 t!(
@@ -237,6 +264,20 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
                 .clicked
             {
                 cmd = Some(AssistCmd::Split(text.clone()));
+            }
+        } else if let Preview::Duet(text) = &st.ui.assist.preview {
+            let label = t!("Copy and open Duet", "Chép và mở Duet");
+            if ui
+                .pill(
+                    wid("assist.duet_go"),
+                    go,
+                    label,
+                    Some(Icon::ArrowUpRight),
+                    PillStyle::Primary(accent),
+                )
+                .clicked
+            {
+                cmd = Some(AssistCmd::Duet(text.clone()));
             }
         }
     } else if n == 0 {

@@ -3,6 +3,7 @@ use super::App;
 use crate::commands::{AssistCmd, Command};
 use crate::pages::assist::{AssistPhase, Preview};
 use crate::platform::clock;
+use crate::services;
 use crate::services::sessions::assist::{ask, AssistReply};
 use notchneik_core::assist::Input;
 use notchneik_core::datetime::{Date, LocalDateTime};
@@ -96,6 +97,15 @@ impl App {
                 self.st.cmd(Command::SaveSettings);
                 self.assist_tries = DailyTries::default();
                 self.maybe_plan_day();
+            }
+            AssistCmd::Duet(text) => {
+                if services::clipboard::set_text(self.hwnd, &text) {
+                    ui.preview = Preview::None;
+                    pinfo!("assist: copied today's tasks for Duet");
+                    self.open_ai(notchneik_core::settings::AiTarget::Duet);
+                } else {
+                    pwarn!("assist: the clipboard is busy");
+                }
             }
             AssistCmd::SetNotes(on) => {
                 self.st.settings.todo.ai_notes = on;

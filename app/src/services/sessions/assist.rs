@@ -1,7 +1,8 @@
 //! One-shot Claude Code call that returns task suggestions as schema-checked JSON.
 //! No tools, no MCP servers and no saved session: the reply is only ever data.
-use super::{claude, home, Failure, Pipe};
+use super::{claude, home, watch, Failure, Pipe};
 use crate::events::{AppEvent, EventSink};
+use notchneik_core::agents::{claude_event_limits, AgentApp};
 use notchneik_core::assist::{Input, SCHEMA};
 use serde_json::Value;
 use std::path::Path;
@@ -41,7 +42,7 @@ pub fn ask(input: Input, sink: EventSink) {
     let split = !input.wants_sessions();
     let target = sink.clone();
     let spawned = std::thread::Builder::new().name("namibar-assist".into()).spawn(move || {
-        let result = run(input);
+        let result = run(input, &target);
         target.send(AppEvent::Assist(AssistReply { split, result }));
     });
     if spawned.is_err() {
@@ -52,7 +53,7 @@ pub fn ask(input: Input, sink: EventSink) {
     }
 }
 
-fn run(mut input: Input) -> Result<Value, AssistError> {
+fn run(mut input: Input, sink: &EventSink) -> Result<Value, AssistError> {
     let exe = claude::cli()?;
     if input.wants_sessions() {
         input.recent_claude_sessions = claude::recent_work();
@@ -63,7 +64,18 @@ fn run(mut input: Input) -> Result<Value, AssistError> {
     let mut pipe = Pipe::start(&mut cmd, TIMEOUT_S)?;
     pipe.write(&data)?;
     drop(pipe.child.stdin.take());
-    let reply = pipe.read()?;
+    let reply = loop {
+        let line = pipe.read()?;
+        if line["type"] == "rate_limit_event" {
+            // Comes along with every answer: a free reading of the plan's limits.
+            let limits = claude_event_limits(&line);
+            if !limits.is_empty() {
+                sink.send(AppEvent::Agents(watch::Reply::Limits(AgentApp::Claude, Ok(limits))));
+            }
+        } else if line["type"] == "result" {
+            break line;
+        }
+    };
     pipe.close();
     parse(reply)
 }
@@ -73,7 +85,8 @@ fn command(exe: &Path, instructions: &str) -> Command {
     cmd.args([
         "--print",
         "--output-format",
-        "json",
+        "stream-json",
+        "--verbose",
         "--no-session-persistence",
         "--safe-mode",
         "--strict-mcp-config",

@@ -5,6 +5,7 @@ use std::fs::{self, File};
 use std::io::{Seek, SeekFrom};
 use std::time::SystemTime;
 
+use notchneik_core::agents::{claude_agent, Agent};
 use notchneik_core::assist::Work;
 
 pub(super) fn cli() -> Result<PathBuf> {
@@ -23,6 +24,45 @@ fn config_dir() -> Result<PathBuf> {
     Ok(std::env::var_os("CLAUDE_CONFIG_DIR")
         .map(PathBuf::from)
         .unwrap_or(home()?.join(".claude")))
+}
+
+/// Claude Code's own settings file; it sits beside the folder unless the folder was moved.
+pub(super) fn settings_file() -> Result<PathBuf> {
+    Ok(match std::env::var_os("CLAUDE_CONFIG_DIR") {
+        Some(dir) => PathBuf::from(dir).join(".claude.json"),
+        None => home()?.join(".claude.json"),
+    })
+}
+
+/// The sessions open right now, from the status file each one keeps.
+pub(super) fn running() -> Vec<Agent> {
+    let Ok(root) = config_dir() else {
+        return Vec::new();
+    };
+    running_in(&root, super::native::created)
+}
+
+fn running_in(root: &Path, created: impl Fn(u32) -> u64) -> Vec<Agent> {
+    /// Unix ms of a FILETIME.
+    fn unix_ms(filetime: u64) -> i64 {
+        (filetime / 10_000) as i64 - 11_644_473_600_000
+    }
+    let Ok(entries) = fs::read_dir(root.join("sessions")) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .take(256)
+        .filter(|e| e.path().extension().is_some_and(|s| s == "json"))
+        .filter_map(|e| {
+            let v: Value = serde_json::from_reader(File::open(e.path()).ok()?.take(128 * 1024)).ok()?;
+            let agent = claude_agent(&v)?;
+            // A crash leaves its file behind, and the pid may since belong to a younger process.
+            let at = created(agent.pid?);
+            let started = v["startedAt"].as_i64().unwrap_or(i64::MAX - 5000);
+            (at != 0 && unix_ms(at) <= started + 5000).then_some(agent)
+        })
+        .collect()
 }
 
 #[derive(Deserialize, Default)]
@@ -280,6 +320,21 @@ mod tests {
             ("Bao gia", "Làm bảng báo giá")
         );
         assert!(none.is_empty());
+    }
+    #[test]
+    fn a_status_file_counts_only_while_its_process_lives() {
+        let root = std::env::temp_dir().join(format!("namibar-run-{}", std::process::id()));
+        fs::create_dir_all(root.join("sessions")).unwrap();
+        let v = json!({"pid":4321,"sessionId":"s","cwd":"C:\\Bao gia","startedAt":1_000_000,"status":"busy"});
+        fs::write(root.join("sessions").join("4321.json"), v.to_string()).unwrap();
+        fs::write(root.join("sessions").join("5.json"), "{cut").unwrap();
+        let at = |ms: u64| (ms + 11_644_473_600_000) * 10_000;
+        let live = running_in(&root, |_| at(999_000));
+        let gone = running_in(&root, |_| 0);
+        let reused = running_in(&root, |_| at(2_000_000));
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!((live.len(), live[0].title.as_str()), (1, "Bao gia"));
+        assert!(gone.is_empty() && reused.is_empty());
     }
     #[test]
     #[ignore = "reads installed Claude Code metadata only, no model call"]

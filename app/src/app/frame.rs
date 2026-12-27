@@ -643,7 +643,7 @@ impl App {
                 self.last_water_reminder = Some(now);
                 self.show_peek(PeekKind::Water, sound);
             }
-            None => {}
+            None => self.show_next_agent_alert(),
         }
     }
 
@@ -1539,6 +1539,7 @@ impl App {
                     }
                     SettingsAction::SetHotkeyRecording(on) => {
                         services::hotkey::set_suspended(on);
+                        self.sync_ai_hotkey();
                         if let Some(h) = &self.capture_helper {
                             h.set_suspended(on);
                         }
@@ -1601,6 +1602,7 @@ impl App {
         let (res, close) = win.handle(msg, wp, lp);
         if close {
             services::hotkey::set_suspended(false);
+            self.sync_ai_hotkey();
             if let Some(h) = &self.capture_helper {
                 h.set_suspended(false);
             }

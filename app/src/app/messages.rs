@@ -24,6 +24,10 @@ impl App {
                 self.request_frame();
                 Some(LRESULT(0))
             }
+            WM_HOTKEY => {
+                self.ai_hotkey();
+                Some(LRESULT(0))
+            }
             WM_TIMER => {
                 self.on_timer(wp.0);
                 Some(LRESULT(0))
@@ -950,6 +954,7 @@ impl App {
                 self.request_frame();
             }
             AppEvent::Assist(reply) => self.assist_reply(reply),
+            AppEvent::Agents(reply) => self.agents_reply(reply),
             AppEvent::Update(status) => {
                 let restart = matches!(status, notchneik_core::updater::UpdateStatus::ReadyToInstall { .. });
                 self.st.update = status;

@@ -159,7 +159,7 @@ pub fn draw(
         Section::Music => productivity::music(ui, ctl, &mut p, &mut s),
         Section::Pomodoro => productivity::pomodoro(ui, ctl, &mut p, &mut s),
         Section::Water => productivity::water(ui, ctl, &mut p, &mut s),
-        Section::Todo => productivity::todo(ui, ctl, &mut p, &mut s),
+        Section::Todo => productivity::todo(ui, ctl, &mut p, &mut s, recording_hotkey),
         Section::Capture => capture::capture_section(ui, ctl, &mut p, &mut s, ocr_download, capture_helper_state, recording_hotkey),
         Section::About => general::about(ui, ctl, &mut p, update),
     }

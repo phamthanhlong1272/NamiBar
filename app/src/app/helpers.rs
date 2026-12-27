@@ -81,6 +81,7 @@ pub(super) fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
         Mode::Peek(PeekKind::Water) => activities::draw_water_peek(ui, st, body),
         Mode::Peek(PeekKind::Task(id)) => activities::draw_task_peek(ui, st, body, *id),
         Mode::Peek(PeekKind::AskAutostart) => activities::draw_autostart_peek(ui, st, body),
+        Mode::Peek(k @ (PeekKind::Agent(..) | PeekKind::AgentLimit(..))) => activities::draw_agent_peek(ui, st, body, k),
         Mode::Peek(k) => activities::draw_system_peek(ui, body, k),
         Mode::Hud(k) => activities::draw_hud(ui, body, k),
         Mode::Rest => {
@@ -452,6 +453,8 @@ const APP_NOTICE_PEEK_S: f64 = 4.5;
 pub(super) fn peek_secs(kind: &PeekKind) -> f64 {
     if is_reminder(kind) {
         PEEK_S
+    } else if matches!(kind, PeekKind::Agent(..) | PeekKind::AgentLimit(..)) {
+        AGENT_PEEK_S
     } else if matches!(kind, PeekKind::AppNotice { .. } | PeekKind::Capture | PeekKind::Memory { .. }) {
         APP_NOTICE_PEEK_S
     } else {
@@ -473,6 +476,8 @@ pub(super) fn system_log_name(kind: &PeekKind) -> &'static str {
         PeekKind::Launched(_) => "app opened",
         PeekKind::Memory { .. } => "high memory",
         PeekKind::Capture => "screen capture",
+        PeekKind::Agent(..) => "agent",
+        PeekKind::AgentLimit(..) => "agent limit",
         PeekKind::Water => "water",
         PeekKind::Task(_) => "task",
         PeekKind::AskAutostart => "autostart question",
@@ -651,6 +656,7 @@ pub(super) fn system_peek_allowed(k: &PeekKind, s: &Settings) -> bool {
         PeekKind::Launched(_) => s.notices.app_open,
         PeekKind::Memory { .. } => s.notices.ram && s.telemetry_enabled && s.pages.dashboard,
         PeekKind::Capture => s.huds.copied,
+        PeekKind::Agent(..) | PeekKind::AgentLimit(..) => s.ai.watch && s.ai.alerts && s.pages.clipboard,
         PeekKind::Water => s.pages.water && s.water.reminders,
         PeekKind::Task(_) => s.pages.todo && s.todo.alerts,
         PeekKind::AskAutostart => true,

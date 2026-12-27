@@ -131,6 +131,8 @@ const HUD_S: f64 = 1.5;
 const PEEK_S: f64 = 20.0;
 /// Thời lượng một thông báo hệ thống (spec thông báo và HUD, 5.1; D91).
 const SYSTEM_PEEK_S: f64 = 2.5;
+/// Đủ lâu để đọc và bấm vào phiên AI đang cần người dùng.
+const AGENT_PEEK_S: f64 = 8.0;
 /// Thời gian tối thiểu còn lại sau khi di con trỏ ra khỏi thông báo.
 const PEEK_LEAVE_S: f64 = 3.0;
 
@@ -685,6 +687,9 @@ pub struct App {
     empty_click_due: Option<f64>,
     /// Đang chờ tự động đóng notch sau khi mở từ khay hệ thống (`clock::mono`).
     tray_open_due: Option<f64>,
+    /// Thông báo của các phiên AI đang chờ notch rảnh.
+    agent_alerts: std::collections::VecDeque<PeekKind>,
+    limit_watch: notchneik_core::agents::LimitWatch,
     /// Trạng thái hoạt ảnh ảnh bìa bay giữa notch đóng và trang Nhạc.
     art_morph: Option<ArtMorph>,
     /// Pointer and the visible bar's screen origin when dragging began, in pixels.
@@ -833,6 +838,8 @@ impl App {
             empty_press: false,
             empty_click_due: None,
             tray_open_due: None,
+            agent_alerts: Default::default(),
+            limit_watch: Default::default(),
             art_morph: None,
             drag_island: None,
             native_frost_state: None,
@@ -878,6 +885,7 @@ impl App {
             self.st.settings.capture.hotkey_capture.clone(),
             self.st.settings.capture.hotkey_with_notch.clone(),
         );
+        self.sync_ai_hotkey();
         if self.st.settings.capture.admin_helper {
             self.start_capture_helper_host();
             if notchneik_core::settings::should_prompt_admin_helper(self.simulate, &self.st.settings.capture) {
@@ -1235,6 +1243,7 @@ impl App {
     }
 }
 
+mod agents;
 mod assist;
 mod commands;
 mod frame;

@@ -70,6 +70,7 @@ pub enum AppEvent {
     Sessions(crate::services::sessions::Reply),
     /// Câu trả lời của Claude cho một lần gợi ý việc.
     Assist(crate::services::sessions::assist::AssistReply),
+    Agents(crate::services::sessions::watch::Reply),
     Power(PowerState),
     /// Start with Windows đang bật (true) hay tắt, đọc từ khóa Run.
     Autostart(bool),

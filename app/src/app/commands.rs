@@ -28,6 +28,9 @@ impl App {
                 h.reload(new.capture.hotkey_capture.clone(), new.capture.hotkey_with_notch.clone());
             }
         }
+        if (&old.ai, old.pages.clipboard) != (&new.ai, new.pages.clipboard) {
+            self.sync_ai_hotkey();
+        }
         if old.capture.record_border != new.capture.record_border {
             if let Some(region) = self.recording_region {
                 if new.capture.record_border {
@@ -830,6 +833,7 @@ impl App {
                 }
                 Command::Todo(c) => self.todo_cmd(c),
                 Command::Assist(c) => self.assist_cmd(c),
+                Command::Agents(c) => self.agents_cmd(c),
                 Command::Shelf(c) => self.shelf_cmd(c),
                 Command::OpenPlanner(task) => self.open_planner(task),
                 Command::OpenSettings => {

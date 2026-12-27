@@ -9,11 +9,14 @@
 //! hay tên tương đối vốn sẽ tìm trong `PATH`. Log không ghi đường dẫn.
 
 use notchneik_core::nowplaying::{pick_window, WindowInfo};
+use notchneik_core::settings::AiTarget;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use windows::core::{w, GUID, HSTRING, PWSTR, VARIANT};
 use windows::Win32::Foundation::{CloseHandle, BOOL, HWND, LPARAM, TRUE};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
-use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
+use windows::Win32::Storage::Packaging::Appx::{
+    ClosePackageInfo, GetApplicationUserModelId, GetPackageApplicationIds, GetPackagesByPackageFamily, OpenPackageInfoByFullName,
+};
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
     COINIT_MULTITHREADED,
@@ -111,6 +114,58 @@ pub fn open_url(url: &str) {
         return;
     }
     launch_uri(url);
+}
+
+/// Mở một ứng dụng AI: bản cài trên máy nếu có, nếu không thì trang web của nó.
+pub fn open_ai_app(target: AiTarget) {
+    let (family, site) = match target {
+        AiTarget::Panel => return,
+        AiTarget::Claude => ("Claude_pzs8sxrjxfjjc", "https://claude.ai/new"),
+        AiTarget::ChatGpt => ("OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0", "https://chatgpt.com/"),
+        AiTarget::Codex => ("OpenAI.Codex_2p2nqsd0c76g0", "https://chatgpt.com/codex"),
+        // Chưa có ứng dụng cho Windows.
+        AiTarget::Duet => return open_url("https://claude.ai/duet"),
+    };
+    // Bản cài bằng tệp .exe của Claude không nằm trong Microsoft Store.
+    let classic = std::env::var_os("LOCALAPPDATA").map(|d| std::path::Path::new(&d).join(r"AnthropicClaude\claude.exe"));
+    if let Some(id) = packaged_app(family) {
+        open(&format!(r"shell:AppsFolder\{id}"));
+    } else if let Some(exe) = classic.filter(|p| target == AiTarget::Claude && p.is_file()) {
+        open(&exe.to_string_lossy());
+    } else {
+        open_url(site);
+    }
+}
+
+/// Mã ứng dụng đầu tiên (`họ!ứng_dụng`) của gói đã cài thuộc họ `family`.
+fn packaged_app(family: &str) -> Option<String> {
+    let family = HSTRING::from(family);
+    unsafe {
+        let (mut count, mut len) = (0u32, 0u32);
+        // Lượt đầu chỉ hỏi kích thước cần cấp.
+        let _ = GetPackagesByPackageFamily(&family, &mut count, None, &mut len, PWSTR::null());
+        if count == 0 || len == 0 {
+            return None;
+        }
+        let mut names = vec![PWSTR::null(); count as usize];
+        let mut buf = vec![0u16; len as usize];
+        GetPackagesByPackageFamily(&family, &mut count, Some(names.as_mut_ptr()), &mut len, PWSTR(buf.as_mut_ptr()))
+            .ok()
+            .ok()?;
+        let mut package = std::ptr::null_mut();
+        OpenPackageInfoByFullName(*names.first()?, 0, &mut package).ok().ok()?;
+        let mut size = 0u32;
+        let _ = GetPackageApplicationIds(package, &mut size, None, None);
+        // Vùng nhớ bắt đầu bằng các con trỏ nên phải căn theo 8 byte.
+        let mut ids = vec![0u64; (size as usize).div_ceil(8)];
+        let mut n = 0u32;
+        let read = GetPackageApplicationIds(package, &mut size, Some(ids.as_mut_ptr().cast()), Some(&mut n));
+        let id = (read.is_ok() && n > 0 && !ids.is_empty())
+            .then(|| (*ids.as_ptr().cast::<PWSTR>()).to_string().ok())
+            .flatten();
+        let _ = ClosePackageInfo(package);
+        id
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

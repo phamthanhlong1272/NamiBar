@@ -6,7 +6,7 @@
 
 use crate::datetime::{Date, LocalDateTime};
 use crate::textedit::clean;
-use crate::todo::{lenient, lenient_list, tidy_title, Task, Todo};
+use crate::todo::{fmt_due, fmt_time, lenient, lenient_list, tidy_title, EntryState, Task, Todo};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -316,6 +316,33 @@ impl Assist {
     }
 }
 
+/// Today's open tasks as a message for Claude Duet, or `None` when there are none.
+/// Duet has no way in for other programs: the user pastes and sends this.
+pub fn duet_message(todo: &Todo, today: Date) -> Option<String> {
+    let mut lines = Vec::new();
+    for e in todo.today_view(today) {
+        let late = match e.state {
+            EntryState::Open => String::new(),
+            EntryState::Overdue(d) => {
+                let d = fmt_due(d, today);
+                crate::tf!(" (due {d})", " (quá hạn từ {d})")
+            }
+            _ => continue,
+        };
+        let time = e.time.map(|m| format!("{} ", fmt_time(m))).unwrap_or_default();
+        lines.push(format!("- {time}{}{late}", e.title));
+    }
+    if lines.is_empty() {
+        return None;
+    }
+    let ask = crate::t!(
+        "Please check these tasks against my calendar, suggest an order, and tell me what to prepare. Ask me before you change my calendar or send anything.",
+        "Nhờ bạn đối chiếu các việc trên với lịch của tôi, đề xuất thứ tự làm và cho tôi biết cần chuẩn bị gì. Hãy hỏi tôi trước khi đổi lịch hoặc gửi bất cứ thứ gì."
+    );
+    let title = crate::t!("My tasks for today:", "Việc của tôi hôm nay:");
+    Some(format!("{title}\n{}\n\n{ask}", lines.join("\n")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -451,5 +478,22 @@ mod tests {
         assert_eq!(a.items.len(), 2);
         assert_eq!((a.items[0].title.as_str(), a.items[1].id, a.items[1].time), ("a b", 2, None));
         assert_eq!(a.planned_on, None);
+    }
+
+    #[test]
+    fn duet_gets_only_what_is_still_open_today() {
+        let _vi = crate::i18n::scoped(crate::i18n::Lang::Vi);
+        let mut todo = Todo::default();
+        let today = Date::of(&now());
+        assert_eq!(duet_message(&todo, today), None);
+        todo.add("Trễ", Some(today.add_days(-1)), now());
+        todo.add("Tuần sau", Some(today.add_days(7)), now());
+        let done = todo.add("Đã làm", Some(today), now()).unwrap();
+        todo.check(done, now());
+        let text = duet_message(&todo, today).unwrap();
+        assert!(
+            text.starts_with("Việc của tôi hôm nay:\n- Trễ (quá hạn từ hôm qua)\n\nNhờ bạn"),
+            "{text}"
+        );
     }
 }

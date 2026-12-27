@@ -70,6 +70,7 @@ pub enum ClipTab {
     History,
     Notes,
     Sessions,
+    Agents,
 }
 
 /// Trạng thái tạm thời của trang.
@@ -194,9 +195,10 @@ fn draw_mode_tabs(ui: &mut Ui, cu: &mut ClipUi, row: Rect) -> f32 {
 
 /// Vẽ trang trên `body` và xử lý tương tác đầu vào.
 pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
-    if st.ui.clipboard.tab == ClipTab::Sessions {
-        super::sessions::draw(ui, st, body);
-        return;
+    match st.ui.clipboard.tab {
+        ClipTab::Sessions => return super::sessions::draw(ui, st, body),
+        ClipTab::Agents => return super::agents::draw(ui, st, body),
+        ClipTab::History | ClipTab::Notes => {}
     }
     let at = |r: Rect| Rect::new(body.x + r.x, body.y + r.y, r.w, r.h);
     let row = at(TOP_ROW);
@@ -205,7 +207,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     match st.ui.clipboard.tab {
         ClipTab::History => draw_history(ui, st, body, row, after_tabs_x),
         ClipTab::Notes => draw_notes(ui, st, body, row, after_tabs_x),
-        ClipTab::Sessions => {}
+        ClipTab::Sessions | ClipTab::Agents => {}
     }
 }
 

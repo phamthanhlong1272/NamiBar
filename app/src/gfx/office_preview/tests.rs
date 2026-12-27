@@ -4,6 +4,7 @@ use crate::commands::{ClipCmd, Command, PomodoroCmd};
 use crate::pages::{self, PageKind};
 use crate::state::AppState;
 use crate::ui::{wid, wid_n, Hit, Input, MouseButton, Ui};
+use notchneik_core::agents::Agent;
 use notchneik_core::datetime::{Date, LocalDateTime};
 
 fn fixture() -> AppState {
@@ -163,7 +164,7 @@ fn office_buttons_dispatch_one_action_and_respect_disabled_pages() {
         render(&mut st, &mut input, false, 1, "");
         assert_eq!(std::mem::take(&mut st.cmds), [cmd]);
         if key == "office.notes" {
-            assert_eq!(st.ui.clipboard.tab, pages::clipboard::ClipTab::Sessions);
+            assert_eq!(st.ui.clipboard.tab, pages::clipboard::ClipTab::Agents);
         }
         if key == "office.history" {
             assert_eq!(st.ui.clipboard.tab, pages::clipboard::ClipTab::History);
@@ -683,4 +684,191 @@ fn claude_panel_asks_before_sending_and_adds_only_picked_tasks() {
     assert_eq!(cmds, [Command::Assist(AssistCmd::AcceptAll)]);
     st.page = PageKind::Dashboard;
     render(&mut st, &mut input, false, 2, "assist-home");
+}
+
+fn demo_agent(app: notchneik_core::agents::AgentApp, id: &str, title: &str, state: notchneik_core::agents::AgentState) -> Agent {
+    Agent {
+        app,
+        id: id.into(),
+        title: title.into(),
+        project: "Văn phòng".into(),
+        state,
+        since: 9_400_000,
+        pid: Some(7),
+    }
+}
+
+#[test]
+fn ai_panel_shows_sessions_and_stops_only_on_a_second_click() {
+    use crate::commands::AgentCmd;
+    use crate::pages::agents::{LimitReading, Note};
+    use crate::pages::clipboard::ClipTab;
+    use crate::services::sessions::watch::JobRow;
+    use notchneik_core::agents::{AgentApp, AgentState, Ask, Limit, Window};
+    use notchneik_core::settings::AiTarget;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    st.page = PageKind::Clipboard;
+    st.ui.clipboard.tab = ClipTab::Agents;
+    let mut input = Input::default();
+    render(&mut st, &mut input, false, 2, "ai-empty");
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Agents(AgentCmd::Watching)]);
+    let limit = |window, used, left: i64| Limit {
+        window,
+        used,
+        resets_at: 10_000 + left,
+    };
+    st.agents.claude = LimitReading::Read(
+        vec![limit(Window::FiveHours, 84.0, 5_400), limit(Window::Week, 37.0, 300_000)],
+        9_900.0,
+    );
+    st.agents.codex = LimitReading::Missing;
+    st.agents.now.agents = vec![
+        demo_agent(AgentApp::Claude, "a", "Soạn báo giá tháng 1", AgentState::Waiting(Ask::Permission)),
+        demo_agent(AgentApp::Claude, "b", "Dọn thư mục hợp đồng", AgentState::Busy),
+        demo_agent(AgentApp::Codex, "c", "Trang giới thiệu", AgentState::Idle),
+    ];
+    st.agents.now.jobs = (0..2)
+        .map(|i| JobRow {
+            root: (40 + i, 1),
+            label: "npm run dev".into(),
+            project: "Trang giới thiệu".into(),
+            ports: vec![5173 + i as u16],
+            left_running: i == 0,
+        })
+        .collect();
+    let click = |st: &mut AppState, input: &mut Input, id, name: &str| {
+        input.clicked = Some((id, MouseButton::Left));
+        render(st, input, false, 2, name);
+        std::mem::take(&mut st.cmds)
+    };
+    let hits = render(&mut st, &mut input, false, 2, "ai-panel");
+    render(&mut st, &mut input, true, 2, "ai-panel-light");
+    let body = Rect::new(16.0, 12.0, pages::PAGE_W, pages::open_height(st.page, &st));
+    for key in ["agents.claude", "agents.duet", "agents.chatgpt", "agents.codex", "agents.reload"] {
+        let r = hits.iter().find(|h| h.id == wid(key)).unwrap().rect;
+        assert!(r.right() <= body.right() && r.bottom() <= body.bottom(), "{key}");
+        let top = hits.iter().rev().find(|h| h.rect.contains(r.center())).unwrap();
+        assert_eq!(top.id, wid(key), "nothing covers {key}");
+    }
+    st.cmds.clear();
+    assert_eq!(
+        click(&mut st, &mut input, wid_n("agents.show", 0), ""),
+        [Command::Agents(AgentCmd::Show(AgentApp::Claude, "a".into()))]
+    );
+    assert_eq!(
+        click(&mut st, &mut input, wid("agents.duet"), ""),
+        [Command::Agents(AgentCmd::Open(AiTarget::Duet))]
+    );
+    assert!(click(&mut st, &mut input, wid_n("agents.stop", 40), "ai-stop").is_empty());
+    assert_eq!(
+        click(&mut st, &mut input, wid_n("agents.stop", 40), ""),
+        [Command::Agents(AgentCmd::Stop((40, 1)))]
+    );
+    st.ui.agents.tell(Note::Stopped, st.now);
+    render(&mut st, &mut input, false, 2, "ai-stopped");
+    st.settings.ai.watch = false;
+    assert_eq!(
+        click(&mut st, &mut input, wid("agents.on"), "ai-off"),
+        [Command::Agents(AgentCmd::SetWatch(true))]
+    );
+    st.settings.ai.watch = true;
+    st.page = PageKind::Dashboard;
+    render(&mut st, &mut input, false, 2, "ai-home");
+}
+
+#[test]
+fn todays_tasks_go_to_duet_only_after_they_were_shown() {
+    use crate::commands::AssistCmd;
+    use crate::pages::assist::Preview;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    st.page = PageKind::Todo;
+    st.ui.assist.open = Some(true);
+    let mut input = Input::default();
+    let click = |st: &mut AppState, input: &mut Input, key: &str, name: &str| {
+        input.clicked = Some((wid(key), MouseButton::Left));
+        render(st, input, false, 2, name);
+        std::mem::take(&mut st.cmds)
+    };
+    assert!(click(&mut st, &mut input, "assist.duet", "duet-none").is_empty());
+    assert_eq!(st.ui.assist.preview, Preview::NoTasks);
+    st.store.todo.add("Gửi báo giá", Some(Date::of(&st.local)), st.local).unwrap();
+    assert!(click(&mut st, &mut input, "assist.duet", "duet").is_empty());
+    let sent = click(&mut st, &mut input, "assist.duet_go", "");
+    assert!(matches!(&sent[..], [Command::Assist(AssistCmd::Duet(text))] if text.contains("- Gửi báo giá")));
+}
+
+#[test]
+fn agent_alerts_lead_to_the_session_and_settings_fit() {
+    use crate::activities::draw_agent_peek;
+    use crate::commands::AgentCmd;
+    use crate::state::PeekKind;
+    use notchneik_core::agents::{AgentApp, AgentState, Ask, Limit, News, Window};
+    use notchneik_core::settings::AiTarget;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    let ask = demo_agent(AgentApp::Claude, "a", "Soạn báo giá tháng 1", AgentState::Waiting(Ask::Input));
+    let done = demo_agent(AgentApp::Codex, "c", "Trang giới thiệu công ty", AgentState::Idle);
+    let limit = Limit {
+        window: Window::FiveHours,
+        used: 95.0,
+        resets_at: 0,
+    };
+    for (name, kind, want) in [
+        (
+            "alert-ask",
+            PeekKind::Agent(ask, News::NeedsYou(Ask::Input)),
+            AgentCmd::Show(AgentApp::Claude, "a".into()),
+        ),
+        (
+            "alert-done",
+            PeekKind::Agent(done, News::Finished),
+            AgentCmd::Show(AgentApp::Codex, "c".into()),
+        ),
+        (
+            "alert-limit",
+            PeekKind::AgentLimit(AgentApp::Claude, limit),
+            AgentCmd::Open(AiTarget::Panel),
+        ),
+    ] {
+        let mut input = Input {
+            clicked: Some((wid("agent.peek"), MouseButton::Left)),
+            ..Input::default()
+        };
+        offscreen(400, 96, name, &mut input, |ui| {
+            let body = Rect::new(45.0, 16.0, 310.0, 60.0);
+            ui.c.fill_rect(Rect::new(0.0, 0.0, 400.0, 96.0), Color::hex(0x132034));
+            ui.c.notch(body, 26.0, 0.0, Color::black(1.0), Some(look::SMOKE.border));
+            draw_agent_peek(ui, &mut st, body, &kind);
+        });
+        assert_eq!(std::mem::take(&mut st.cmds), [Command::Agents(want)]);
+    }
+    let settings = st.settings.clone();
+    offscreen(560, 640, "ai-settings", &mut Input::default(), |ui| {
+        ui.c.fill_rect(Rect::new(0.0, 0.0, 560.0, 640.0), Color::hex(0xf2f2f7));
+        let area = Rect::new(0.0, 0.0, 560.0, 640.0);
+        crate::settings_window::draw_section(ui, crate::settings_window::Section::Todo, &settings, area, 100.0);
+    });
+}
+
+/// One frame at twice the size, without the notch page around it.
+fn offscreen(w: i32, h: i32, name: &str, input: &mut Input, draw: impl FnOnce(&mut Ui)) {
+    let mut gfx = Gfx::software(192.0, HWND::default()).unwrap();
+    gfx.set_surface(w * 2, h * 2).unwrap();
+    gfx.set_look(&look::SMOKE);
+    let mut hits = Vec::new();
+    {
+        let mut c = gfx
+            .begin(RECT {
+                left: 0,
+                top: 0,
+                right: w * 2,
+                bottom: h * 2,
+            })
+            .unwrap();
+        draw(&mut Ui::new(&mut c, input, &mut hits, 100.0));
+    }
+    gfx.end().unwrap();
+    export(&gfx, name);
 }
