@@ -17,6 +17,7 @@ pub mod recorder;
 pub mod sessions;
 pub mod shelf;
 pub mod todo;
+pub mod tools;
 pub mod water;
 
 use crate::state::AppState;
@@ -159,6 +160,7 @@ pub const SESSION_H: f32 = 324.0;
 pub fn open_height(page: PageKind, st: &AppState) -> f32 {
     match page {
         PageKind::Dashboard if st.ui.controls.open => st.ui.controls.height,
+        PageKind::Dashboard if st.ui.tools.open => tools::TOOLS_H,
         PageKind::Dashboard if !st.ui.dashboard.widgets => OFFICE_H,
         PageKind::Clipboard if matches!(st.ui.clipboard.tab, clipboard::ClipTab::Sessions | clipboard::ClipTab::Agents) => SESSION_H,
         PageKind::Clipboard => CLIP_H,

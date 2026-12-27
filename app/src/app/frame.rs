@@ -674,7 +674,12 @@ impl App {
                 self.last_water_reminder = Some(now);
                 self.show_peek(PeekKind::Water, sound);
             }
-            None => self.show_next_agent_alert(),
+            None => {
+                self.show_next_notice();
+                if self.peek.is_none() {
+                    self.show_next_agent_alert();
+                }
+            }
         }
     }
 
@@ -1119,7 +1124,7 @@ impl App {
                     self.sync_clip_images();
                     pdebug!("clipboard: added");
                     self.offer_hud(HudKind::Copied { image: false });
-                    if self.expanded && (self.st.page == PageKind::Clipboard || self.st.ui.controls.open) {
+                    if self.expanded && (self.st.page == PageKind::Clipboard || self.st.ui.controls.open || self.st.ui.tools.open) {
                         self.request_frame();
                     }
                 }
@@ -1138,7 +1143,7 @@ impl App {
                     if self.peek != Some(PeekKind::Capture) {
                         self.offer_hud(HudKind::Copied { image: true });
                     }
-                    if self.expanded && (self.st.page == PageKind::Clipboard || self.st.ui.controls.open) {
+                    if self.expanded && (self.st.page == PageKind::Clipboard || self.st.ui.controls.open || self.st.ui.tools.open) {
                         self.request_frame();
                     }
                 }

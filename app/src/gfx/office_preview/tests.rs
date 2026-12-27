@@ -918,3 +918,180 @@ fn side_pill_preview() {
     gfx.end().unwrap();
     export(&gfx, "side");
 }
+
+fn click(st: &mut AppState, input: &mut Input, id: crate::ui::WidgetId) {
+    let hits = render(st, input, false, 1, "");
+    let hit = hits.iter().find(|h| h.id == id).expect("the button is there");
+    input.mouse = Some(hit.rect.center());
+    input.clicked = Some((id, MouseButton::Left));
+    render(st, input, false, 1, "");
+}
+
+fn tools_fixture() -> AppState {
+    let mut st = fixture();
+    st.ui.tools.show();
+    st
+}
+
+#[test]
+fn tools_convert_goes_from_choice_to_result() {
+    use crate::commands::ToolCmd;
+    use crate::services::convert::{News, Outcome, Picked};
+    use notchneik_core::convert::{Kind, To};
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = tools_fixture();
+    let mut input = Input::default();
+    render(&mut st, &mut input, false, 2, "tools-convert");
+    click(&mut st, &mut input, wid("tools.pick"));
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Tool(ToolCmd::Pick)]);
+    let files = vec!["D:\\Hồ sơ\\Báo giá.docx".to_string()];
+    let picked = Picked {
+        kind: Kind::Document,
+        files,
+        skipped: 0,
+        office: true,
+    };
+    st.ui.tools.news(News::Picked(Some(picked)));
+    render(&mut st, &mut input, false, 2, "tools-offers");
+    click(&mut st, &mut input, wid_n("tools.to", To::Pdf as u64));
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Tool(ToolCmd::Start(To::Pdf))]);
+    let job = st.ui.tools.begin(To::Pdf);
+    st.ui.tools.news(News::Progress { job, part: 0.4 });
+    render(&mut st, &mut input, false, 2, "tools-job");
+    // Đóng thanh khi đang đổi: lần mở sau vẫn thấy lượt này.
+    st.ui.tools.leave();
+    assert!(st.ui.tools.open);
+    // Tin của một lượt cũ không làm gì.
+    let outcome = Outcome {
+        made: vec!["D:\\Hồ sơ\\Báo giá.pdf".into()],
+        ..Default::default()
+    };
+    let old = News::Done {
+        job: job + 1,
+        outcome: outcome.clone(),
+    };
+    assert!(st.ui.tools.news(old).is_none() && st.ui.tools.job.is_some());
+    assert!(st.ui.tools.news(News::Done { job, outcome }).is_some());
+    st.ui.tools.leave();
+    assert!(st.ui.tools.open, "the result has not been seen");
+    render(&mut st, &mut input, false, 2, "tools-done");
+    click(&mut st, &mut input, wid("tools.open"));
+    let open = ToolCmd::Open("D:\\Hồ sơ\\Báo giá.pdf".into());
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Tool(open)]);
+    st.ui.tools.leave();
+    assert!(!st.ui.tools.open);
+}
+
+#[test]
+fn tools_sheet_is_typed_line_by_line() {
+    use crate::commands::ToolCmd;
+    use crate::pages::tools::Tab;
+    use crate::ui::KeyInput;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = tools_fixture();
+    st.ui.tools.tab = Tab::Calc;
+    let mut input = Input::default();
+    render(&mut st, &mut input, true, 2, "tools-calc-empty");
+    let hits = render(&mut st, &mut input, false, 1, "");
+    let field = hits.iter().find(|h| h.id == wid_n("calc.line", 0)).unwrap().rect.center();
+    (input.mouse, input.press_pos) = (Some(field), Some(field));
+    (input.pressed_id, input.just_pressed) = (Some(wid_n("calc.line", 0)), true);
+    input.down = true;
+    render(&mut st, &mut input, false, 1, "");
+    (input.pressed_id, input.down) = (None, false);
+    let mut keys = |st: &mut AppState, k: Vec<KeyInput>| {
+        input.keys = k;
+        render(st, &mut input, false, 1, "");
+    };
+    let typed = |s: &str| s.chars().map(KeyInput::Char).collect::<Vec<_>>();
+    let mut all = typed("đơn giá = 250000");
+    all.push(KeyInput::Enter);
+    all.extend(typed("đơn giá * 12"));
+    keys(&mut st, all);
+    assert_eq!(st.store.sheets.text(), "đơn giá = 250000\nđơn giá * 12");
+    keys(
+        &mut st,
+        vec![KeyInput::Enter, KeyInput::Paste("250 km in miles\r\n100 usd in vnd\r\n".into())],
+    );
+    assert_eq!(st.store.sheets.text().lines().count(), 4);
+    // Xóa dòng trống, lên xuống giữa các dòng.
+    keys(&mut st, vec![KeyInput::Enter]);
+    assert_eq!(st.store.sheets.text().split('\n').count(), 5);
+    keys(&mut st, vec![KeyInput::Backspace]);
+    assert_eq!(st.store.sheets.text().split('\n').count(), 4);
+    keys(&mut st, vec![KeyInput::Up, KeyInput::Up]);
+    st.cmds.clear();
+    render(&mut st, &mut input, false, 2, "tools-calc");
+    click(&mut st, &mut input, wid_n("calc.answer", 1));
+    let cmds = std::mem::take(&mut st.cmds);
+    let [Command::Tool(ToolCmd::CopyAnswer(v))] = &cmds[..] else {
+        panic!("{cmds:?}")
+    };
+    assert_eq!(v.for_pasting(','), "3000000");
+    click(&mut st, &mut input, wid("calc.rates"));
+    assert_eq!(st.cmds, [Command::Tool(ToolCmd::FetchRates)]);
+}
+
+#[test]
+fn tools_text_changes_the_latest_clip() {
+    use crate::commands::ToolCmd;
+    use crate::pages::tools::Tab;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = tools_fixture();
+    st.ui.tools.tab = Tab::Text;
+    let mut input = Input::default();
+    render(&mut st, &mut input, false, 2, "tools-text-empty");
+    st.clips.add("cũ", 9000);
+    st.clips.add("CỘNG HÒA xã hội", 9500);
+    render(&mut st, &mut input, false, 2, "tools-text");
+    click(&mut st, &mut input, wid_n("text.tool", 0));
+    let [Command::Tool(ToolCmd::Copy(text))] = &st.cmds[..] else {
+        panic!("{:?}", st.cmds)
+    };
+    assert!(!text.is_empty() && text != "cũ");
+    st.ui.tools.close();
+    st.ui.controls.open = true;
+    render(&mut st, &mut input, false, 2, "controls");
+}
+
+#[test]
+fn notices_show_their_buttons() {
+    use crate::commands::NoticeCmd;
+    use notchneik_core::notify::parse_args;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let args = |list: &[&str]| parse_args(&list.iter().map(|s| s.to_string()).collect::<Vec<_>>()).unwrap();
+    let ask = args(&[
+        "Chạy bộ kiểm thử?",
+        "Dự án bán hàng",
+        "--app",
+        "Claude Code",
+        "--action",
+        "yes=Đồng ý",
+        "--action",
+        "no=Bỏ qua",
+    ]);
+    let done = args(&["Đã xuất xong báo cáo", "142 dòng", "--app", "Excel", "--level", "success"]);
+    let mut st = fixture();
+    let mut input = Input::default();
+    let mut gfx = Gfx::software(192.0, HWND::default()).unwrap();
+    gfx.set_surface(840, 320).unwrap();
+    gfx.set_look(&look::SMOKE);
+    let mut hits = Vec::new();
+    input.clicked = Some((wid_n("notice.action", 1), MouseButton::Left));
+    {
+        let mut c = gfx.begin(RECT::default()).unwrap();
+        c.fill_rect(Rect::new(0.0, 0.0, 420.0, 160.0), Color::hex(0x132034));
+        let mut ui = Ui::new(&mut c, &mut input, &mut hits, 100.0);
+        for (i, n) in [&ask, &done].into_iter().enumerate() {
+            let body = Rect::new(10.0, 10.0 + i as f32 * 75.0, [400.0, 310.0][i], 60.0);
+            ui.c.fill_rrect(body, 26.0, Color::black(1.0));
+            crate::activities::draw_notice_peek(&mut ui, &mut st, body, n);
+        }
+    }
+    gfx.end().unwrap();
+    export(&gfx, "notices");
+    assert_eq!(st.cmds, [Command::Notice(NoticeCmd::Choose(1))]);
+    let yes = hits.iter().find(|h| h.id == wid_n("notice.action", 0)).unwrap().rect;
+    let no = hits.iter().find(|h| h.id == wid_n("notice.action", 1)).unwrap().rect;
+    assert!(yes.right() < no.x && yes.x > 120.0);
+}

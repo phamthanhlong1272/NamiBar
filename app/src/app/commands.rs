@@ -429,9 +429,14 @@ impl App {
         let Some(d) = self.st.devices.get(id) else {
             return;
         };
-        let threshold = s.low_threshold;
-        let calm = quiet(now, self.resumed_at, RESUME_QUIET_S);
-        if self.st.low_battery.observe(&d, threshold, calm) {
+        self.warn_low_battery(&d, now);
+    }
+
+    pub(super) fn warn_low_battery(&mut self, d: &notchneik_core::devices::Device, now: f64) {
+        let threshold = self.st.settings.devices.low_threshold;
+        // Đang mở thanh hoặc toàn màn hình thì chưa ai thấy: để lần đọc sau báo.
+        let calm = quiet(now, self.resumed_at, RESUME_QUIET_S) || arrive(self.blocked(), self.showing(), Incoming::System) != Verdict::Show;
+        if self.st.low_battery.observe(d, threshold, calm) {
             if let Some(b) = d.battery {
                 self.offer_system(PeekKind::LowBattery {
                     name: d.name.clone(),
@@ -473,6 +478,7 @@ impl App {
     /// việc hover chỉ bắt đầu lại ở lần di chuột tiếp theo (có thể con trỏ đã
     /// ra ngoài phần còn lại), và hiện thông báo tiếp theo (D75, D78).
     pub(super) fn end_peek(&mut self) {
+        self.reply_notice(services::notify::Answer::TimedOut);
         self.dismiss_peek();
         if self.hovering {
             self.pointer_left();
@@ -532,7 +538,11 @@ impl App {
 
     pub(super) fn dismiss_peek(&mut self) {
         self.peek_held = false;
-        if self.peek.take().is_some() {
+        if let Some(peek) = self.peek.take() {
+            // Thanh mở ra hoặc bị ẩn khi câu hỏi chưa được trả lời: hỏi lại sau.
+            if let (PeekKind::Notice(n), Some(to)) = (peek, self.notice_reply.take()) {
+                self.notices.push_front((n, Some(to)));
+            }
             self.st.ui.controls.capture = None;
             unsafe {
                 let _ = KillTimer(self.hwnd, TIMER_PEEK);
@@ -831,6 +841,8 @@ impl App {
                 Command::CopyText(txt) => {
                     services::clipboard::set_text(self.hwnd, &txt);
                 }
+                Command::Notice(c) => self.notice_cmd(c),
+                Command::Tool(c) => self.tool_cmd(c),
                 Command::OpenUrl(url) => {
                     shell::open_url(&url);
                 }

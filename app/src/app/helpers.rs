@@ -67,6 +67,8 @@ pub(super) fn geom_for_mode(m: &Mode, st: &AppState, lifted: bool) -> Geom {
             };
             Geom::new(w, h + rec_extra, 32.0)
         }
+        // Câu hỏi có nút cần thêm chỗ cho chữ.
+        Mode::Peek(PeekKind::Notice(n)) if !n.actions.is_empty() => Geom::new(400.0, 60.0, if floating { 26.0 } else { 19.0 }),
         Mode::Peek(_) => Geom::new(310.0, 60.0, if floating { 26.0 } else { 19.0 }),
         Mode::Hud(_) => Geom::new(220.0, 36.0, if floating { 18.0 } else { 16.0 }),
         Mode::Planner => Geom::new(st.planner_size.0, st.planner_size.1, 32.0),
@@ -91,6 +93,7 @@ pub(super) fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
         Mode::Peek(PeekKind::Task(id)) => activities::draw_task_peek(ui, st, body, *id),
         Mode::Peek(PeekKind::AskAutostart) => activities::draw_autostart_peek(ui, st, body),
         Mode::Peek(k @ (PeekKind::Agent(..) | PeekKind::AgentLimit(..))) => activities::draw_agent_peek(ui, st, body, k),
+        Mode::Peek(PeekKind::Notice(n)) => activities::draw_notice_peek(ui, st, body, n),
         Mode::Peek(k) => activities::draw_system_peek(ui, body, k),
         Mode::Hud(k) => activities::draw_hud(ui, body, k),
         Mode::Rest => {
@@ -460,11 +463,21 @@ const APP_NOTICE_PEEK_S: f64 = 4.5;
 
 /// Thời lượng hiển thị của thông báo: 20 s với lời nhắc (D52), 4,5 s với thông báo ứng dụng, 2,5 s với thông báo hệ thống.
 pub(super) fn peek_secs(kind: &PeekKind) -> f64 {
-    if is_reminder(kind) {
+    if let PeekKind::Notice(n) = kind {
+        use notchneik_core::notify::Level;
+        match n.level {
+            _ if n.wait > 0 => n.wait as f64,
+            Level::Warning | Level::Error => 10.0,
+            _ => 6.0,
+        }
+    } else if is_reminder(kind) {
         PEEK_S
     } else if matches!(kind, PeekKind::Agent(..) | PeekKind::AgentLimit(..)) {
         AGENT_PEEK_S
-    } else if matches!(kind, PeekKind::AppNotice { .. } | PeekKind::Capture | PeekKind::Memory { .. }) {
+    } else if matches!(
+        kind,
+        PeekKind::AppNotice { .. } | PeekKind::Capture | PeekKind::Memory { .. } | PeekKind::ToolDone { .. } | PeekKind::AirPods { .. }
+    ) {
         APP_NOTICE_PEEK_S
     } else {
         SYSTEM_PEEK_S
@@ -483,25 +496,31 @@ pub(super) fn system_log_name(kind: &PeekKind) -> &'static str {
         PeekKind::Network { online: true, .. } => "network back",
         PeekKind::AppNotice { .. } => "app notice",
         PeekKind::Launched(_) => "app opened",
+        PeekKind::ToolDone { .. } => "tool done",
         PeekKind::Memory { .. } => "high memory",
         PeekKind::Capture => "screen capture",
         PeekKind::Agent(..) => "agent",
         PeekKind::AgentLimit(..) => "agent limit",
         PeekKind::Water => "water",
         PeekKind::Task(_) => "task",
+        PeekKind::AirPods { .. } => "airpods case",
+        PeekKind::Notice(_) => "program notice",
         PeekKind::AskAutostart => "autostart question",
     }
 }
 
 /// Thông báo có phải là lời nhắc (uống nước hoặc "Time's up") kèm nút bấm và hàng đợi không.
 pub(super) fn is_reminder(kind: &PeekKind) -> bool {
-    matches!(kind, PeekKind::Water | PeekKind::Task(_) | PeekKind::AskAutostart)
+    matches!(
+        kind,
+        PeekKind::Water | PeekKind::Task(_) | PeekKind::AskAutostart | PeekKind::Notice(_)
+    )
 }
 
 /// Trang sẽ mở khi nhấp vào thông báo ở vùng ngoài các nút bấm.
 pub(super) fn peek_page(kind: &PeekKind) -> Option<PageKind> {
     match kind {
-        PeekKind::Memory { .. } => Some(PageKind::Dashboard),
+        PeekKind::Memory { .. } | PeekKind::ToolDone { .. } => Some(PageKind::Dashboard),
         PeekKind::Water => Some(PageKind::Water),
         PeekKind::Task(_) => Some(PageKind::Todo),
         PeekKind::DeviceConnected { .. } => Some(PageKind::Devices),
@@ -659,7 +678,10 @@ pub(super) fn system_peek_allowed(k: &PeekKind, s: &Settings) -> bool {
         PeekKind::Charger { .. } => s.notices.charger,
         PeekKind::Headphones { .. } => s.notices.headphones,
         PeekKind::DeviceConnected { .. } => s.devices.enabled,
-        PeekKind::LowBattery { .. } => s.devices.enabled && s.devices.low_alert,
+        PeekKind::LowBattery { kind, .. } => {
+            let headset = *kind == notchneik_core::devices::DeviceKind::Headset && s.notices.headphones;
+            s.devices.low_alert && (s.devices.enabled || headset)
+        }
         PeekKind::Network { .. } => s.notices.network,
         PeekKind::AppNotice { .. } => s.notices.app_notifications,
         PeekKind::Launched(_) => s.notices.app_open,
@@ -668,7 +690,9 @@ pub(super) fn system_peek_allowed(k: &PeekKind, s: &Settings) -> bool {
         PeekKind::Agent(..) | PeekKind::AgentLimit(..) => s.ai.watch && s.ai.alerts && s.pages.clipboard,
         PeekKind::Water => s.pages.water && s.water.reminders,
         PeekKind::Task(_) => s.pages.todo && s.todo.alerts,
-        PeekKind::AskAutostart => true,
+        PeekKind::AskAutostart | PeekKind::ToolDone { .. } => true,
+        PeekKind::AirPods { .. } => s.devices.airpods_case,
+        PeekKind::Notice(_) => s.notices.scripts,
     }
 }
 

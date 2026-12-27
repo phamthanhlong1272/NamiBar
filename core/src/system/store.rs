@@ -43,6 +43,8 @@ pub struct Store {
     pub notes: crate::notes::Notes,
     /// Gợi ý việc của Claude đang chờ chọn.
     pub assist: crate::assist::Assist,
+    /// Các sổ tính của bảng Công cụ.
+    pub sheets: crate::sheets::Sheets,
 }
 
 impl Default for Store {
@@ -55,6 +57,7 @@ impl Default for Store {
             shelf: crate::shelf::Shelf::default(),
             notes: crate::notes::Notes::default(),
             assist: crate::assist::Assist::default(),
+            sheets: crate::sheets::Sheets::default(),
         }
     }
 }
@@ -73,6 +76,7 @@ impl Store {
         self.shelf.sanitize();
         self.notes.sanitize();
         self.assist.sanitize();
+        self.sheets.sanitize();
         self
     }
 

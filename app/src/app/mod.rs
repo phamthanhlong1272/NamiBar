@@ -553,6 +553,10 @@ pub struct App {
     water_queue: ReminderQueue,
     /// Các thông báo "Time's up" đang chờ tới lượt (D75).
     task_alerts: TaskAlerts,
+    /// Thông báo từ chương trình khác đang chờ tới lượt, kèm nơi chờ trả lời.
+    notices: std::collections::VecDeque<(notchneik_core::notify::Notice, Option<isize>)>,
+    /// Nơi chờ trả lời của thông báo đang hiện.
+    notice_reply: Option<isize>,
     /// Lời nhắc uống nước gần nhất (để không lặp lại, D46).
     last_water_reminder: Option<LocalDateTime>,
     /// Các lần tự hỏi Claude trong ngày.
@@ -728,6 +732,7 @@ impl App {
         let gfx = Gfx::new(placement::fitted_dpi(monitor.dpi, settings.scale, monitor.work), hwnd)?;
         let rest_after = settings.mascot_after_s as f64;
         let mut st = AppState::new(settings, store);
+        st.rates = services::rates::cached();
         if st.settings.keep_clipboard {
             let (clips, images) = load_clips_with_images();
             st.clips = clips;
@@ -772,6 +777,8 @@ impl App {
             peek_until: 0.0,
             water_queue: ReminderQueue::default(),
             task_alerts: TaskAlerts::default(),
+            notices: Default::default(),
+            notice_reply: None,
             last_water_reminder: None,
             assist_tries: Default::default(),
             sink,
@@ -1076,6 +1083,7 @@ impl App {
     pub(super) fn quit(&mut self, code: i32) {
         self.exit_code = code;
         self.clock.set_active(false);
+        services::convert::end();
         unsafe { PostQuitMessage(code) };
     }
 
@@ -1259,8 +1267,10 @@ mod frame;
 mod helpers;
 mod interaction;
 mod messages;
+mod notices;
 mod placement;
 #[cfg(test)]
 mod tests;
+mod tools;
 
 use helpers::*;
