@@ -24,6 +24,15 @@ jobs:
       - name: Kiểm tra Clippy
         run: cargo clippy --workspace --locked -- -D warnings
       - name: Chạy kiểm thử
+        env:
+          NAMIBAR_PREVIEWS: ${{ github.workspace }}\target\office-previews
         run: cargo test --workspace --locked
+      - name: Lưu ảnh giao diện mẫu
+        uses: actions/upload-artifact@v4
+        with:
+          name: office-previews
+          path: target/office-previews
+          retention-days: 7
+          if-no-files-found: warn
       - name: Kiểm tra tệp chạy NamiBar x64
         run: cargo check --locked --bin namibar

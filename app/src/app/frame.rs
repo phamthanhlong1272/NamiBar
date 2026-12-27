@@ -60,6 +60,9 @@ impl App {
         // Cửa sổ phóng to hoặc thu nhỏ ngay trước một khung hình hoàn chỉnh,
         // không bao giờ giữa chừng hai khung hình (D62).
         self.layout_surface();
+        if !self.expanded || self.planner_open {
+            self.release_page();
+        }
         // Khung hình được gắn mốc theo vblank sau đó sẽ hiển thị, để mỗi bước
         // hoạt ảnh là bội số nguyên của chu kỳ làm tươi.
         let period = tick.map_or_else(|| self.clock.period(), |t| t.period);
@@ -76,13 +79,7 @@ impl App {
         if target != self.mode {
             let new_content = activities::content_key(&target) != activities::content_key(&self.mode);
             let prev_body = self.island.body_rect_at(self.cx);
-            let prev_tgt = self.island.target();
-            let prev_lay = match self.mode {
-                Mode::Open(_) | Mode::Lyrics | Mode::Planner => {
-                    Rect::new(prev_body.center().x - prev_tgt.w / 2.0, prev_body.y, prev_tgt.w, prev_tgt.h)
-                }
-                _ => prev_body,
-            };
+            let prev_lay = self.content_rect(&self.mode, prev_body);
             let eligible = !self.st.settings.minimal
                 && ((matches!(self.mode, Mode::Closed) && is_music_mode(&target))
                     || (is_music_mode(&self.mode) && matches!(target, Mode::Closed))
@@ -116,7 +113,11 @@ impl App {
             if new_content {
                 self.outgoing = Some((self.mode.clone(), now, self.island.target(), self.island.content_alpha()));
             }
-            self.island.set_target(self.geom_for(&target), now, new_content);
+            let g = self.geom_for(&target);
+            if matches!(self.mode, Mode::Open(_) | Mode::Lyrics) && g != self.island.target() {
+                self.hold_page();
+            }
+            self.island.set_target(g, now, new_content);
             if let Some(a) = back {
                 self.island.resume_content(a);
             }
@@ -126,6 +127,7 @@ impl App {
             // Kích thước có thể thay đổi bên trong cùng một chế độ (độ nhô lên khi hover).
             let g = self.geom_for(&self.mode);
             if g != self.island.target() {
+                self.hold_page();
                 self.island.set_target(g, now, false);
                 retarget = true;
             }
@@ -137,6 +139,7 @@ impl App {
         }
         let dt = dt.clamp(0.0, 0.05) as f32;
         self.island.step(dt, now);
+        self.page_hold.step(dt);
         let pos = self.placed_body(self.island.current(), self.island.top_gap());
         self.cx = pos.center().x;
         self.island.place_y(pos.y);
@@ -156,8 +159,15 @@ impl App {
             right: sw,
             bottom: sh,
         };
-        let dirty = px_union(self.prev_canvas_px.unwrap_or(full), canvas_px);
-        self.prev_canvas_px = Some(canvas_px);
+        // The tab bar can already stand outside the outline that is still growing.
+        let mut drawn_px = canvas_px;
+        if self.expanded {
+            let t = self.placed_body(self.island.target(), self.island.top_gap());
+            let dock = Rect::new(t.x - 12.0, t.bottom(), t.w + 24.0, self.island.bottom_room());
+            drawn_px = px_union(drawn_px, px_rect(dock, scale, 1, sw, sh));
+        }
+        let dirty = px_union(self.prev_canvas_px.unwrap_or(full), drawn_px);
+        self.prev_canvas_px = Some(drawn_px);
         // Các nút của khung hình này; nếu khung hình không bắt đầu được, giữ lại
         // danh sách từ lần hiển thị gần nhất (D80).
         let mut hits = std::mem::take(&mut self.hits);
@@ -169,13 +179,15 @@ impl App {
         // Các trang được bố trí theo kích thước cuối cùng và căn giữa trong
         // viền đang chuyển động, để phần đầu và thân không bị trượt theo mép:
         // viền sẽ mở rộng ra để để lộ chúng.
-        let lay = match mode {
-            Mode::Open(_) | Mode::Lyrics | Mode::Planner => {
-                let tgt = self.island.target();
-                Rect::new(body.center().x - tgt.w / 2.0, body.y, tgt.w, tgt.h)
-            }
-            _ => body,
+        let lay = self.content_rect(&mode, body);
+        let (ax, ay) = placement::anchor_fraction(self.st.settings.anchor, floating, self.page_hold.held());
+        // The tab bar takes its final place at once: a moving target is hard to click.
+        let dock_body = if ay == 1.0 { lay } else { Rect::new(lay.x, body.y, lay.w, body.h) };
+        self.st.ui.header.tip_above = {
+            let floor = (self.monitor.work.bottom - self.surface.y).min(sh) as f32 / scale;
+            lay.bottom() + pages::header::DOCK_AND_TIP > floor
         };
+        let old_lay = self.outgoing.as_ref().map(|o| self.placed_body(o.2, self.island.top_gap()));
         let morph_draw = self.art_morph.as_ref().and_then(|am| {
             let elapsed = now - am.started_at;
             if elapsed >= ART_MORPH_S || am.opening != is_music_mode(&mode) {
@@ -247,6 +259,9 @@ impl App {
         self.glass
             .sync(copy_on, self.hwnd, &self.sink, self.monitor.handle, window_px, &mut self.gfx);
         self.glass.set_pace(&prefs, self.expanded, !self.island.settled());
+        if let Some(s) = &self.services {
+            s.set_open(self.expanded);
+        }
         let mut glass_fading = false;
         let mut glass_flip_due = None;
         let glass_ready = match tuning.filter(|_| copy_on) {
@@ -335,8 +350,9 @@ impl App {
                     canvas.notch_border(body, geom.r, shoulder, color, width);
                 }
 
-                // Nội dung thu phóng quanh tâm cạnh trên, nơi notch treo xuống.
-                let pivot = Point::new(body.center().x, body.y);
+                // Nội dung thu phóng quanh điểm neo: cạnh trên khi thanh ở trên,
+                // cạnh dưới khi thanh ở dưới, và sát mép khi thanh nằm bên hông.
+                let pivot = Point::new(body.x + body.w * ax, body.y + body.h * ay);
                 if morphing {
                     canvas.clip(body);
                     canvas.push_shape_mask(body, geom.r, shoulder);
@@ -349,7 +365,7 @@ impl App {
                     if now - t0 >= OUTGOING_FADE {
                         self.outgoing = None;
                     } else {
-                        let old_body = Rect::new(body.center().x - g.w / 2.0, body.y, g.w, g.h);
+                        let old_body = old_lay.unwrap_or(Rect::new(body.center().x - g.w / 2.0, body.y, g.w, g.h));
                         let alpha = from * outgoing_left(now - t0);
                         let shrink = (geom.w / g.w.max(1.0)).clamp(GHOST_MIN_SCALE, 1.0);
                         let xf = scale_about(pivot, shrink);
@@ -367,7 +383,11 @@ impl App {
                 // một lớp để chữ không bị re-hint ở mỗi khung hình.
                 let mut out = if content_alpha < 1.0 {
                     let grow = scale_about(pivot, CONTENT_SCALE_FROM + (1.0 - CONTENT_SCALE_FROM) * content_alpha);
-                    let xf = grow * windows::Foundation::Numerics::Matrix3x2::translation(0.0, -CONTENT_DROP * (1.0 - content_alpha));
+                    let xf = grow
+                        * windows::Foundation::Numerics::Matrix3x2::translation(
+                            0.0,
+                            -CONTENT_DROP * (1.0 - 2.0 * ay) * (1.0 - content_alpha),
+                        );
                     let (input, st) = (&mut self.input, &mut self.st);
                     canvas.layered(union_rect(lay, body), content_alpha, xf, |c| {
                         draw_content(c, input, &mut hits, st, &mode, lay, now)
@@ -388,7 +408,7 @@ impl App {
                 }
                 if self.expanded && !self.planner_open && matches!(mode, Mode::Open(_) | Mode::Lyrics) && body.h >= 100.0 {
                     let mut dock_ui = Ui::new(&mut canvas, &mut self.input, &mut hits, now);
-                    pages::header::draw_dock(&mut dock_ui, &mut self.st, body);
+                    pages::header::draw_dock(&mut dock_ui, &mut self.st, dock_body);
                     out.0 |= dock_ui.repaint_requested();
                     out.1 |= dock_ui.anim_requested();
                     if out.2.is_none() {
@@ -499,8 +519,14 @@ impl App {
         // mỗi n nhịp làm tươi.
         // Chuyển động thật: không tính việc vẽ lại do đổi renderer hay các
         // khung hình nền (`ui_live`, bộ cân bằng âm thanh).
-        let motion =
-            !self.island.settled() || anim || repaint || had_cmds || self.outgoing.is_some() || self.art_morph.is_some() || glass_fading;
+        let motion = !self.island.settled()
+            || self.page_hold.moving()
+            || anim
+            || repaint
+            || had_cmds
+            || self.outgoing.is_some()
+            || self.art_morph.is_some()
+            || glass_fading;
         let moving = motion || renderer_changed;
         // Nhịp nền: thanh tiến trình khi mở ở ~30 fps, bộ cân bằng âm thanh khi
         // đóng ở ~8 fps (D39).
@@ -533,7 +559,12 @@ impl App {
         }
         // Khi bảng kế hoạch đã đóng và viền đã đứng yên, cửa sổ trở lại kích
         // thước bình thường ở khung hình tiếp theo (D62).
-        if self.big_surface && !keep_big_surface(self.planner_open || self.st.ui.controls.open, self.island.settled()) {
+        if self.big_surface
+            && !keep_big_surface(
+                self.planner_open || self.st.ui.controls.open || self.page_hold.held(),
+                self.island.settled() && !self.page_hold.moving(),
+            )
+        {
             self.big_surface = false;
             self.request_frame();
         }

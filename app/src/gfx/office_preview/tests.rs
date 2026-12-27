@@ -730,3 +730,49 @@ fn search_page_asks_first_then_finds_opens_and_reveals() {
     render(&mut st, &mut input, false, 1, "");
     assert_eq!(std::mem::take(&mut st.cmds), [Command::Search(SearchCmd::Open { id: 2, path })]);
 }
+
+/// The closed bar upright beside the left edge: plain, in focus, and with music.
+#[test]
+fn side_pill_preview() {
+    use notchneik_core::settings::NotchAnchor;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    st.settings.anchor = NotchAnchor::MiddleLeft;
+    let pill = crate::activities::SIDE_PILL;
+    let mut gfx = Gfx::software(96.0 * 3.0, HWND::default()).unwrap();
+    let (w, h) = (240.0, 130.0);
+    gfx.set_surface(w as i32 * 3, h as i32 * 3).unwrap();
+    gfx.set_look(&look::SMOKE);
+    let mut input = Input::default();
+    let mut hits = Vec::new();
+    {
+        let mut c = gfx
+            .begin(RECT {
+                left: 0,
+                top: 0,
+                right: w as i32 * 3,
+                bottom: h as i32 * 3,
+            })
+            .unwrap();
+        c.fill_rect(Rect::new(0.0, 0.0, w, h), Color::hex(0x132034));
+        for i in 0..3 {
+            if i == 1 {
+                st.pomodoro.start(st.wall - 183.0);
+            }
+            if i == 2 {
+                if let Some(crate::events::AppEvent::Media(m)) =
+                    crate::sim::parse(r#"{"media":{"title":"Bản tin sáng","playing":true,"art":"square"}}"#)
+                {
+                    st.media = m;
+                }
+            }
+            assert!(crate::activities::side_pill(&st));
+            let body = Rect::new(18.0 + i as f32 * 78.0, 16.0, pill.w, pill.h);
+            c.notch(body, pill.r, 0.0, Color::black(1.0), Some(look::SMOKE.border));
+            let mut ui = Ui::new(&mut c, &mut input, &mut hits, 100.0);
+            crate::activities::draw_closed(&mut ui, &mut st, body);
+        }
+    }
+    gfx.end().unwrap();
+    export(&gfx, "side");
+}

@@ -22,3 +22,19 @@ jobs:
             "PNG $($_.Name) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
           }
           exit $ok
+  cost:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          cargo build --release --locked --bin namibar
+          "SIZE after $((Get-Item target/release/namibar.exe).Length)"
+          cargo test --release --locked -p notchneik search_cost -- --ignored --nocapture
+          git checkout -q f0762db
+          cargo build --release --locked --bin namibar
+          "SIZE before $((Get-Item target/release/namibar.exe).Length)"

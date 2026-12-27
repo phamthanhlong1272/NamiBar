@@ -150,6 +150,9 @@ impl App {
         if old.hide_in_capture != new.hide_in_capture {
             window::hide_in_capture(self.hwnd, new.hide_in_capture);
         }
+        if (old.shape, old.anchor, old.offset_x, old.offset_y) != (new.shape, new.anchor, new.offset_x, new.offset_y) {
+            self.page_hold.reset();
+        }
         if old.shape != new.shape {
             self.mask = None;
             self.prev_canvas_px = None;

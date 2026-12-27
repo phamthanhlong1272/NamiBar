@@ -147,7 +147,10 @@ impl SearchService {
         let shared = Arc::new(Mutex::new(first.clone()));
         let current = shared.clone();
         std::thread::Builder::new().name("notchneik-search".into()).spawn(move || {
-            run(&rx, &sink, contents, &current);
+            let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&rx, &sink, contents, &current)));
+            if ran.is_err() {
+                sink.send(AppEvent::Search(Update::Failed));
+            }
             let _ = done_tx.send(());
         })?;
         Ok(Self {
@@ -457,6 +460,68 @@ mod tests {
         assert_eq!(describe("Word.lnk".into(), Category::Other), ("Word".into(), Shape::App));
         assert_eq!(describe("ảnh.png".into(), Category::Image), ("ảnh.png".into(), Shape::Image));
         assert_eq!(describe("a.lnk".into(), Category::Folder).1, Shape::Folder);
+    }
+
+    /// Đo khi cần: `cargo test --release search_cost -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "đo RAM và CPU, mất vài phút"]
+    fn search_cost_at_rest() {
+        use windows::Win32::Foundation::FILETIME;
+        use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX};
+        use windows::Win32::System::Threading::GetProcessTimes;
+        const FILES: usize = 100_000;
+        let ram_mb = || unsafe {
+            let mut m = PROCESS_MEMORY_COUNTERS_EX::default();
+            let size = std::mem::size_of_val(&m) as u32;
+            GetProcessMemoryInfo(GetCurrentProcess(), &mut m as *mut _ as *mut PROCESS_MEMORY_COUNTERS, size).unwrap();
+            m.PrivateUsage as f64 / 1_048_576.0
+        };
+        let cpu_ms = || unsafe {
+            let [mut a, mut b, mut kernel, mut user] = [FILETIME::default(); 4];
+            GetProcessTimes(GetCurrentProcess(), &mut a, &mut b, &mut kernel, &mut user).unwrap();
+            let ms = |t: FILETIME| ((t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64) / 10_000;
+            ms(kernel) + ms(user)
+        };
+        let base = std::env::temp_dir().join(format!("namibar-cost-{}", std::process::id()));
+        let names = base.join("names");
+        for d in 0..FILES / 200 {
+            let dir = names.join(format!("Dự án {d}"));
+            std::fs::create_dir_all(&dir).unwrap();
+            for f in 0..200 {
+                std::fs::write(dir.join(format!("Báo giá khách hàng {d}-{f}.xlsx")), "").unwrap();
+            }
+        }
+        let before = ram_mb();
+        let started = std::time::Instant::now();
+        let engine = open(DataPaths::in_dir(&base.join("index"))).unwrap();
+        let place = names.to_str().unwrap().to_string();
+        configure(
+            &engine,
+            true,
+            Places {
+                documents: Vec::new(),
+                names: vec![place],
+            },
+        );
+        assert!(engine.wait_idle(Some(Duration::from_secs(300))));
+        let listed = started.elapsed();
+        std::thread::sleep(Duration::from_secs(5));
+        let (ram, cpu) = (ram_mb(), cpu_ms());
+        std::thread::sleep(Duration::from_secs(30));
+        let idle_cpu = cpu_ms() - cpu;
+        let q = Query {
+            text: "bao gia 499-19".into(),
+            kind: Kind::All,
+        };
+        let asked = std::time::Instant::now();
+        let hit = find(&engine, &q, &AtomicBool::new(false)).is_some();
+        println!(
+            "COST files={} listed={listed:?} ram_before={before:.1}MB ram_rest={ram:.1}MB idle_cpu_30s={idle_cpu}ms query={:?} found={hit}",
+            engine.status().entries,
+            asked.elapsed()
+        );
+        drop(engine);
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// Bộ máy thật trên một thư mục tạm: tìm không dấu theo tên, tìm chữ bên
