@@ -315,12 +315,25 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     st.cmds.extend(cmds);
 }
 
+/// Màu nhấn đủ đậm để đọc trên nền đang dùng.
+fn legible(ui: &Ui, c: Color) -> Color {
+    if ui.c.look().light {
+        Color::rgba(c.r * 0.5, c.g * 0.5, c.b * 0.5, c.a)
+    } else {
+        c
+    }
+}
+
 /// Các nhãn lọc: tất cả, NamiBar, rồi từng loại tệp.
 fn chips(ui: &mut Ui, su: &mut SearchUi, body: Rect) {
     let mut x = body.x + FIELD.x;
     let mut chip = |ui: &mut Ui, n: u64, label: &str, on: bool| {
         let w = ui.pill_width(label, false, true);
-        let style = if on { PillStyle::Primary(ACCENT) } else { PillStyle::Utility };
+        let style = if on {
+            PillStyle::Primary(legible(ui, ACCENT))
+        } else {
+            PillStyle::Utility
+        };
         let r = Rect::new(x, body.y + CHIPS_Y, w, CHIP_H);
         x += w + CHIP_GAP;
         ui.pill(wid_n("search.kind", n), r, label, None, style).clicked
@@ -340,12 +353,13 @@ fn chips(ui: &mut Ui, su: &mut SearchUi, body: Rect) {
 /// Nền, biểu tượng và hai dòng chữ chung của mọi dòng kết quả.
 fn row_base(ui: &mut Ui, r: Rect, lit: (bool, bool), icon: (Icon, Color)) -> f32 {
     let (over, selected) = lit;
+    let tint = legible(ui, icon.1);
     if over || selected {
         ui.c.fill_rrect(r, 10.0, Color::white(if over { 0.10 } else { 0.065 }));
     }
     let badge = Rect::new(r.x + 6.0, r.center().y - 14.0, 28.0, 28.0);
-    ui.c.fill_rrect(badge, 8.0, icon.1.with_alpha(0.16));
-    ui.c.icon(icon.0, badge.inset(6.5, 6.5), icon.1);
+    ui.c.fill_rrect(badge, 8.0, tint.with_alpha(0.16));
+    ui.c.icon(icon.0, badge.inset(6.5, 6.5), tint);
     badge.right() + 9.0
 }
 
@@ -370,7 +384,7 @@ fn mine_row(ui: &mut Ui, f: &Found, r: Rect, selected: bool) -> bool {
         };
         right -= 40.0;
         let v = Rect::new(right, r.center().y - 9.0, 36.0, 18.0);
-        ui.c.text(verb, v, &TextStyle::new(11.5).color(ACCENT).center());
+        ui.c.text(verb, v, &TextStyle::new(11.5).color(legible(ui, ACCENT)).center());
     }
     row_text(ui, r, x, right, &f.title, &f.detail);
     hit.clicked
@@ -474,9 +488,10 @@ fn footer(su: &SearchUi, answered: bool, files_on: bool, now: f64) -> String {
 /// Chưa bật tìm tệp và chưa gõ gì: nói rõ NamiBar sẽ làm gì rồi mới lập danh sách tệp.
 fn welcome(ui: &mut Ui, body: Rect, cmds: &mut Vec<Command>) {
     let c = body.center().x;
+    let accent = legible(ui, ACCENT);
     let badge = Rect::new(c - 21.0, body.y + 88.0, 42.0, 42.0);
-    ui.c.fill_circle(badge.center(), 21.0, ACCENT.with_alpha(0.16));
-    ui.c.icon(Icon::Search, badge.inset(11.0, 11.0), ACCENT);
+    ui.c.fill_circle(badge.center(), 21.0, accent.with_alpha(0.16));
+    ui.c.icon(Icon::Search, badge.inset(11.0, 11.0), accent);
     let line = |y: f32| Rect::new(body.x + 24.0, body.y + y, body.w - 48.0, 20.0);
     let title = TextStyle::new(16.0).weight(Weight::Semibold).color(palette::TEXT).center();
     ui.c.text(t!("Search files on this PC too", "Tìm cả tệp trên máy"), line(139.0), &title);
@@ -510,7 +525,7 @@ fn welcome(ui: &mut Ui, body: Rect, cmds: &mut Vec<Command>) {
     let w = ui.pill_width(label, true, false) + 12.0;
     let r = Rect::new(c - w / 2.0, body.y + 240.0, w, 36.0);
     if ui
-        .pill(wid("search.enable"), r, label, Some(Icon::Search), PillStyle::Primary(ACCENT))
+        .pill(wid("search.enable"), r, label, Some(Icon::Search), PillStyle::Primary(accent))
         .clicked
     {
         cmds.push(Command::Search(SearchCmd::Enable));
