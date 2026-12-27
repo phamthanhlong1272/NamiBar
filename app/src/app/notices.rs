@@ -13,6 +13,11 @@ impl App {
         if !self.st.settings.notices.scripts || self.notices.len() >= MAX_WAITING {
             return false;
         }
+        self.st.keep_notice(notchneik_core::app_notify::AppNotice {
+            app: notice.app.clone(),
+            title: notice.title.clone(),
+            body: notice.body.clone(),
+        });
         // Im lặng: chỉ câu hỏi đang có chương trình chờ trả lời mới hiện.
         if self.st.ui.dashboard.quiet && reply.is_none() {
             return true;

@@ -68,6 +68,10 @@ pub enum AppEvent {
     Mixer(crate::services::mixer::Snapshot),
     DisplayLevel(isize, Option<u8>),
     Sessions(crate::services::sessions::Reply),
+    /// Trạng thái hoặc kết quả của bộ máy tìm tệp.
+    Search(crate::services::search::Update),
+    /// Phím tắt mở trang Tìm kiếm.
+    OpenSearch,
     /// Câu trả lời của Claude cho một lần gợi ý việc.
     Assist(crate::services::sessions::assist::AssistReply),
     Agents(crate::services::sessions::watch::Reply),

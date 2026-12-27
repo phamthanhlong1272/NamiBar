@@ -37,6 +37,8 @@ use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
 
 pub fn entry() -> i32 {
+    // Tiến trình phụ đọc tài liệu cho trang Tìm kiếm: phải đứng trước mọi thứ khác.
+    services::search::run_if_worker();
     // Group Settings and the notification icon independently of the launcher.
     unsafe {
         let _ = windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(w!("NamiBar.Desktop"));
@@ -61,6 +63,13 @@ pub fn entry() -> i32 {
     addon::remember_launch(&args);
     std::panic::set_hook(Box::new(|info| {
         perror!("panic: {info}");
+        // Bản phát hành phải bung lỗi được để bộ máy tìm kiếm bỏ qua tệp hỏng.
+        // Lỗi ở luồng của chính thanh thì vẫn dừng hẳn như trước, không để lại
+        // một thanh đứng hình.
+        let thread = std::thread::current();
+        if !cfg!(debug_assertions) && panic_is_fatal(thread.name()) {
+            std::process::abort();
+        }
     }));
 
     unsafe {
@@ -101,4 +110,26 @@ pub fn entry() -> i32 {
     unsafe { OleUninitialize() };
     pinfo!("NamiBar exiting with code {code}");
     code
+}
+
+/// Lỗi ở luồng này có làm dừng cả ứng dụng không: mọi luồng của thanh, trừ
+/// luồng tìm kiếm. Các luồng còn lại là của bộ máy tìm kiếm.
+fn panic_is_fatal(thread: Option<&str>) -> bool {
+    thread.is_some_and(|n| n == "main" || ((n.starts_with("notchneik-") || n.starts_with("namibar-")) && n != "notchneik-search"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::panic_is_fatal;
+
+    #[test]
+    fn only_the_search_engine_may_fail_without_ending_the_app() {
+        for fatal in ["main", "notchneik-gpu", "namibar-note"] {
+            assert!(panic_is_fatal(Some(fatal)), "{fatal}");
+        }
+        for contained in ["notchneik-search", "coordinator", "extract-0", "walk-1"] {
+            assert!(!panic_is_fatal(Some(contained)), "{contained}");
+        }
+        assert!(!panic_is_fatal(None));
+    }
 }

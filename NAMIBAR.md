@@ -24,6 +24,7 @@ Muốn chỉnh tự do, kéo logo hoặc sáu chấm cạnh tên NamiBar trên T
 | Chuyển bảng sang Excel | Chọn chính dòng văn bản để chép lại các dấu tab và xuống dòng, rồi nhấn Ctrl+V trong Excel. NamiBar lưu văn bản thuần, không giữ định dạng, công thức hay kiểu ô của bảng gốc. |
 | Đưa địa chỉ hoặc đoạn PDF vào một ô | Chọn **1 dòng** bên cạnh nội dung có tab hoặc xuống dòng. NamiBar thay các cụm khoảng trắng bằng một dấu cách, giữ mục gốc trong lịch sử. |
 | Ghi chú | Bấm ô **AI**, chọn **Ghi chú** rồi nhập nội dung. Bấm **Lưu máy** để lưu riêng. Bấm **Đã lưu** để mở danh sách và chọn **AI** cạnh một ghi chú cũ. |
+| Tìm mọi thứ bằng một ô | Bấm kính lúp trên Trang chủ, hoặc nhấn **Ctrl+Alt+F** ở bất cứ đâu, rồi gõ. Gõ không dấu vẫn tìm được. Dùng mũi tên và Enter để mở. Rê chuột vào một dòng để mở thư mục chứa, chép đường dẫn hoặc đưa lên Kệ tệp. |
 | Giữ tệp tạm | Kéo tệp vào thanh. Mở **Kệ tệp** để kéo tiếp sang ứng dụng khác. Gỡ thẻ khỏi kệ vẫn giữ nguyên tệp gốc. |
 | Đọc chữ trong ảnh | Bấm **Chụp OCR**, khoanh vùng, chọn **Đọc chữ**, soát kết quả rồi sao chép. |
 | Xem thêm | Bấm **Tiện ích** để xem lịch, hệ thống và các tiện ích cũ. Bấm hai mũi tên trên từng ô để đổi nội dung. |
@@ -47,6 +48,19 @@ Mở **Bảng điều khiển** ở chân Trang chủ. Cuộn chuột trong từ
 - **Hiện thông báo ứng dụng** mặc định tắt. Nếu bật, có thể ẩn riêng tên ứng dụng hoặc cả tiêu đề và nội dung tin nhắn. Xem thử sử dụng dữ liệu mẫu. NamiBar không thay đổi cài đặt thông báo Windows.
 
 ![Thiết bị phát, clipboard và tùy chọn hệ thống](docs/namibar/controls-bottom.png)
+
+## Tìm trên máy
+
+Ô tìm kiếm dùng được ngay cho những gì có trong NamiBar: bộ nhớ tạm, ghi chú, công việc, Kệ tệp, thông báo Windows vừa đến, các trang và mục cài đặt. Bấm vào chữ để chép, bấm vào mục khác để mở. Ở nhãn **Tất cả**, hai mục đúng nhất của NamiBar đứng trên các tệp; nhãn **NamiBar** hiện đầy đủ. NamiBar nhớ 50 thông báo gần nhất, không ghi ra đĩa, thoát là mất.
+
+Gõ phép tính cũng có kết quả: `250 km in miles`, `5 triệu / 3`, `31/12/2026 - hôm nay`. Đổi tiền như `100 usd in vnd` cần bấm **Lấy tỷ giá** trước. Bấm vào kết quả để chép.
+
+Muốn tìm cả tệp trên máy, bấm **Bật tìm tệp**. NamiBar lập danh sách tệp trong nền, sau đó tự cập nhật khi tệp thay đổi. Có thể tìm ngay trong lúc danh sách đang được lập.
+
+- Tìm theo tên trên mọi ổ gắn trong máy và trong menu Start. Bỏ qua thư mục của Windows, thư mục chứa chương trình, thư mục ẩn, và các tệp nằm lẻ ngay ngoài gốc ổ C:.
+- Tìm cả chữ bên trong tài liệu (PDF, Word, Excel, PowerPoint, văn bản) ở **Màn hình nền**, **Tài liệu** và **Tải xuống**. Tệp lớn hơn 64 MB, ảnh và tệp chỉ có trên mây chỉ tìm theo tên.
+- Danh sách nằm trong `%LOCALAPPDATA%\NamiBar\search`, không gửi đi đâu. Khi tắt tìm tệp trong **Cài đặt → Chung**, danh sách này bị xóa.
+- Bộ máy tìm kiếm lấy từ dự án mã nguồn mở [Anything](https://github.com/prash-p/anything) (giấy phép MIT).
 
 ## Claude gợi ý việc
 

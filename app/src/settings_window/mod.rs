@@ -1028,7 +1028,7 @@ const SEARCH_INDEX: &[SearchEntry] = &[
             "Startup, language, interaction, notch pages & clipboard history",
             "Khởi động, ngôn ngữ, tương tác, trang trên Notch & lưu bộ nhớ tạm",
         ),
-        keywords: "autostart startup language english vietnamese hover click minimal pages tabs order default remember clipboard history dashboard",
+        keywords: "autostart startup language english vietnamese hover click minimal pages tabs order default remember clipboard history dashboard search find files tim kiem tep",
     },
     SearchEntry {
         section: Section::Appearance,
@@ -1121,6 +1121,13 @@ const SEARCH_INDEX: &[SearchEntry] = &[
         keywords: "about version update github log data license",
     },
 ];
+
+/// Mục lục cài đặt cho ô tìm kiếm chung: mục, mô tả và toàn bộ chữ để so khớp.
+pub fn search_entries() -> impl Iterator<Item = (Section, &'static str, String)> {
+    SEARCH_INDEX
+        .iter()
+        .map(|e| (e.section, e.desc.get(), format!("{} {} {}", e.desc.vi, e.desc.en, e.keywords)))
+}
 
 fn draw_search_results(ui: &mut Ui, c: &SettingsColors, area: Rect, scroll: f32, query: &str) -> (Option<Section>, f32) {
     let q = query.trim().to_lowercase();

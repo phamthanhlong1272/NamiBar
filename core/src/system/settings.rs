@@ -223,7 +223,17 @@ pub enum NotchShape {
 
 /// Khóa của các trang, theo thứ tự mặc định (trùng với `PageKind::ALL` trong
 /// ứng dụng; có test kiểm tra điều này).
-pub const PAGE_KEYS: [&str; 8] = ["music", "pomodoro", "water", "shelf", "todo", "devices", "clipboard", "dashboard"];
+pub const PAGE_KEYS: [&str; 9] = [
+    "music",
+    "pomodoro",
+    "water",
+    "shelf",
+    "todo",
+    "devices",
+    "clipboard",
+    "dashboard",
+    "search",
+];
 
 /// Trang mặc định mỗi khi mở notch.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -240,10 +250,11 @@ pub enum DefaultPage {
     Devices,
     Clipboard,
     Dashboard,
+    Search,
 }
 
 impl DefaultPage {
-    pub const ALL: [DefaultPage; 9] = [
+    pub const ALL: [DefaultPage; 10] = [
         DefaultPage::Remember,
         DefaultPage::Music,
         DefaultPage::Pomodoro,
@@ -253,6 +264,7 @@ impl DefaultPage {
         DefaultPage::Devices,
         DefaultPage::Clipboard,
         DefaultPage::Dashboard,
+        DefaultPage::Search,
     ];
 
     /// Khóa tương ứng trong [`PAGE_KEYS`], hoặc `None` nếu là `Remember`.
@@ -267,6 +279,7 @@ impl DefaultPage {
             DefaultPage::Devices => Some("devices"),
             DefaultPage::Clipboard => Some("clipboard"),
             DefaultPage::Dashboard => Some("dashboard"),
+            DefaultPage::Search => Some("search"),
         }
     }
 
@@ -280,6 +293,7 @@ impl DefaultPage {
             "devices" => Some(DefaultPage::Devices),
             "clipboard" => Some(DefaultPage::Clipboard),
             "dashboard" => Some(DefaultPage::Dashboard),
+            "search" => Some(DefaultPage::Search),
             _ => None,
         }
     }
@@ -401,6 +415,9 @@ pub struct PageToggles {
     /// Trang tổng quan lưới 2 cột Carousel (Widgets).
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub dashboard: bool,
+    /// Tìm tệp trên máy.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub search: bool,
     /// Thứ tự các trang (D128).
     pub order: PageOrder,
 }
@@ -416,6 +433,7 @@ impl Default for PageToggles {
             devices: false,
             clipboard: true,
             dashboard: true,
+            search: true,
             order: PageOrder::default(),
         }
     }
@@ -434,6 +452,7 @@ impl PageToggles {
             DefaultPage::Devices => self.devices,
             DefaultPage::Clipboard => self.clipboard,
             DefaultPage::Dashboard => self.dashboard,
+            DefaultPage::Search => self.search,
         }
     }
 }
@@ -635,6 +654,28 @@ impl Default for WaterSettings {
             every_min: 60,
             from_hour: 9,
             to_hour: 18,
+        }
+    }
+}
+
+/// Tìm tệp trên máy (trang Tìm kiếm).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SearchSettings {
+    /// Lập danh sách tệp và theo dõi thay đổi. Mặc định tắt: người dùng bấm bật
+    /// ở lần mở trang đầu tiên.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub enabled: bool,
+    /// Đọc cả chữ bên trong tệp ở Màn hình nền, Tài liệu và Tải xuống.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub contents: bool,
+}
+
+impl Default for SearchSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            contents: true,
         }
     }
 }
@@ -844,6 +885,8 @@ pub struct Settings {
     #[serde(deserialize_with = "lenient")]
     pub default_page: DefaultPage,
     #[serde(deserialize_with = "lenient")]
+    pub search: SearchSettings,
+    #[serde(deserialize_with = "lenient")]
     pub notices: NoticeToggles,
     #[serde(deserialize_with = "lenient")]
     pub huds: HudToggles,
@@ -989,6 +1032,7 @@ impl Default for Settings {
             autostart_asked: false,
             pages: PageToggles::default(),
             default_page: DefaultPage::Remember,
+            search: SearchSettings::default(),
             notices: NoticeToggles::default(),
             huds: HudToggles::default(),
             hover: HoverOpen::Normal,
@@ -1081,6 +1125,10 @@ pub struct ServiceNeeds {
     pub telemetry: bool,
     /// Theo dõi toast thông báo ứng dụng Windows qua UI Automation.
     pub app_notifications: bool,
+    /// Bộ máy tìm tệp trên máy.
+    pub search: bool,
+    /// Bộ máy tìm tệp có đọc chữ bên trong tệp không.
+    pub search_contents: bool,
     /// Theo dõi các phiên Claude Code và Codex.
     pub agents: bool,
 }
@@ -1101,6 +1149,8 @@ pub fn needs(s: &Settings) -> ServiceNeeds {
         weather: s.weather_enabled && s.pages.dashboard,
         telemetry: s.telemetry_enabled && s.pages.dashboard,
         app_notifications: s.notices.app_notifications,
+        search: s.search.enabled && s.pages.search,
+        search_contents: s.search.contents,
         agents: s.ai.watch && s.pages.clipboard,
     }
 }
@@ -1241,7 +1291,7 @@ impl Settings {
             self.closed_song_title = false;
         }
         let pg = &self.pages;
-        if !(pg.music || pg.pomodoro || pg.water || pg.shelf || pg.todo || pg.devices || pg.clipboard || pg.dashboard) {
+        if !(pg.music || pg.pomodoro || pg.water || pg.shelf || pg.todo || pg.devices || pg.clipboard || pg.dashboard || pg.search) {
             self.pages.music = true;
         }
         self.weather_city = self.weather_city.chars().filter(|c| !c.is_control()).take(64).collect();
@@ -1436,13 +1486,23 @@ mod tests {
         let o = PageOrder::from_keys(&["todo", "nope", "music", "todo"]);
         assert_eq!(
             o.keys(),
-            ["todo", "music", "pomodoro", "water", "shelf", "devices", "clipboard", "dashboard"]
+            [
+                "todo",
+                "music",
+                "pomodoro",
+                "water",
+                "shelf",
+                "devices",
+                "clipboard",
+                "dashboard",
+                "search"
+            ]
         );
         let mut s = Settings::default();
         s.pages.order = o;
         let json = serde_json::to_string(&s).unwrap();
         assert!(
-            json.contains(r#""order":["todo","music","pomodoro","water","shelf","devices","clipboard","dashboard"]"#),
+            json.contains(r#""order":["todo","music","pomodoro","water","shelf","devices","clipboard","dashboard","search"]"#),
             "{json}"
         );
         let back: Settings = serde_json::from_str(&json).unwrap();
@@ -1461,11 +1521,21 @@ mod tests {
         o.shift(1, -1);
         assert_eq!(o.keys()[..2], ["pomodoro", "music"]);
         o.shift(0, -1);
-        o.shift(7, 1);
+        o.shift(8, 1);
         o.shift(9, 1);
         assert_eq!(
             o.keys(),
-            ["pomodoro", "music", "water", "shelf", "todo", "devices", "clipboard", "dashboard"]
+            [
+                "pomodoro",
+                "music",
+                "water",
+                "shelf",
+                "todo",
+                "devices",
+                "clipboard",
+                "dashboard",
+                "search"
+            ]
         );
     }
 
@@ -1643,6 +1713,7 @@ b	c"
             devices: false,
             clipboard: false,
             dashboard: false,
+            search: false,
             order: PageOrder::default(),
         };
         assert!(s.sanitized().pages.music);
@@ -1665,9 +1736,16 @@ b	c"
             weather: true,
             telemetry: true,
             app_notifications: true,
+            search: false,
+            search_contents: true,
             agents: true,
         };
         assert_eq!(needs(&Settings::default()), all);
+        let mut q = Settings::default();
+        q.search.enabled = true;
+        assert!(needs(&q).search);
+        q.pages.search = false;
+        assert!(!needs(&q).search, "ẩn trang Tìm kiếm thì không theo dõi tệp");
         let mut s = Settings::default();
         s.pages.music = false;
         assert!(needs(&s).media && !needs(&s).lyrics, "không có Nhạc nhưng vẫn còn bộ cân bằng");
@@ -1826,7 +1904,7 @@ b	c"
         let s: Settings =
             serde_json::from_str(r#"{"settings_version":5,"pages":{"order":["todo","music","pomodoro","water","shelf","apps"]}}"#).unwrap();
         assert_eq!(s.pages.order.keys().first(), Some(&"todo"));
-        assert_eq!(s.pages.order.keys().last(), Some(&"dashboard"));
+        assert_eq!(s.pages.order.keys().last(), Some(&"search"));
         assert_eq!(s.pages.order.keys()[5], "devices");
     }
 

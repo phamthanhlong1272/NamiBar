@@ -986,6 +986,13 @@ impl App {
                 self.st.ui.sessions.receive(result, &mut self.st.ui.clipboard.note_draft);
                 self.request_frame();
             }
+            AppEvent::Search(update) => {
+                self.st.ui.search.receive(update);
+                if self.expanded && self.st.page == PageKind::Search {
+                    self.request_frame();
+                }
+            }
+            AppEvent::OpenSearch => self.toggle_search(),
             AppEvent::Assist(reply) => self.assist_reply(reply),
             AppEvent::Agents(reply) => self.agents_reply(reply),
             AppEvent::Update(status) => {
@@ -1196,6 +1203,7 @@ impl App {
                 self.refresh_settings_window();
             }
             AppEvent::AppNotice(n) => {
+                self.st.keep_notice(n.clone());
                 self.offer_system(pages::controls::notice(&self.st.settings, n.app, n.title, n.body));
             }
             AppEvent::SongRecognized(res) => {

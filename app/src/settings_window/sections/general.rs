@@ -131,7 +131,7 @@ pub(super) fn general(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
         }
     }
 
-    let rows = p.card(ui, ctl, &[RowKind::Plain; 8]);
+    let rows = p.card(ui, ctl, &[RowKind::Plain; 9]);
     let on = [
         s.pages.music,
         s.pages.pomodoro,
@@ -141,6 +141,7 @@ pub(super) fn general(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
         s.pages.devices,
         s.pages.clipboard,
         s.pages.dashboard,
+        s.pages.search,
     ]
     .iter()
     .filter(|v| **v)
@@ -157,6 +158,7 @@ pub(super) fn general(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
             4 => ("set.page.todo", t!("Tasks", "Công việc"), Icon::ListChecks, 0xA78BFA),
             5 => ("set.page.devices", t!("Devices", "Thiết bị"), Icon::Battery, 0x30D158),
             6 => ("set.page.clipboard", t!("Clipboard", "Bộ nhớ tạm"), Icon::Clipboard, 0x0A84FF),
+            8 => ("set.page.search", t!("Search this PC", "Tìm trên máy"), Icon::Search, 0x64D2FF),
             _ => ("set.page.dashboard", t!("Dashboard", "Tổng quan"), Icon::Grid, 0x22D3EE),
         };
         let value = match page {
@@ -167,6 +169,7 @@ pub(super) fn general(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
             4 => &mut s.pages.todo,
             5 => &mut s.pages.devices,
             6 => &mut s.pages.clipboard,
+            8 => &mut s.pages.search,
             _ => &mut s.pages.dashboard,
         };
         let slot_r = row(ui, r, Some((icon, Color::hex(color))), title, None, SWITCH_W + MOVE_W, c);
@@ -202,6 +205,40 @@ pub(super) fn general(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
         t!(
             "The arrows change the order of the pages. At least one page always stays on.",
             "Dùng mũi tên để đổi thứ tự các trang. Luôn giữ lại ít nhất một trang được bật."
+        ),
+    );
+
+    p.header(ui, ctl, t!("Search this PC", "Tìm trên máy"));
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
+    switch_row(
+        ui,
+        ctl,
+        rows[0],
+        "set.search.on",
+        Some((Icon::Search, Color::hex(0x64D2FF))),
+        t!("Find files and apps", "Tìm tệp và ứng dụng"),
+        Some(t!(
+            "Turning it off deletes the list NamiBar built",
+            "Khi tắt, danh sách NamiBar đã lập sẽ bị xóa"
+        )),
+        &mut s.search.enabled,
+    );
+    switch_row(
+        ui,
+        ctl,
+        rows[1],
+        "set.search.contents",
+        Some((Icon::File, Color::hex(0x64D2FF))),
+        t!("Search inside documents", "Tìm cả chữ trong tài liệu"),
+        Some(t!("Desktop, Documents and Downloads", "Màn hình nền, Tài liệu và Tải xuống")),
+        &mut s.search.contents,
+    );
+    p.note(
+        ui,
+        ctl,
+        t!(
+            "Press Ctrl+Alt+F anywhere to search. The list stays on this PC.",
+            "Nhấn Ctrl+Alt+F ở bất cứ đâu để tìm. Danh sách chỉ nằm trên máy này."
         ),
     );
 

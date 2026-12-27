@@ -26,6 +26,8 @@ tract-onnx = "0.23"
 zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [target.'cfg(windows)'.dependencies]
+# Bộ máy tìm kiếm tệp của dự án Anything (MIT, github.com/prash-p/anything), ghim đúng một commit.
+anything-core = { git = "https://github.com/prash-p/anything", rev = "f0e311817cd3dd176236178889719a63b3a02a90" }
 windows-core = "=0.58.0"
 
 [target.'cfg(windows)'.dependencies.windows]
