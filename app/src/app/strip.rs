@@ -1,8 +1,10 @@
 //! Dải thông tin trên taskbar: khi nào hiện, hiện gì, bấm vào thì mở đâu.
 
 use super::*;
+use crate::commands::AgentCmd;
 use crate::services::taskbar::TaskbarRoom;
 use crate::strip::{self, Line, Strip};
+use notchneik_core::settings::AiTarget;
 use notchneik_core::ui::strip_layout::Room;
 
 pub(super) struct StripState {
@@ -109,6 +111,15 @@ impl App {
         };
         if alert {
             self.end_strip_alert();
+            // Như bấm vào thông báo trên thanh: tới phiên đó, hoặc mở bảng AI.
+            let agent = match &self.peek {
+                Some(PeekKind::Agent(a, _)) => Some(AgentCmd::Show(a.app, a.id.clone())),
+                Some(PeekKind::AgentLimit(..)) => Some(AgentCmd::Open(AiTarget::Panel)),
+                _ => None,
+            };
+            if let Some(cmd) = agent {
+                return self.agents_cmd(cmd);
+            }
             if let Some(PeekKind::Notice(n)) = &self.peek {
                 // Câu hỏi có nút thì trả lời trên thanh.
                 if n.actions.is_empty() {

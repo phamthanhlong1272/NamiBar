@@ -1,6 +1,8 @@
 //! Các trang của notch khi mở. Mỗi trang vẽ bằng `Ui` chế độ tức thời và
 //! yêu cầu tác vụ qua `Command`; không bao giờ gọi trực tiếp dịch vụ.
 
+pub mod agents;
+pub mod assist;
 pub mod clipboard;
 pub mod controls;
 pub mod dashboard;
@@ -160,8 +162,9 @@ pub fn open_height(page: PageKind, st: &AppState) -> f32 {
         PageKind::Dashboard if st.ui.controls.open => st.ui.controls.height,
         PageKind::Dashboard if st.ui.tools.open => tools::TOOLS_H,
         PageKind::Dashboard if !st.ui.dashboard.widgets => OFFICE_H,
-        PageKind::Clipboard if st.ui.clipboard.tab == clipboard::ClipTab::Sessions => SESSION_H,
+        PageKind::Clipboard if matches!(st.ui.clipboard.tab, clipboard::ClipTab::Sessions | clipboard::ClipTab::Agents) => SESSION_H,
         PageKind::Clipboard => CLIP_H,
+        PageKind::Todo if assist::is_open(st) => assist::OPEN_H,
         _ => PAGE_H,
     }
 }

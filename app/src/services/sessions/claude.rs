@@ -3,8 +3,12 @@ use serde::Deserialize;
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{Seek, SeekFrom};
+use std::time::SystemTime;
 
-fn cli() -> Result<PathBuf> {
+use notchneik_core::agents::{claude_agent, Agent};
+use notchneik_core::assist::Work;
+
+pub(super) fn cli() -> Result<PathBuf> {
     let mut paths = vec![home()?.join(r".local\bin\claude.exe")];
     if let Some(dir) = std::env::var_os("APPDATA") {
         paths.push(PathBuf::from(dir).join(r"npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe"));
@@ -20,6 +24,45 @@ fn config_dir() -> Result<PathBuf> {
     Ok(std::env::var_os("CLAUDE_CONFIG_DIR")
         .map(PathBuf::from)
         .unwrap_or(home()?.join(".claude")))
+}
+
+/// Claude Code's own settings file; it sits beside the folder unless the folder was moved.
+pub(super) fn settings_file() -> Result<PathBuf> {
+    Ok(match std::env::var_os("CLAUDE_CONFIG_DIR") {
+        Some(dir) => PathBuf::from(dir).join(".claude.json"),
+        None => home()?.join(".claude.json"),
+    })
+}
+
+/// The sessions open right now, from the status file each one keeps.
+pub(super) fn running() -> Vec<Agent> {
+    let Ok(root) = config_dir() else {
+        return Vec::new();
+    };
+    running_in(&root, super::native::created)
+}
+
+fn running_in(root: &Path, created: impl Fn(u32) -> u64) -> Vec<Agent> {
+    /// Unix ms of a FILETIME.
+    fn unix_ms(filetime: u64) -> i64 {
+        (filetime / 10_000) as i64 - 11_644_473_600_000
+    }
+    let Ok(entries) = fs::read_dir(root.join("sessions")) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .take(256)
+        .filter(|e| e.path().extension().is_some_and(|s| s == "json"))
+        .filter_map(|e| {
+            let v: Value = serde_json::from_reader(File::open(e.path()).ok()?.take(128 * 1024)).ok()?;
+            let agent = claude_agent(&v)?;
+            // A crash leaves its file behind, and the pid may since belong to a younger process.
+            let at = created(agent.pid?);
+            let started = v["startedAt"].as_i64().unwrap_or(i64::MAX - 5000);
+            (at != 0 && unix_ms(at) <= started + 5000).then_some(agent)
+        })
+        .collect()
 }
 
 #[derive(Deserialize, Default)]
@@ -97,10 +140,8 @@ fn read_metadata(path: &Path, open: &HashSet<String>) -> Option<Session> {
     })
 }
 
-pub(super) fn list() -> Result<Vec<Session>> {
-    cli()?;
-    let root = config_dir()?;
-    let open = open_sessions(&root);
+/// Transcripts of every project, newest first.
+fn transcripts(root: &Path) -> Result<Vec<(SystemTime, PathBuf)>> {
     let mut files = Vec::new();
     for dir in fs::read_dir(root.join("projects")).map_err(|_| Failure::Unavailable)?.flatten() {
         if !dir.file_type().is_ok_and(|t| t.is_dir()) {
@@ -120,6 +161,14 @@ pub(super) fn list() -> Result<Vec<Session>> {
         }
     }
     files.sort_unstable_by_key(|f| std::cmp::Reverse(f.0));
+    Ok(files)
+}
+
+pub(super) fn list() -> Result<Vec<Session>> {
+    cli()?;
+    let root = config_dir()?;
+    let open = open_sessions(&root);
+    let files = transcripts(&root)?;
     let mut seen = HashSet::new();
     Ok(files
         .iter()
@@ -128,6 +177,62 @@ pub(super) fn list() -> Result<Vec<Session>> {
         .filter(|s| seen.insert(s.id.clone()))
         .take(100)
         .collect())
+}
+
+/// The last thing the user typed, from the tail of a transcript. Tool results, command
+/// output and injected context are not something the user asked for, so they are skipped.
+fn last_request(path: &Path, id: &str) -> Option<String> {
+    const TAIL: u64 = 512 * 1024;
+    const MAX: usize = 300;
+    let mut f = File::open(path).ok()?;
+    let size = f.metadata().ok()?.len();
+    f.seek(SeekFrom::Start(size.saturating_sub(TAIL))).ok()?;
+    let mut last = None;
+    for line in BufReader::new(f.take(TAIL)).split(b'\n').map_while(std::result::Result::ok) {
+        let Ok(v) = serde_json::from_slice::<Value>(&line) else {
+            continue;
+        };
+        if v["type"] != "user" || v["sessionId"] != id || v["isMeta"] == true || v["isSidechain"] == true {
+            continue;
+        }
+        let content = &v["message"]["content"];
+        let text = content
+            .as_str()
+            .or_else(|| content.as_array()?.iter().find(|c| c["type"] == "text")?["text"].as_str())
+            .map(str::trim);
+        if let Some(text) = text.filter(|t| !t.is_empty() && !t.starts_with('<')) {
+            last = Some(text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX).collect());
+        }
+    }
+    last
+}
+
+/// What the user worked on lately, for task suggestions. Empty when nothing can be read.
+pub(super) fn recent_work() -> Vec<Work> {
+    let Ok(root) = config_dir() else {
+        return Vec::new();
+    };
+    work_since(&root, Duration::from_secs(3 * 24 * 3600))
+}
+
+fn work_since(root: &Path, age: Duration) -> Vec<Work> {
+    const SESSIONS: usize = 8;
+    let none = HashSet::new();
+    transcripts(root)
+        .unwrap_or_default()
+        .into_iter()
+        .take_while(|(at, _)| at.elapsed().is_ok_and(|e| e < age) || at.elapsed().is_err())
+        .filter_map(|(_, path)| {
+            let s = read_metadata(&path, &none)?;
+            let last_request = last_request(&path, &s.id)?;
+            Some(Work {
+                project: s.project,
+                title: s.title,
+                last_request,
+            })
+        })
+        .take(SESSIONS)
+        .collect()
 }
 
 fn command(exe: &Path, id: &str) -> Command {
@@ -191,6 +296,45 @@ mod tests {
         assert!(check_receipt(&receipt, "another").is_err());
         receipt["is_error"] = json!(true);
         assert!(check_receipt(&receipt, id).is_err());
+    }
+    #[test]
+    fn recent_work_keeps_only_what_the_user_typed() {
+        let root = std::env::temp_dir().join(format!("namibar-work-{}", std::process::id()));
+        let dir = root.join("projects").join("p");
+        fs::create_dir_all(&dir).unwrap();
+        let id = "0188f111-abcd-1234-aabc-aabc00000001";
+        let lines = [
+            json!({"type":"user","sessionId":id,"cwd":"C:\\Bao gia","message":{"role":"user","content":"Làm bảng\nbáo giá"}}),
+            json!({"type":"user","sessionId":id,"message":{"role":"user","content":[{"type":"tool_result","content":"bí mật"}]}}),
+            json!({"type":"user","sessionId":id,"isMeta":true,"message":{"role":"user","content":"meta"}}),
+            json!({"type":"user","sessionId":id,"message":{"role":"user","content":"<command-name>/clear</command-name>"}}),
+        ];
+        let text: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
+        fs::write(dir.join(format!("{id}.jsonl")), text.join("\n")).unwrap();
+        let work = work_since(&root, Duration::from_secs(60));
+        let none = work_since(&root, Duration::ZERO);
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(work.len(), 1);
+        assert_eq!(
+            (work[0].project.as_str(), work[0].last_request.as_str()),
+            ("Bao gia", "Làm bảng báo giá")
+        );
+        assert!(none.is_empty());
+    }
+    #[test]
+    fn a_status_file_counts_only_while_its_process_lives() {
+        let root = std::env::temp_dir().join(format!("namibar-run-{}", std::process::id()));
+        fs::create_dir_all(root.join("sessions")).unwrap();
+        let v = json!({"pid":4321,"sessionId":"s","cwd":"C:\\Bao gia","startedAt":1_000_000,"status":"busy"});
+        fs::write(root.join("sessions").join("4321.json"), v.to_string()).unwrap();
+        fs::write(root.join("sessions").join("5.json"), "{cut").unwrap();
+        let at = |ms: u64| (ms + 11_644_473_600_000) * 10_000;
+        let live = running_in(&root, |_| at(999_000));
+        let gone = running_in(&root, |_| 0);
+        let reused = running_in(&root, |_| at(2_000_000));
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!((live.len(), live[0].title.as_str()), (1, "Bao gia"));
+        assert!(gone.is_empty() && reused.is_empty());
     }
     #[test]
     #[ignore = "reads installed Claude Code metadata only, no model call"]

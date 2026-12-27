@@ -41,6 +41,8 @@ pub struct Store {
     pub shelf: crate::shelf::Shelf,
     /// Ghi chú nhanh và liên kết bookmark.
     pub notes: crate::notes::Notes,
+    /// Gợi ý việc của Claude đang chờ chọn.
+    pub assist: crate::assist::Assist,
     /// Các sổ tính của bảng Công cụ.
     pub sheets: crate::sheets::Sheets,
 }
@@ -54,6 +56,7 @@ impl Default for Store {
             todo: crate::todo::Todo::default(),
             shelf: crate::shelf::Shelf::default(),
             notes: crate::notes::Notes::default(),
+            assist: crate::assist::Assist::default(),
             sheets: crate::sheets::Sheets::default(),
         }
     }
@@ -72,6 +75,7 @@ impl Store {
         self.todo.sanitize();
         self.shelf.sanitize();
         self.notes.sanitize();
+        self.assist.sanitize();
         self.sheets.sanitize();
         self
     }

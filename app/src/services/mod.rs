@@ -76,6 +76,8 @@ pub struct Services {
     telemetry: Option<telemetry::TelemetryService>,
     /// Theo dõi toast thông báo ứng dụng Windows qua UI Automation.
     notifications: Option<notifications::NotificationService>,
+    /// Theo dõi các phiên Claude Code và Codex.
+    agents: Option<sessions::watch::AgentService>,
 }
 
 /// Luồng hiện tại làm việc nền không gấp (lời bài hát, ảnh thu nhỏ, khóa Run,
@@ -208,6 +210,9 @@ impl Services {
                 notifications::NotificationService::start(sink.clone()),
             )
         });
+        toggle(&mut self.agents, needs.agents, "agents", || {
+            try_start("agents", "no AI session status", sessions::watch::AgentService::start(sink.clone()))
+        });
         if let Some(l) = &self.lyrics {
             l.set_online(needs.lyrics);
         }
@@ -221,6 +226,10 @@ impl Services {
                 crate::pwarn!("brightness: service not started ({e}); no brightness HUD");
             }
         }
+    }
+
+    pub fn agents(&self) -> Option<&sessions::watch::AgentService> {
+        self.agents.as_ref()
     }
 
     /// Yêu cầu một lượt đọc mức pin của các thiết bị.

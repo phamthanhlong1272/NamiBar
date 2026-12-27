@@ -4,7 +4,7 @@ use crate::events::{AppEvent, EventSink};
 use notchneik_core::capture::hotkey::{normalize_combo, parse_hotkey_combo, HotkeyStatus, ParsedHotkey};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU8, Ordering};
 use std::sync::{Mutex, OnceLock};
-use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN,
@@ -17,6 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 const HOTKEY_ID_HIDE: i32 = 1;
 const HOTKEY_ID_WITH: i32 = 2;
+const HOTKEY_ID_AI: i32 = 3;
 const HOTKEY_ID_REC_PRTSC: i32 = 101;
 const HOTKEY_ID_REC_CTRL_PRTSC: i32 = 102;
 const HOTKEY_ID_REC_ALT_PRTSC: i32 = 103;
@@ -32,6 +33,8 @@ const PRTSC_HOOK_ACTIVE: u32 = 0x10;
 pub enum HotkeySlot {
     HideNotch,
     WithNotch,
+    /// Phím tắt AI, thuộc cửa sổ notch (`set_ai`).
+    Ai,
 }
 
 /// Sự kiện phát ra từ luồng lắng nghe phím tắt.
@@ -46,6 +49,7 @@ static SUSPENDED: AtomicBool = AtomicBool::new(false);
 static DELEGATED: AtomicBool = AtomicBool::new(false);
 static HIDE_STATE: AtomicU8 = AtomicU8::new(0);
 static WITH_STATE: AtomicU8 = AtomicU8::new(0);
+static AI_STATE: AtomicU8 = AtomicU8::new(0);
 static PRTSC_HIDE_MASK: AtomicU32 = AtomicU32::new(0);
 static PRTSC_WITH_MASK: AtomicU32 = AtomicU32::new(0);
 static LAST_TRIGGER_MS: AtomicI64 = AtomicI64::new(0);
@@ -168,6 +172,26 @@ pub fn set_suspended(suspended: bool) {
     }
 }
 
+/// Đăng ký lại phím tắt AI cho cửa sổ `hwnd`, nơi sẽ nhận `WM_HOTKEY`. Gọi trên luồng của
+/// cửa sổ đó. Khi đang ghi phím tắt mới thì chỉ gỡ ra.
+pub fn set_ai(hwnd: HWND, combo: &str) {
+    unsafe {
+        let _ = UnregisterHotKey(hwnd, HOTKEY_ID_AI);
+    }
+    AI_STATE.store(0, Ordering::Relaxed);
+    if SUSPENDED.load(Ordering::SeqCst) {
+        return;
+    }
+    let Some((mods, vk)) = parse_hotkey_combo(combo).as_ref().and_then(to_win32) else {
+        return;
+    };
+    let ok = unsafe { RegisterHotKey(hwnd, HOTKEY_ID_AI, mods, vk) }.is_ok();
+    AI_STATE.store(if ok { 1 } else { 2 }, Ordering::Relaxed);
+    if !ok {
+        crate::pwarn!("hotkeys: {combo} (ai) is occupied by another app");
+    }
+}
+
 /// Kiểm tra trạng thái khả dụng của một khe phím tắt để hiện chấm xanh/đỏ.
 pub fn probe_status(combo: &str, slot: HotkeySlot) -> HotkeyStatus {
     if combo.trim().is_empty() {
@@ -176,6 +200,7 @@ pub fn probe_status(combo: &str, slot: HotkeySlot) -> HotkeyStatus {
     let live = match slot {
         HotkeySlot::HideNotch => HIDE_STATE.load(Ordering::Relaxed),
         HotkeySlot::WithNotch => WITH_STATE.load(Ordering::Relaxed),
+        HotkeySlot::Ai => AI_STATE.load(Ordering::Relaxed),
     };
     if live == 1 {
         return HotkeyStatus::Available;

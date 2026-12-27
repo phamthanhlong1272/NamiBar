@@ -97,9 +97,16 @@ fn tasks(ui: &mut Ui, st: &mut AppState, r: Rect) {
     } else {
         tf!("Today · {done}/{total} done", "Hôm nay · xong {done}/{total}")
     };
+    let ideas = st.store.assist.items.len();
+    let heading = if ideas > 0 && next.is_some() {
+        format!("{heading} · AI +{ideas}")
+    } else {
+        heading
+    };
     let detail = match (next, next.and_then(|e| e.time)) {
         (Some(e), Some(time)) if !overdue => format!("{}  {}", fmt_time(time), e.title),
         (Some(e), _) => e.title.to_owned(),
+        (None, _) if ideas > 0 => tf!("Claude suggests {ideas}", "Claude gợi ý {ideas} việc"),
         (None, _) if total == 0 => t!("Add a task", "Thêm việc cần làm").to_owned(),
         (None, _) => t!("All done for today", "Đã xong việc hôm nay").to_owned(),
     };
@@ -171,6 +178,11 @@ pub(super) fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
             row.h = 78.0;
         }
     }
+    let ai = match st.agents.counts() {
+        (0, 0) => t!("AI", "AI").to_owned(),
+        (0, n) => tf!("AI · {n} busy", "AI · {n} chạy"),
+        (n, _) => tf!("AI · {n} waiting", "AI · {n} chờ"),
+    };
     let tools = [
         (
             clips,
@@ -184,10 +196,10 @@ pub(super) fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         (
             clips,
             "office.notes",
-            Icon::Pen,
+            Icon::Sparkles,
             AMBER,
-            t!("AI notes", "Ghi chú AI"),
-            Some(ClipTab::Sessions),
+            &ai,
+            Some(ClipTab::Agents),
             Command::SetPage(PageKind::Clipboard),
         ),
         (

@@ -4,6 +4,7 @@ use crate::commands::Command;
 use crate::events::LyricsResult;
 use crate::gfx::Image;
 use crate::pages::PageKind;
+use notchneik_core::agents::{Agent, AgentApp, Limit, News};
 use notchneik_core::datetime::LocalDateTime;
 use notchneik_core::geom::Color;
 use notchneik_core::lrc::Lyrics;
@@ -55,6 +56,10 @@ pub enum PeekKind {
         free_mb: u32,
     },
     Capture,
+    /// Một phiên Claude Code hoặc Codex cần người dùng, hoặc vừa làm xong.
+    Agent(Agent, News),
+    /// Sắp hết hạn mức của gói AI.
+    AgentLimit(AgentApp, Limit),
     /// Đến giờ uống nước (D52): kèm nút Drink, kéo dài `PEEK_S`.
     Water,
     /// "Time's up" của một tác vụ (đặc tả 6.4, D75): Snooze và Done.
@@ -344,6 +349,8 @@ pub struct PageUiState {
     pub music: crate::pages::music::MusicUi,
     pub lyrics: crate::pages::lyrics::LyricsUi,
     pub todo: crate::pages::todo::TodoUi,
+    pub assist: crate::pages::assist::AssistUi,
+    pub agents: crate::pages::agents::AgentsUi,
     pub planner: crate::pages::planner::PlannerUi,
     pub shelf: crate::pages::shelf::ShelfUi,
     pub clipboard: crate::pages::clipboard::ClipUi,
@@ -359,6 +366,7 @@ pub struct AppState {
     pub power: PowerState,
     pub page: PageKind,
     pub ui: PageUiState,
+    pub agents: crate::pages::agents::AgentsState,
     pub cmds: Vec<Command>,
     /// Tăng mỗi khi có thay đổi của `store` được lưu: các khung nhìn tính toán
     /// của tác vụ chỉ được tạo lại khi đó (O25).
@@ -449,6 +457,7 @@ impl AppState {
         let page = crate::pages::next_enabled_page(page, &settings.pages);
         let pomodoro = Pomodoro::new(settings.pomodoro.clone());
         Self {
+            agents: Default::default(),
             settings,
             store,
             power: PowerState::default(),

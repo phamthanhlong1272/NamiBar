@@ -15,11 +15,15 @@ Muốn chỉnh tự do, kéo logo hoặc sáu chấm cạnh tên NamiBar trên T
 | Bạn muốn làm gì? | Cách thực hiện |
 |---|---|
 | Thêm việc | Chọn **Hôm nay**, nhập việc rồi nhấn Enter. Mở **Lịch** để đổi ngày hoặc đặt giờ. Trang chủ ưu tiên việc quá hạn, tiếp theo đến việc có giờ sớm nhất. |
+| Để Claude gợi ý việc | Trong **Hôm nay**, bấm **AI** rồi **Gợi ý hôm nay**. Bấm dấu cộng để nhận từng việc hoặc **Thêm cả** để nhận hết. |
+| Tách việc từ email, tin nhắn | Chép đoạn chữ, bấm **AI** rồi **Từ đoạn vừa chép**, xem lại và bấm **Gửi Claude tách việc**. |
+| Giao việc hôm nay cho Claude Duet | Bấm **AI** rồi **Giao Duet**, xem lại và bấm **Chép và mở Duet**. Trong Duet, bấm Ctrl+V rồi gửi. |
+| Xem phiên AI và hạn mức | Bấm ô **AI** trên Trang chủ hoặc phím Ctrl+Alt+I. |
 | Bắt đầu phiên tập trung | Bấm nút phát trên thẻ **Tập trung**. Bấm lần nữa để tạm dừng. Bấm vào số phút để mở trang Pomodoro. |
 | Tìm lại đoạn đã chép | Chọn **Nhớ tạm** và gõ một phần nội dung. Tìm kiếm phân biệt dấu tiếng Việt, bỏ qua hoa thường và tìm cả phần nằm ngoài dòng xem trước. |
 | Chuyển bảng sang Excel | Chọn chính dòng văn bản để chép lại các dấu tab và xuống dòng, rồi nhấn Ctrl+V trong Excel. NamiBar lưu văn bản thuần, không giữ định dạng, công thức hay kiểu ô của bảng gốc. |
 | Đưa địa chỉ hoặc đoạn PDF vào một ô | Chọn **1 dòng** bên cạnh nội dung có tab hoặc xuống dòng. NamiBar thay các cụm khoảng trắng bằng một dấu cách, giữ mục gốc trong lịch sử. |
-| Ghi chú | Chọn **Ghi chú AI** rồi nhập nội dung. Bấm **Lưu máy** để lưu riêng. Bấm **Đã lưu** để mở danh sách và chọn **AI** cạnh một ghi chú cũ. |
+| Ghi chú | Bấm ô **AI**, chọn **Ghi chú** rồi nhập nội dung. Bấm **Lưu máy** để lưu riêng. Bấm **Đã lưu** để mở danh sách và chọn **AI** cạnh một ghi chú cũ. |
 | Giữ tệp tạm | Kéo tệp vào thanh. Mở **Kệ tệp** để kéo tiếp sang ứng dụng khác. Gỡ thẻ khỏi kệ vẫn giữ nguyên tệp gốc. |
 | Đọc chữ trong ảnh | Bấm **Chụp OCR**, khoanh vùng, chọn **Đọc chữ**, soát kết quả rồi sao chép. |
 | Xem thêm | Bấm **Tiện ích** để xem lịch, hệ thống và các tiện ích cũ. Bấm hai mũi tên trên từng ô để đổi nội dung. |
@@ -43,6 +47,24 @@ Mở **Bảng điều khiển** ở chân Trang chủ. Cuộn chuột trong từ
 - **Hiện thông báo ứng dụng** mặc định tắt. Nếu bật, có thể ẩn riêng tên ứng dụng hoặc cả tiêu đề và nội dung tin nhắn. Xem thử sử dụng dữ liệu mẫu. NamiBar không thay đổi cài đặt thông báo Windows.
 
 ![Thiết bị phát, clipboard và tùy chọn hệ thống](docs/namibar/controls-bottom.png)
+
+## Claude gợi ý việc
+
+NamiBar hỏi [Claude Code](https://code.claude.com/docs/en/cli-reference) đã cài và đăng nhập trên máy. Mỗi lần hỏi dùng hạn mức của gói Claude, không dùng khóa API trong biến môi trường.
+
+- **Gợi ý hôm nay** gửi các việc đang mở, tên việc xong trong 3 ngày qua, tên các gợi ý đã bỏ, cùng dự án, tên phiên và yêu cầu cuối của tối đa 8 phiên Claude Code trong 3 ngày qua. Ghi chú chỉ được gửi khi bật **Đọc cả ghi chú**.
+- **Từ đoạn vừa chép** gửi đoạn chữ mới nhất trong Nhớ tạm (tối đa 6.000 ký tự) và các việc đang mở. NamiBar cho xem đoạn chữ trước khi gửi.
+- **Tự gợi ý mỗi sáng** hỏi một lần mỗi ngày, từ 5 giờ, khi NamiBar đang chạy. Nếu lỗi, thử tối đa ba lần. Mặc định tắt.
+- Gợi ý chỉ thành công việc khi bạn chọn. Claude không được dùng công cụ nào và cuộc hỏi không lưu thành phiên.
+
+## Bảng AI
+
+- **Phiên AI** liệt kê các phiên Claude Code và Codex đang mở, kèm trạng thái đang làm, chờ bạn hoặc đã xong. Bấm một dòng để đưa cửa sổ của phiên đó ra trước. Phiên Codex không cho biết cửa sổ của mình nên có thể chỉ mở được ứng dụng Codex.
+- Thanh báo khi một phiên Claude Code cần bạn, khi một phiên làm xong sau ít nhất 10 giây và khi hạn mức qua 80% hoặc 95%. Codex không công bố lúc cần bạn nên chỉ có báo làm xong.
+- Hạn mức hiện theo cửa sổ 5 giờ và 7 ngày. NamiBar hỏi chính công cụ đã cài trên máy, không đọc mã đăng nhập.
+- Máy chủ thử và trình chạy kiểm thử do phiên AI mở nằm cuối danh sách, kể cả khi phiên đã đóng. Bấm **Dừng** hai lần để tắt. Mục này chỉ thấy những gì được mở khi NamiBar đang chạy.
+- Các nút **Claude**, **Duet**, **ChatGPT**, **Codex** mở ứng dụng đã cài, nếu chưa có thì mở trang web. Duet trên Windows chỉ có bản web.
+- Đổi phím tắt, thứ phím tắt mở ra và tắt theo dõi trong **Cài đặt → Công việc & AI**.
 
 ## Công cụ
 
@@ -77,7 +99,7 @@ Mã thoát: 0 đã gửi hoặc đã chọn nút, 1 bấm vào thông báo hoặ
 
 ## Ghi chú vào phiên AI
 
-1. Bấm **Ghi chú AI**. Nhập hoặc dán tối đa 300 ký tự. Có thể chọn lại ghi chú đã lưu bằng nút **AI** khi ô nháp trống.
+1. Bấm ô **AI** trên Trang chủ rồi chọn **Ghi chú**. Nhập hoặc dán tối đa 300 ký tự. Có thể chọn lại ghi chú đã lưu bằng nút **AI** khi ô nháp trống.
 2. Chọn **Codex** hoặc **Claude Code**, tìm theo tên, thư mục dự án hoặc mã phiên trong tối đa 100 phiên gần đây. Dùng nút làm mới nếu vừa tạo phiên.
 3. Chọn dòng đích rồi bấm **Xem trước**. Đối chiếu tên, dự án và sáu ký tự cuối mã phiên. Dùng con lăn nếu ghi chú dài. Enter không gửi.
 4. Chỉ bấm nút xác nhận khi muốn chuyển nội dung. Khi giao nhận chưa được xác nhận, hãy kiểm tra phiên trước khi thử lại. Bản nháp chưa lưu chỉ giữ trong lần chạy hiện tại.

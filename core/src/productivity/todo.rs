@@ -198,7 +198,7 @@ const DAY_MINUTES: u16 = 24 * 60;
 
 /// Tiêu đề chuẩn hóa để lưu: một dòng, không khoảng trắng thừa liên tiếp hay ở
 /// hai đầu, cắt tối đa `MAX_TITLE` ký tự (D57).
-fn tidy_title(s: &str) -> String {
+pub(crate) fn tidy_title(s: &str) -> String {
     clean(s)
         .split_whitespace()
         .collect::<Vec<_>>()

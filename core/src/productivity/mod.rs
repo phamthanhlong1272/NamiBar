@@ -1,5 +1,7 @@
 //! Mô-đun miền nghiệp vụ: `productivity`.
 
+pub mod agents;
+pub mod assist;
 pub mod calc;
 pub mod cliphist;
 pub mod convert;

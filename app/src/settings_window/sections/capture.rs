@@ -45,6 +45,86 @@ fn shorten_path_start(path: &str, max_chars: usize) -> String {
     format!("…{tail}")
 }
 
+/// Một hàng ghi phím tắt toàn cục: chấm trạng thái, nút ghi và nút đặt lại.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn hotkey_row(
+    ui: &mut Ui,
+    ctl: &mut Ctl,
+    r: Rect,
+    (slot_idx, slot): (u8, HotkeySlot),
+    icon: Icon,
+    (title, sub): (&str, &str),
+    (combo_ref, default_combo): (&mut String, &str),
+    recording: &mut Option<u8>,
+) {
+    let c = ctl.c();
+    let is_rec = *recording == Some(slot_idx);
+    let status = hotkey::probe_status(combo_ref, slot);
+    let right = row(ui, r, Some((icon, c.selected)), title, Some(sub), 210.0, c);
+
+    // Chấm trạng thái khả dụng (xanh lá = sẵn sàng, đỏ = bị app khác chiếm).
+    let dot_c = Point::new(right.x + 8.0, right.center().y);
+    let dot_col = match status {
+        HotkeyStatus::Available => palette::GREEN,
+        HotkeyStatus::Occupied => palette::RED,
+    };
+    ui.c.fill_circle(dot_c, 4.0, dot_col);
+
+    // Nút ghi phím tắt.
+    let btn_r = Rect::new(right.x + 22.0, right.center().y - 13.0, 148.0, 26.0);
+    let resp = ui.interact(wid_n("set.cap.hk", u64::from(slot_idx)), btn_r, CursorKind::Hand);
+    let label = if is_rec {
+        t!("Press a key…", "Nhấn tổ hợp phím…").to_string()
+    } else if combo_ref.trim().is_empty() {
+        t!("Unassigned", "Chưa gán").to_string()
+    } else {
+        format_combo_display(combo_ref)
+    };
+    let bg = if is_rec {
+        c.selected.with_alpha(0.22)
+    } else if resp.hovered {
+        c.hover
+    } else {
+        Color::rgba(c.card.r, c.card.g, c.card.b, 0.55)
+    };
+    ui.c.fill_rrect(btn_r, 6.0, bg);
+    ui.c.stroke_rrect(btn_r, 6.0, if is_rec { c.selected } else { c.separator }, 1.0);
+    ui.c.text(
+        &label,
+        btn_r,
+        &TextStyle::new(11.5)
+            .weight(if is_rec { Weight::Semibold } else { Weight::Medium })
+            .color(if is_rec { c.selected } else { c.text })
+            .center(),
+    );
+    if resp.clicked {
+        *recording = if is_rec { None } else { Some(slot_idx) };
+        ctl.action = Some(SettingsAction::SetHotkeyRecording(recording.is_some()));
+    }
+
+    // Nút đặt lại về tổ hợp phím mặc định (chỉ hiện khi đã thay đổi).
+    let modified = normalize_combo(combo_ref).as_deref() != Some(default_combo);
+    if modified {
+        let rst_r = Rect::new(btn_r.right() + 6.0, right.center().y - 12.0, 24.0, 24.0);
+        let rst_resp = ui.interact(wid_n("set.cap.hkrst", u64::from(slot_idx)), rst_r, CursorKind::Hand);
+        if rst_resp.hovered {
+            ui.c.fill_circle(rst_r.center(), 11.0, c.hover);
+        }
+        ui.c.icon(
+            Icon::Reset,
+            Rect::from_center(rst_r.center(), 11.0, 11.0),
+            if rst_resp.hovered { c.selected } else { c.text2 },
+        );
+        if rst_resp.clicked {
+            *combo_ref = default_combo.to_string();
+            if *recording == Some(slot_idx) {
+                *recording = None;
+                ctl.action = Some(SettingsAction::SetHotkeyRecording(false));
+            }
+        }
+    }
+}
+
 /// `recording`: `None` = không ghi; `Some(0)` = ghi phím chụp ẩn Notch; `Some(1)` = ghi phím chụp kèm Notch.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn capture_section(
@@ -93,71 +173,16 @@ pub(super) fn capture_section(
         ),
     ] {
         let r = hk_rows[slot_idx as usize];
-        let is_rec = *recording == Some(slot_idx);
-        let status = hotkey::probe_status(combo_ref, slot);
-        let right = row(ui, r, Some((Icon::Camera, c.selected)), title, Some(sub), 210.0, c);
-
-        // Chấm trạng thái khả dụng (xanh lá = sẵn sàng, đỏ = bị app khác chiếm).
-        let dot_c = Point::new(right.x + 8.0, right.center().y);
-        let dot_col = match status {
-            HotkeyStatus::Available => palette::GREEN,
-            HotkeyStatus::Occupied => palette::RED,
-        };
-        ui.c.fill_circle(dot_c, 4.0, dot_col);
-
-        // Nút ghi phím tắt.
-        let btn_r = Rect::new(right.x + 22.0, right.center().y - 13.0, 148.0, 26.0);
-        let resp = ui.interact(wid_n("set.cap.hk", u64::from(slot_idx)), btn_r, CursorKind::Hand);
-        let label = if is_rec {
-            t!("Press a key…", "Nhấn tổ hợp phím…").to_string()
-        } else if combo_ref.trim().is_empty() {
-            t!("Unassigned", "Chưa gán").to_string()
-        } else {
-            format_combo_display(combo_ref)
-        };
-        let bg = if is_rec {
-            c.selected.with_alpha(0.22)
-        } else if resp.hovered {
-            c.hover
-        } else {
-            Color::rgba(c.card.r, c.card.g, c.card.b, 0.55)
-        };
-        ui.c.fill_rrect(btn_r, 6.0, bg);
-        ui.c.stroke_rrect(btn_r, 6.0, if is_rec { c.selected } else { c.separator }, 1.0);
-        ui.c.text(
-            &label,
-            btn_r,
-            &TextStyle::new(11.5)
-                .weight(if is_rec { Weight::Semibold } else { Weight::Medium })
-                .color(if is_rec { c.selected } else { c.text })
-                .center(),
+        hotkey_row(
+            ui,
+            ctl,
+            r,
+            (slot_idx, slot),
+            Icon::Camera,
+            (title, sub),
+            (combo_ref, default_combo),
+            recording,
         );
-        if resp.clicked {
-            *recording = if is_rec { None } else { Some(slot_idx) };
-            ctl.action = Some(SettingsAction::SetHotkeyRecording(recording.is_some()));
-        }
-
-        // Nút đặt lại về tổ hợp phím mặc định (chỉ hiện khi đã thay đổi).
-        let modified = normalize_combo(combo_ref).as_deref() != Some(default_combo);
-        if modified {
-            let rst_r = Rect::new(btn_r.right() + 6.0, right.center().y - 12.0, 24.0, 24.0);
-            let rst_resp = ui.interact(wid_n("set.cap.hkrst", u64::from(slot_idx)), rst_r, CursorKind::Hand);
-            if rst_resp.hovered {
-                ui.c.fill_circle(rst_r.center(), 11.0, c.hover);
-            }
-            ui.c.icon(
-                Icon::Reset,
-                Rect::from_center(rst_r.center(), 11.0, 11.0),
-                if rst_resp.hovered { c.selected } else { c.text2 },
-            );
-            if rst_resp.clicked {
-                *combo_ref = default_combo.to_string();
-                if *recording == Some(slot_idx) {
-                    *recording = None;
-                    ctl.action = Some(SettingsAction::SetHotkeyRecording(false));
-                }
-            }
-        }
     }
 
     // Hàng chú thích trạng thái + nút Chụp ngay.

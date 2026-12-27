@@ -74,6 +74,7 @@ pub fn alert(kind: &PeekKind, st: &AppState, page: Option<PageKind>) -> Option<L
         PeekKind::Memory { .. } => (Icon::Activity, palette::ORANGE),
         PeekKind::Launched(_) => (Icon::Open, palette::AURORA_VIOLET),
         PeekKind::AppNotice { .. } => (Icon::Bell, palette::AURORA_VIOLET),
+        PeekKind::Agent(..) | PeekKind::AgentLimit(..) => activities::agent_mark(kind),
     };
     let (title, detail) = match kind {
         PeekKind::Task(id) => {

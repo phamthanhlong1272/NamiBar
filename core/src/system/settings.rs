@@ -647,6 +647,12 @@ pub struct TodoSettings {
     pub alerts: bool,
     #[serde(deserialize_with = "or_u32::<_, 10>")]
     pub snooze_min: u32,
+    /// Tự hỏi Claude mỗi sáng xem hôm nay nên làm gì. Dùng hạn mức của tài khoản nên mặc định tắt.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub ai_daily: bool,
+    /// Cho Claude đọc cả ghi chú đã lưu trên máy.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub ai_notes: bool,
 }
 
 impl Default for TodoSettings {
@@ -654,6 +660,56 @@ impl Default for TodoSettings {
         Self {
             alerts: true,
             snooze_min: 10,
+            ai_daily: false,
+            ai_notes: false,
+        }
+    }
+}
+
+/// Thứ mà phím tắt AI mở ra.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AiTarget {
+    /// Bảng AI trên notch.
+    #[default]
+    Panel,
+    Claude,
+    ChatGpt,
+    Codex,
+    /// Chỉ có bản web trên Windows.
+    Duet,
+}
+
+/// Phím tắt AI mặc định.
+pub const DEFAULT_HOTKEY_AI: &str = "ctrl+alt+i";
+
+/// Theo dõi Claude Code và Codex trên máy (bảng AI).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AiSettings {
+    /// Theo dõi các phiên, máy chủ thử và hạn mức. Chỉ đọc trạng thái trên máy, không gửi gì đi.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub watch: bool,
+    /// Báo khi một phiên cần người dùng, khi làm xong và khi sắp hết hạn mức.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub alerts: bool,
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub sound: bool,
+    /// Phím tắt toàn cục. Rỗng để tắt.
+    #[serde(deserialize_with = "or_string")]
+    pub hotkey: String,
+    #[serde(deserialize_with = "lenient")]
+    pub hotkey_opens: AiTarget,
+}
+
+impl Default for AiSettings {
+    fn default() -> Self {
+        Self {
+            watch: true,
+            alerts: true,
+            sound: true,
+            hotkey: DEFAULT_HOTKEY_AI.to_string(),
+            hotkey_opens: AiTarget::Panel,
         }
     }
 }
@@ -909,6 +965,8 @@ pub struct Settings {
     /// Cài đặt chụp màn hình, phím tắt toàn cục và OCR cục bộ.
     #[serde(deserialize_with = "lenient")]
     pub capture: CaptureSettings,
+    #[serde(deserialize_with = "lenient")]
+    pub ai: AiSettings,
 }
 
 impl Default for Settings {
@@ -974,6 +1032,7 @@ impl Default for Settings {
             telemetry_enabled: true,
             audd_api_key: String::new(),
             capture: CaptureSettings::default(),
+            ai: AiSettings::default(),
         }
     }
 }
@@ -1022,6 +1081,8 @@ pub struct ServiceNeeds {
     pub telemetry: bool,
     /// Theo dõi toast thông báo ứng dụng Windows qua UI Automation.
     pub app_notifications: bool,
+    /// Theo dõi các phiên Claude Code và Codex.
+    pub agents: bool,
 }
 
 pub fn needs(s: &Settings) -> ServiceNeeds {
@@ -1040,6 +1101,7 @@ pub fn needs(s: &Settings) -> ServiceNeeds {
         weather: s.weather_enabled && s.pages.dashboard,
         telemetry: s.telemetry_enabled && s.pages.dashboard,
         app_notifications: s.notices.app_notifications,
+        agents: s.ai.watch && s.pages.clipboard,
     }
 }
 
@@ -1197,6 +1259,7 @@ impl Settings {
         };
         self.capture.hotkey_capture = norm_hk(&self.capture.hotkey_capture);
         self.capture.hotkey_with_notch = norm_hk(&self.capture.hotkey_with_notch);
+        self.ai.hotkey = norm_hk(&self.ai.hotkey);
         if !matches!(self.capture.ocr_lang.as_str(), "auto" | "vi" | "cjk" | "ko" | "cyr" | "th") {
             self.capture.ocr_lang = "auto".to_string();
         }
@@ -1602,6 +1665,7 @@ b	c"
             weather: true,
             telemetry: true,
             app_notifications: true,
+            agents: true,
         };
         assert_eq!(needs(&Settings::default()), all);
         let mut s = Settings::default();

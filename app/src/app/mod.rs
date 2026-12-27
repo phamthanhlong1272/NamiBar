@@ -137,6 +137,8 @@ const HUD_S: f64 = 1.5;
 const PEEK_S: f64 = 20.0;
 /// Thời lượng một thông báo hệ thống (spec thông báo và HUD, 5.1; D91).
 const SYSTEM_PEEK_S: f64 = 2.5;
+/// Đủ lâu để đọc và bấm vào phiên AI đang cần người dùng.
+const AGENT_PEEK_S: f64 = 8.0;
 /// Thời gian tối thiểu còn lại sau khi di con trỏ ra khỏi thông báo.
 const PEEK_LEAVE_S: f64 = 3.0;
 
@@ -559,6 +561,8 @@ pub struct App {
     notice_reply: Option<isize>,
     /// Lời nhắc uống nước gần nhất (để không lặp lại, D46).
     last_water_reminder: Option<LocalDateTime>,
+    /// Các lần tự hỏi Claude trong ngày.
+    assist_tries: assist::DailyTries,
     sink: EventSink,
     /// Các luồng dịch vụ (media, âm lượng, lời bài hát); được giải phóng trong `shutdown`.
     services: Option<services::Services>,
@@ -695,6 +699,9 @@ pub struct App {
     empty_click_due: Option<f64>,
     /// Đang chờ tự động đóng notch sau khi mở từ khay hệ thống (`clock::mono`).
     tray_open_due: Option<f64>,
+    /// Thông báo của các phiên AI đang chờ notch rảnh.
+    agent_alerts: std::collections::VecDeque<PeekKind>,
+    limit_watch: notchneik_core::agents::LimitWatch,
     /// Trạng thái hoạt ảnh ảnh bìa bay giữa notch đóng và trang Nhạc.
     art_morph: Option<ArtMorph>,
     /// Pointer and the visible bar's screen origin when dragging began, in pixels.
@@ -777,6 +784,7 @@ impl App {
             notices: Default::default(),
             notice_reply: None,
             last_water_reminder: None,
+            assist_tries: Default::default(),
             sink,
             services: None,
             rx,
@@ -848,6 +856,8 @@ impl App {
             empty_press: false,
             empty_click_due: None,
             tray_open_due: None,
+            agent_alerts: Default::default(),
+            limit_watch: Default::default(),
             art_morph: None,
             drag_island: None,
             page_hold: placement::PageHold::default(),
@@ -895,6 +905,7 @@ impl App {
             self.st.settings.capture.hotkey_capture.clone(),
             self.st.settings.capture.hotkey_with_notch.clone(),
         );
+        self.sync_ai_hotkey();
         if self.st.settings.capture.admin_helper {
             self.start_capture_helper_host();
             if notchneik_core::settings::should_prompt_admin_helper(self.simulate, &self.st.settings.capture) {
@@ -929,6 +940,7 @@ impl App {
         // Kiểm tra công việc trước: nếu đến hạn cùng lúc, nhắc uống nước phải chờ (D75).
         self.check_tasks();
         self.check_water();
+        self.maybe_plan_day();
         self.schedule_rest();
         self.request_frame();
     }
@@ -1256,6 +1268,8 @@ impl App {
     }
 }
 
+mod agents;
+mod assist;
 mod commands;
 mod frame;
 mod helpers;

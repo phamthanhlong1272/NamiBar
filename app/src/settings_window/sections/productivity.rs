@@ -507,7 +507,7 @@ pub(super) fn water(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings)
     );
 }
 
-pub(super) fn todo(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
+pub(super) fn todo(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, recording: &mut Option<u8>) {
     let rows = p.card(ui, ctl, &[RowKind::TwoLine, RowKind::Plain]);
     let t = &mut s.todo;
     switch_row(
@@ -532,4 +532,74 @@ pub(super) fn todo(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) 
         (1, 60, 5),
         &l,
     );
+
+    p.header(ui, ctl, t!("Claude Code and Codex", "Claude Code và Codex"));
+    let ai = &mut s.ai;
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3][..if ai.watch { 3 } else { 1 }]);
+    switch_row(
+        ui,
+        ctl,
+        rows[0],
+        "set.ai.watch",
+        None,
+        t!("Follow AI sessions", "Theo dõi các phiên AI"),
+        Some(t!(
+            "Sessions, plan limits and servers they left running",
+            "Các phiên, hạn mức của gói và máy chủ chúng để chạy"
+        )),
+        &mut ai.watch,
+    );
+    if rows.len() == 3 {
+        switch_row(
+            ui,
+            ctl,
+            rows[1],
+            "set.ai.alerts",
+            None,
+            t!("Alerts", "Thông báo"),
+            Some(t!(
+                "When one needs you or finishes, or a limit is near",
+                "Khi một phiên cần bạn, làm xong hoặc sắp hết hạn mức"
+            )),
+            &mut ai.alerts,
+        );
+        switch_row(
+            ui,
+            ctl,
+            rows[2],
+            "set.ai.sound",
+            None,
+            t!("Sound", "Âm thanh"),
+            Some(t!("A chime with each alert", "Kêu nhẹ mỗi khi có thông báo")),
+            &mut ai.sound,
+        );
+    }
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine, RowKind::Plain]);
+    super::capture::hotkey_row(
+        ui,
+        ctl,
+        rows[0],
+        (2, crate::services::hotkey::HotkeySlot::Ai),
+        Icon::Sparkles,
+        (
+            t!("AI hotkey", "Phím tắt AI"),
+            t!("Works from any app", "Dùng được khi đang ở ứng dụng khác"),
+        ),
+        (&mut ai.hotkey, notchneik_core::settings::DEFAULT_HOTKEY_AI),
+        recording,
+    );
+    use notchneik_core::settings::AiTarget;
+    const TARGETS: [AiTarget; 5] = [
+        AiTarget::Panel,
+        AiTarget::Claude,
+        AiTarget::Duet,
+        AiTarget::ChatGpt,
+        AiTarget::Codex,
+    ];
+    let slot = row(ui, rows[1], None, t!("It opens", "Phím này mở"), None, 190.0, ctl.c());
+    let labels = [t!("AI panel", "Bảng AI"), "Claude", "Claude Duet", "ChatGPT", "Codex"];
+    let now = TARGETS.iter().position(|x| *x == ai.hotkey_opens).unwrap_or(0);
+    if let Some(i) = segmented(ui, ctl, wid("set.ai.opens"), slot, &labels, now) {
+        ai.hotkey_opens = TARGETS[i];
+    }
 }
