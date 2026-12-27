@@ -129,7 +129,7 @@ fn settings(n: &Needle) -> Vec<Found> {
                     detail: format!("{} · {desc}", t!("Settings", "Cài đặt")),
                     verb: Verb::Open,
                     command: Command::SettingsSection(section),
-                    score: n.score(section.title(), &words)?,
+                    score: n.score(section.title(), "").or(n.phrase_in(&words).then_some(2))?,
                 })
             })
             .collect(),

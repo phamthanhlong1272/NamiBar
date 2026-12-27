@@ -70,6 +70,12 @@ impl Needle {
         // Giữa từ thì chỉ nhận khi cả cụm đứng liền nhau, tránh ra quá nhiều mục lạc.
         (title.contains(&self.whole) || more.contains(&self.whole)).then_some(1)
     }
+
+    /// Cả cụm đứng liền nhau từ đầu một từ. Dùng cho đoạn chữ dài gồm nhiều ý
+    /// rời, nơi các từ khớp rải rác không nói lên điều gì.
+    pub fn phrase_in(&self, text: &str) -> bool {
+        format!(" {}", fold(text)).contains(&format!(" {}", self.whole))
+    }
 }
 
 #[cfg(test)]
@@ -94,6 +100,14 @@ mod tests {
         let n = Needle::new("board").unwrap();
         assert_eq!(n.score("clipboard", ""), Some(1));
         assert_eq!(n.score("clip", ""), None);
+    }
+
+    #[test]
+    fn a_phrase_must_stand_together() {
+        let n = Needle::new("bao gia").unwrap();
+        assert!(!n.phrase_in("Thông báo công việc & thời gian báo lại"));
+        assert!(n.phrase_in("mẫu báo giá"));
+        assert!(!Needle::new("ung").unwrap().phrase_in("dung lượng"));
     }
 
     #[test]
