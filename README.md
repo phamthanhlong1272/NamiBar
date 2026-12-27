@@ -1,4 +1,4 @@
-# NamiBar 0.2.1 · Windows x64
+# NamiBar 0.3.0 · Windows x64
 
 [Tải NamiBar cho Windows x64](https://github.com/phamthanhlong1272/NamiBar/releases/latest) · [Hướng dẫn sử dụng](NAMIBAR.md) · [Kết quả kiểm tra](docs/namibar/AUDIT.md)
 
@@ -7,6 +7,13 @@ Giải nén rồi mở **NamiBar.exe**. Nếu thanh che tab trình duyệt, ch�
 Đây là nhánh độc lập phát triển từ NotchNeik v2.2.3 theo [giấy phép MIT](LICENSE). NamiBar dùng hồ sơ riêng và không cài bản cập nhật từ kho gốc.
 
 Chọn **Bảng điều khiển** trên Trang chủ để điều chỉnh loa, mic, độ sáng, âm lượng từng ứng dụng và thông báo. Chọn **Ghi chú AI** để tìm phiên Codex hoặc Claude Code và xem trước ghi chú.
+
+Bản 0.3.0 thêm bốn phần:
+
+- **Tìm kiếm** (Ctrl+Alt+F): tệp trên máy, nội dung trong NamiBar và phép tính. Tìm tệp chỉ chạy sau khi bạn bật.
+- **Bảng AI** (Ctrl+Alt+I): gợi ý việc hôm nay, theo dõi phiên và hạn mức Claude Code, Codex.
+- **Công cụ**: đổi tệp, sổ tính, sửa chữ, giữ máy thức; kèm dải thông tin trên taskbar.
+- **Vị trí thanh**: dùng ổn định ở mép dưới, bên hông và màn hình nhỏ; ít việc chạy nền hơn khi thanh đóng.
 
 ![Bảng điều khiển NamiBar với dữ liệu mẫu](docs/namibar/controls-light.png)
 

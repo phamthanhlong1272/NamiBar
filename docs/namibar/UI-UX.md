@@ -1,4 +1,4 @@
-# NamiBar 0.2.1 · Kiểm tra giao diện văn phòng
+# NamiBar 0.3.0 · Kiểm tra giao diện văn phòng
 
 ## 1. Khi người dùng chỉ có vài giây
 
