@@ -500,6 +500,9 @@ pub struct NoticeToggles {
     /// Thông báo do chương trình khác gửi bằng `NamiBar.exe notify`.
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub scripts: bool,
+    /// Dải thông tin và thông báo trên taskbar Windows.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub taskbar: bool,
 }
 
 impl Default for NoticeToggles {
@@ -515,6 +518,7 @@ impl Default for NoticeToggles {
             app_open: true,
             mic: true,
             scripts: true,
+            taskbar: true,
         }
     }
 }

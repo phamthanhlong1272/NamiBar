@@ -116,8 +116,8 @@ impl App {
         {
             self.request_lyrics();
         }
-        if (old.hide_fullscreen || old.notices.app_open) != (new.hide_fullscreen || new.notices.app_open) {
-            if new.hide_fullscreen || new.notices.app_open {
+        if needs_foreground(&old) != needs_foreground(&new) {
+            if needs_foreground(&new) {
                 match services::fullscreen::FullscreenWatcher::start(self.helper, self.sink.clone()) {
                     Ok(w) => self.fullscreen_watch = Some(w),
                     Err(e) => pwarn!("fullscreen: service not started ({e})"),
@@ -139,6 +139,7 @@ impl App {
                 w.report_current();
             }
         }
+        let strip_changed = old.notices.taskbar != new.notices.taskbar || old.hide_in_capture != new.hide_in_capture;
         if old.hide_in_capture != new.hide_in_capture {
             window::hide_in_capture(self.hwnd, new.hide_in_capture);
         }
@@ -158,6 +159,9 @@ impl App {
                 // một lỗi cũ) sẽ khởi tạo lại ở khung hình tiếp theo (D113).
                 self.glass.stop(self.hwnd, &mut self.gfx);
             }
+        }
+        if strip_changed {
+            self.apply_strip_setting();
         }
         if e.monitor_changed {
             self.refresh_monitor();
@@ -451,6 +455,7 @@ impl App {
         if self.st.ui.dashboard.quiet || !system_peek_allowed(&kind, &self.st.settings) {
             return;
         }
+        self.strip_alert(&kind);
         if arrive(self.blocked(), self.showing(), Incoming::System) == Verdict::Show {
             pinfo!("peek: {}", system_log_name(&kind));
             self.dismiss_peek();
@@ -461,6 +466,9 @@ impl App {
     /// Hiện một thông báo khi notch đóng, kèm thời hạn và phát chuông nếu `sound`.
     pub(super) fn show_peek(&mut self, kind: PeekKind, sound: bool) {
         let secs = peek_secs(&kind);
+        if is_reminder(&kind) || matches!(kind, PeekKind::Agent(..) | PeekKind::AgentLimit(..)) {
+            self.strip_alert(&kind);
+        }
         self.peek = Some(kind);
         self.peek_held = false;
         self.peek_until = clock::mono() + secs;
@@ -539,6 +547,9 @@ impl App {
     pub(super) fn dismiss_peek(&mut self) {
         self.peek_held = false;
         if let Some(peek) = self.peek.take() {
+            if is_reminder(&peek) {
+                self.end_strip_alert();
+            }
             // Thanh mở ra hoặc bị ẩn khi câu hỏi chưa được trả lời: hỏi lại sau.
             if let (PeekKind::Notice(n), Some(to)) = (peek, self.notice_reply.take()) {
                 self.notices.push_front((n, Some(to)));

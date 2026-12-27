@@ -1104,3 +1104,55 @@ fn notices_show_their_buttons() {
     let no = hits.iter().find(|h| h.id == wid_n("notice.action", 1)).unwrap().rect;
     assert!(yes.right() < no.x && yes.x > 120.0);
 }
+
+/// The taskbar strip on a dark and a light taskbar: a task, music, a message, focus.
+#[test]
+fn taskbar_strip_preview() {
+    use crate::state::PeekKind;
+    use notchneik_core::ui::strip_layout::Room;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    let message = PeekKind::AppNotice {
+        app: "Zalo".into(),
+        title: "Phòng Kế toán".into(),
+        body: "Anh gửi giúp em báo giá đã ký trước 15 giờ chiều nay nhé".into(),
+    };
+    let mut lines = vec![crate::strip::idle(&st), crate::strip::alert(&message, &st, None).unwrap()];
+    if let Some(crate::events::AppEvent::Media(m)) =
+        crate::sim::parse(r#"{"media":{"title":"Bản tin sáng","artist":"VOV","playing":true}}"#)
+    {
+        st.media = m;
+    }
+    st.pomodoro.start(st.wall - 183.0);
+    lines.push(crate::strip::idle(&st));
+    st.media = None;
+    lines.push(crate::strip::idle(&st));
+    let ask = notchneik_core::agents::News::NeedsYou(notchneik_core::agents::Ask::Input);
+    let agent = demo_agent(
+        notchneik_core::agents::AgentApp::Claude,
+        "a",
+        "Soạn báo giá tháng 1",
+        notchneik_core::agents::AgentState::Idle,
+    );
+    lines.push(crate::strip::alert(&PeekKind::Agent(agent, ask), &st, None).unwrap());
+    let mut widths = Vec::new();
+    for (bar, height) in [("tall", 48), ("low", 32)] {
+        for (i, line) in lines.iter().enumerate() {
+            let room = Room {
+                left: 0,
+                right: 1200,
+                top: 0,
+                bottom: height * 2,
+                dpi: 192,
+            };
+            let mut gfx = Gfx::software(96.0, HWND::default()).unwrap();
+            gfx.set_surface(1, 1).unwrap();
+            crate::strip::preview(&mut gfx, &room, line, &st);
+            assert_eq!(gfx.surf_h, (height - 8) * 2);
+            widths.push(gfx.surf_w);
+            export(&gfx, &format!("strip-{bar}-{i}"));
+        }
+    }
+    assert!(widths.iter().all(|w| (192..=680).contains(w)), "{widths:?}");
+    assert!(widths[1] > widths[0], "a message gets more room");
+}

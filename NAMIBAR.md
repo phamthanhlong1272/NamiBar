@@ -86,6 +86,8 @@ Tai nghe Bluetooth được báo sắp hết pin ở mức 20% và 10%. Các thi
 
 ## Nhận thông báo từ chương trình khác
 
+**Dải trên taskbar** nằm ngay cạnh đồng hồ Windows, hiện thông báo vừa tới, bài hoặc câu hát đang phát, phiên tập trung và việc sắp tới. Bấm vào để mở đúng trang, bấm chuột phải để mở menu. Dải chỉ dùng phần taskbar còn trống nên không che biểu tượng nào; khi taskbar hết chỗ, đặt dọc hoặc tự ẩn thì dải cũng ẩn. Tắt ở **Cài đặt**, mục **Thông báo và HUD**, công tắc **Hiện trên taskbar**.
+
 Lệnh `NamiBar.exe notify` hiện thông báo trên thanh, có thể kèm nút và chờ câu trả lời:
 
 ```

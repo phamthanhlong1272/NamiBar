@@ -27,6 +27,7 @@ mod services;
 mod settings_window;
 mod sim;
 mod state;
+mod strip;
 mod ui;
 
 use windows::core::w;

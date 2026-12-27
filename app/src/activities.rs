@@ -80,7 +80,7 @@ pub fn draw_equalizer(ui: &mut Ui, c: Point, playing: bool, now: f64) {
 }
 
 // Các chuỗi của lời nhắc uống nước.
-const WATER_TITLE: Text = Text::new("Time to drink some water", "Đến giờ uống nước");
+pub const WATER_TITLE: Text = Text::new("Time to drink some water", "Đến giờ uống nước");
 const DRINK: Text = Text::new("Drink", "Uống");
 const OF: Text = Text::new("of", "/");
 const TODAY: Text = Text::new("today", "hôm nay");
@@ -312,13 +312,18 @@ pub fn draw_system_peek(ui: &mut Ui, body: Rect, kind: &PeekKind) {
     ui.c.text(&sub, at(56.0, 32.0, title_w, 14.0), &TextStyle::new(11.5).color(palette::TEXT_DIM));
 }
 
-/// A Claude Code or Codex session needs the user, or a plan is running out. One click goes there.
-pub fn draw_agent_peek(ui: &mut Ui, st: &mut AppState, body: Rect, kind: &PeekKind) {
-    let (icon, color) = match kind {
+/// The icon and colour of an alert about an AI session or plan.
+pub fn agent_mark(kind: &PeekKind) -> (Icon, Color) {
+    match kind {
         PeekKind::Agent(_, News::Finished) => (Icon::Check, palette::GREEN),
         PeekKind::Agent(..) => (Icon::Bubble, palette::ORANGE),
         _ => (Icon::Activity, palette::ORANGE),
-    };
+    }
+}
+
+/// A Claude Code or Codex session needs the user, or a plan is running out. One click goes there.
+pub fn draw_agent_peek(ui: &mut Ui, st: &mut AppState, body: Rect, kind: &PeekKind) {
+    let (icon, color) = agent_mark(kind);
     let open = ui.button(wid("agent.peek"), body);
     let art = Rect::new(body.x + 12.0, body.y + 10.0, 42.0, 40.0);
     ui.c.fill_rrect(art, 12.0, color.with_alpha(0.18));

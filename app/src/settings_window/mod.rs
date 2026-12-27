@@ -1052,7 +1052,7 @@ const SEARCH_INDEX: &[SearchEntry] = &[
             "Charger, headphones, internet, Windows alerts, copy confirmation & HUD",
             "Sạc, tai nghe, mạng, thông báo Windows, báo sao chép và HUD",
         ),
-        keywords: "notifications notice toast banner apps hud copy clipboard sao chep volume brightness caps lock keyboard language charger wifi bluetooth",
+        keywords: "taskbar thanh tac vu notifications notice toast banner apps hud copy clipboard sao chep volume brightness caps lock keyboard language charger wifi bluetooth",
     },
     SearchEntry {
         section: Section::Devices,

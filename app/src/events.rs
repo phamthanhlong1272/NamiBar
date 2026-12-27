@@ -177,6 +177,8 @@ pub enum AppEvent {
     Fullscreen(bool),
     /// Một cửa sổ khác chuyển lên tiền cảnh trên màn hình không toàn màn hình.
     Foreground,
+    /// Chỗ trống trên taskbar cho dải thông tin; `None` là không có.
+    TaskbarRoom(Option<notchneik_core::ui::strip_layout::Room>),
     /// Máy tính vừa thức dậy sau chế độ ngủ.
     Resumed,
     /// Kết quả thời tiết mới nhất từ Open-Meteo.
