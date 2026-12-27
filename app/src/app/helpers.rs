@@ -19,6 +19,12 @@ pub(super) fn geom_for_mode(m: &Mode, st: &AppState, lifted: bool) -> Geom {
         Mode::Rest | Mode::Closed => {
             if activities::disc_only(st) && matches!(m, Mode::Closed) {
                 Geom::new(46.0, 36.0, 18.0)
+            } else if activities::beside_edge(st) && st.settings.minimal {
+                Geom::new(6.0, 110.0, 3.0)
+            } else if activities::beside_edge(st) && matches!(m, Mode::Rest) {
+                Geom::new(76.0, 34.0, 17.0)
+            } else if activities::side_pill(st) && matches!(m, Mode::Closed) {
+                activities::SIDE_PILL
             } else if st.settings.minimal {
                 Geom::new(150.0, 6.0, 3.0)
             } else if matches!(m, Mode::Closed) {
@@ -68,6 +74,9 @@ pub(super) fn geom_for_mode(m: &Mode, st: &AppState, lifted: bool) -> Geom {
         Mode::Planner => Geom::new(st.planner_size.0, st.planner_size.1, 32.0),
     };
     if lifted && matches!(m, Mode::Rest | Mode::Closed) && !st.settings.minimal && st.settings.lift_on_hover {
+        if g.h > g.w {
+            return Geom::new(g.w + HOVER_LIFT.1, g.h + HOVER_LIFT.0, g.r + HOVER_LIFT.2);
+        }
         Geom::new(g.w + HOVER_LIFT.0, g.h + HOVER_LIFT.1, g.r + HOVER_LIFT.2)
     } else {
         g

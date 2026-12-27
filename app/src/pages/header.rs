@@ -20,6 +20,10 @@ const DOTS_X: f32 = 230.0;
 /// Kích thước của thanh dock nổi tách bên dưới notch và các viên tab.
 const DOCK_GAP: f32 = 7.0;
 const DOCK_H: f32 = 38.0;
+const TIP_GAP: f32 = 5.0;
+const TIP_H: f32 = 24.0;
+/// Room needed under the panel for the tab bar and a tooltip below it.
+pub const DOCK_AND_TIP: f32 = DOCK_GAP + DOCK_H + TIP_GAP + TIP_H;
 const DOCK_PAD_X: f32 = 4.0;
 const PIN_GAP: f32 = 4.0;
 const TAB_H: f32 = 30.0;
@@ -128,6 +132,8 @@ pub struct HeaderUi {
     last_t: f64,
     /// Vùng bắt chuột cho thanh dock tách rời (chỉ có khi đang hiện).
     pub dock_hit: Option<Rect>,
+    /// No room below the tab bar (bar at the bottom of the screen): show tooltips above it.
+    pub tip_above: bool,
 }
 
 impl Default for HeaderUi {
@@ -137,6 +143,7 @@ impl Default for HeaderUi {
             reveal: Spring::smooth(0.0),
             last_t: 0.0,
             dock_hit: None,
+            tip_above: false,
         }
     }
 }
@@ -165,6 +172,19 @@ fn dock_hover_zone(body: Rect, dock: Rect, pin: Rect, rec: Option<Rect>) -> Rect
     let y = body.bottom() - TRIGGER_H;
     let bottom = dock.bottom().max(pin.bottom()) + 5.0;
     Rect::new(x, y, right - x, bottom - y)
+}
+
+/// Phần thực sự bắt chuột khi thanh tab luôn hiện: chỉ rộng bằng thanh tab, để hai
+/// bên của nó vẫn bấm được vào cửa sổ phía dưới.
+fn dock_click_zone(body: Rect, dock: Rect, pin: Rect, rec: Option<Rect>) -> Rect {
+    let x = rec.map_or(dock.x, |r| r.x.min(dock.x)) - 6.0;
+    let y = body.bottom() - TRIGGER_H;
+    Rect::new(x, y, pin.right() + 6.0 - x, dock.bottom() + 3.0 - y)
+}
+
+fn tooltip_rect(dock: Rect, x: f32, w: f32, above: bool) -> Rect {
+    let y = if above { dock.y - TIP_GAP - TIP_H } else { dock.bottom() + TIP_GAP };
+    Rect::new(x, y, w, TIP_H)
 }
 
 /// Các hình chữ nhật của thanh tab dưới (nút quay tròn bên trái, dock, viên tab, vạch chia, bánh răng và ghim).
@@ -331,7 +351,13 @@ pub fn draw_dock(ui: &mut Ui, st: &mut AppState, body: Rect) {
     h.reveal.set_target(if want_open { 1.0 } else { 0.0 });
     h.reveal.step(dt);
     let k = h.reveal.value.clamp(0.0, 1.0);
-    h.dock_hit = (k > 0.005).then(|| dock_hover_zone(body, base_layout.dock, base_layout.pin, rec_slot));
+    let zone = if st.settings.pages.dashboard {
+        dock_click_zone
+    } else {
+        dock_hover_zone
+    };
+    h.dock_hit = (k > 0.005).then(|| zone(body, base_layout.dock, base_layout.pin, rec_slot));
+    let tip_above = h.tip_above;
     if !h.reveal.is_settled_eps(0.002) || h.tab_w.iter().any(|s| !s.is_settled()) {
         ui.request_anim();
     }
@@ -544,9 +570,9 @@ pub fn draw_dock(ui: &mut Ui, st: &mut AppState, body: Rect) {
             let tip_st = TextStyle::new(TAB_LABEL_SIZE).weight(Weight::Semibold).color(palette::TEXT);
             let tw = ui.c.measure(tip_text, &tip_st, 220.0).0;
             let w = tw + 16.0;
-            let h = 24.0;
+            let h = TIP_H;
             let x = (tx - w / 2.0).clamp(body.x + 8.0, (body.right() - w - 8.0).max(body.x + 8.0));
-            let tip = Rect::new(x, dock.bottom() + 5.0, w, h);
+            let tip = tooltip_rect(dock, x, w, tip_above);
             ui.c.fill_rrect(tip.offset(0.0, 2.0), h / 2.0, Color::black(0.28 * k));
             ui.c.fill_rrect(tip, h / 2.0, palette::ISLAND.with_alpha(0.95 * k));
             ui.c.stroke_rrect(tip.inset(0.5, 0.5), (h - 1.0) / 2.0, border, 1.0);
@@ -779,5 +805,35 @@ mod tests {
         for (i, a) in icons.iter().enumerate() {
             assert!(!icons[..i].contains(a), "icon {a:?} used twice");
         }
+    }
+
+    #[test]
+    fn the_dock_only_takes_clicks_where_it_is_drawn() {
+        let body = Rect::new(0.0, 0.0, 760.0, 646.0);
+        let bar = tab_bar_layout(
+            380.0,
+            body.bottom() + DOCK_GAP + DOCK_H / 2.0,
+            &[ACTIVE_MAX_W, TAB_ICON_W, TAB_ICON_W],
+        );
+        let zone = dock_click_zone(body, bar.dock, bar.pin, None);
+        for r in bar.tabs.iter().chain([&bar.gear, &bar.pin]) {
+            assert!(zone.contains(r.center()), "{r:?}");
+        }
+        assert!(
+            zone.contains(Point::new(380.0, body.bottom() + 3.0)),
+            "the gap to the dock is bridged"
+        );
+        let beside = Point::new(60.0, bar.dock.center().y);
+        assert!(!zone.contains(beside), "icons beside the dock stay clickable");
+        assert!(dock_hover_zone(body, bar.dock, bar.pin, None).contains(beside));
+    }
+
+    #[test]
+    fn tooltips_flip_above_the_dock_at_the_bottom_of_the_screen() {
+        let dock = Rect::new(100.0, 343.0, 300.0, DOCK_H);
+        let below = tooltip_rect(dock, 150.0, 80.0, false);
+        let above = tooltip_rect(dock, 150.0, 80.0, true);
+        assert!(below.y > dock.bottom() && above.bottom() < dock.y);
+        assert_eq!(below.bottom(), dock.y - DOCK_GAP + DOCK_AND_TIP);
     }
 }

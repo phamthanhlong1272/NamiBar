@@ -813,3 +813,32 @@ fn leave_watchdog_runs_when_open_free_or_peek_hovered() {
     assert!(!should_poll_leave(true, true, false, false, false));
     assert!(!should_poll_leave(true, false, true, true, false));
 }
+
+#[test]
+fn a_bar_beside_the_edge_is_an_upright_pill() {
+    use notchneik_core::settings::{NotchAnchor, NotchShape};
+    let mut st = AppState::new(Settings::default(), Store::default());
+    st.settings.shape = NotchShape::Floating;
+    let wide = Geom::new(150.0, 30.0, 15.0);
+    for a in NotchAnchor::ALL {
+        st.settings.anchor = a;
+        let want = if matches!(a, NotchAnchor::MiddleLeft | NotchAnchor::MiddleRight) {
+            activities::SIDE_PILL
+        } else {
+            wide
+        };
+        assert_eq!(geom_for_mode(&Mode::Closed, &st, false), want, "{a:?}");
+    }
+    st.settings.anchor = NotchAnchor::MiddleRight;
+    let lifted = geom_for_mode(&Mode::Closed, &st, true);
+    assert_eq!((lifted.w, lifted.h), (48.0, 110.0), "grows along its long side");
+    // Dragged into the page, or a song title to read: back to the wide pill.
+    st.settings.offset_x = -200;
+    assert_eq!(geom_for_mode(&Mode::Closed, &st, false), wide);
+    st.settings.offset_x = 0;
+    st.closed_title.shown = "Test Song".into();
+    assert_eq!(geom_for_mode(&Mode::Closed, &st, false).h, 30.0);
+    st.closed_title.shown.clear();
+    st.settings.minimal = true;
+    assert_eq!(geom_for_mode(&Mode::Closed, &st, true), Geom::new(6.0, 110.0, 3.0));
+}

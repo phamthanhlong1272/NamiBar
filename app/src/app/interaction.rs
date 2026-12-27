@@ -47,9 +47,7 @@ impl App {
     /// Con trỏ hiện tại có nằm trên vùng bắt chuột (thân, vai, thanh tab tách rời)
     /// hoặc vùng đích của notch đang mở dở hay không.
     pub(super) fn cursor_over_notch(&self) -> bool {
-        self.cursor_dip().is_some_and(|p| {
-            self.hit_mask().contains(p) || (!self.island.settled() && self.expanded && self.target_hover_rect().contains(p))
-        })
+        self.cursor_dip().is_some_and(|p| self.hit_mask().contains(p) || self.keeps_open(p))
     }
 
     /// Con trỏ vừa rời khỏi phần bắt chuột của cửa sổ.
@@ -189,6 +187,9 @@ impl App {
         self.dismiss_hud();
         if !self.expanded {
             self.expanded = true;
+            unsafe {
+                let _ = KillTimer(self.hwnd, TIMER_TRIM);
+            }
         }
         if self.hovering {
             self.track_leave();
@@ -230,6 +231,7 @@ impl App {
         self.st.ui.header.reset();
         if self.expanded {
             self.expanded = false;
+            self.arm_trim();
             if self.planner_open {
                 self.planner_open = false;
                 pinfo!("planner: closed");
@@ -245,6 +247,13 @@ impl App {
         self.show_next_alert();
         self.schedule_rest();
         self.request_frame();
+    }
+
+    /// Hẹn trả bộ nhớ không dùng, tính từ lần đóng gần nhất.
+    pub(super) fn arm_trim(&self) {
+        unsafe {
+            SetTimer(self.hwnd, TIMER_TRIM, TRIM_MS, None);
+        }
     }
 
     /// Không có gì giữ notch mở: không có ô nhập chữ, không có nút đang nhấn,
@@ -343,6 +352,7 @@ impl App {
         self.input.mouse = None;
         self.cancel_empty_click();
         self.expanded = false;
+        self.arm_trim();
         self.sync_leave_check_timer();
         self.hover.force_close();
         self.sync_hover_timer();

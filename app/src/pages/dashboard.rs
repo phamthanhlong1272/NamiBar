@@ -475,6 +475,9 @@ mod tests {
     }
 }
 
+/// RAM hạ tới mức này thì cảnh báo sắp đầy bộ nhớ được đặt lại.
+pub const ALERT_RESET_PCT: f32 = 85.0;
+
 /// One alert per sustained pressure episode. Brief peaks and gaps after sleep do not count.
 #[derive(Clone, Debug, Default)]
 pub struct MemoryAlert {
@@ -492,7 +495,7 @@ impl MemoryAlert {
             self.high_since = None;
             return false;
         }
-        if pct <= 85.0 {
+        if pct <= ALERT_RESET_PCT {
             self.latched = false;
         }
         if pct < 90.0 {

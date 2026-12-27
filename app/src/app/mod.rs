@@ -125,6 +125,10 @@ const BIG_STORE: usize = 256 * 1024;
 const SAVE_FLUSH: std::time::Duration = std::time::Duration::from_secs(3);
 /// Xác nhận mất Internet (`NetWatch::due`, D95).
 const TIMER_NET: usize = 15;
+/// Trả bộ nhớ không dùng cho Windows sau khi thanh đóng một lúc.
+const TIMER_TRIM: usize = 30;
+/// Đủ lâu để không làm chậm lần mở lại ngay sau đó.
+const TRIM_MS: u32 = 5 * 60 * 1000;
 /// Thời lượng hiển thị một HUD; HUD cùng loại sẽ đặt lại thời gian (D92).
 const HUD_S: f64 = 1.5;
 /// Thời lượng một thông báo (uống nước hoặc "Time's up") nếu không chạm vào.
@@ -691,6 +695,8 @@ pub struct App {
     art_morph: Option<ArtMorph>,
     /// Pointer and the visible bar's screen origin when dragging began, in pixels.
     drag_island: Option<(POINT, i32, i32)>,
+    /// Holds the open bar in place while its page changes size.
+    page_hold: placement::PageHold,
     /// Trạng thái gần nhất của Kính mờ DWM gốc `(enabled, tint_alpha)` để không gọi lặp.
     native_frost_state: Option<(bool, u8)>,
     /// Phiên quay video MP4 màn hình đang chạy.
@@ -716,7 +722,7 @@ impl App {
     ) -> Result<Self> {
         let monitor = window::pick_monitor(&settings.monitor);
         // Kích thước notch trong cài đặt nhân với hệ số tỉ lệ của màn hình.
-        let gfx = Gfx::new(monitor.dpi as f32 * settings.scale, hwnd)?;
+        let gfx = Gfx::new(placement::fitted_dpi(monitor.dpi, settings.scale, monitor.work), hwnd)?;
         let rest_after = settings.mascot_after_s as f64;
         let mut st = AppState::new(settings, store);
         st.rates = services::rates::cached();
@@ -839,6 +845,7 @@ impl App {
             tray_open_due: None,
             art_morph: None,
             drag_island: None,
+            page_hold: placement::PageHold::default(),
             native_frost_state: None,
             recorder: None,
             record_border: None,
@@ -873,6 +880,7 @@ impl App {
         // việc tạo chúng (COM, WinRT, các luồng) không tranh chấp với nó.
         unsafe {
             SetTimer(self.hwnd, TIMER_SERVICES, SERVICES_DELAY_MS, None);
+            SetTimer(self.hwnd, TIMER_TRIM, TRIM_MS, None);
             if services::updater::ENABLED {
                 SetTimer(self.hwnd, TIMER_UPDATE_CHECK, UPDATE_CHECK_DELAY_MS, None);
             }
@@ -897,12 +905,11 @@ impl App {
         if std::env::args().skip(1).any(|a| a == "--settings") {
             self.open_settings();
         } else if self.first_run {
-            self.expand_default();
+            // Thanh để đóng: mở ra thì nó che mất trang này trên màn hình nhỏ.
             self.open_settings();
             if let Some(w) = self.settings_win.as_mut() {
                 w.select_section(crate::settings_window::Section::Guide);
             }
-            self.arm_tray_auto_close();
         }
         // Read the existing entry only. A new or isolated profile must not change startup.
         if std::env::var_os("NAMIBAR_HOME").is_none() {
@@ -1078,7 +1085,8 @@ impl App {
     /// Đổi renderer sang `dpi` và định cỡ lại cửa sổ theo tỉ lệ đó.
     pub(super) fn set_dpi(&mut self, dpi: u32) {
         // Kích thước notch trong cài đặt nhân với hệ số tỉ lệ của màn hình.
-        self.gfx.set_dpi(dpi as f32 * self.st.settings.scale);
+        self.gfx
+            .set_dpi(placement::fitted_dpi(dpi, self.st.settings.scale, self.monitor.work));
         services::media::set_art_scale(self.gfx.scale());
         self.layout_surface();
     }
