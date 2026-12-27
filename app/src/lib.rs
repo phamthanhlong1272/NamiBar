@@ -36,6 +36,8 @@ use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
 
 pub fn entry() -> i32 {
+    // Tiến trình phụ đọc tài liệu cho trang Tìm kiếm: phải đứng trước mọi thứ khác.
+    services::search::run_if_worker();
     // Group Settings and the notification icon independently of the launcher.
     unsafe {
         let _ = windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(w!("NamiBar.Desktop"));

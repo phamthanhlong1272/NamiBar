@@ -335,6 +335,7 @@ pub struct PageUiState {
     pub sessions: crate::pages::sessions::SessionUi,
     pub controls: crate::pages::controls::Controls,
     pub dashboard: crate::pages::dashboard::DashboardUi,
+    pub search: crate::pages::search::SearchUi,
 }
 
 pub struct AppState {

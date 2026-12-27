@@ -1023,7 +1023,7 @@ const SEARCH_INDEX: &[SearchEntry] = &[
             "Startup, language, interaction, notch pages & clipboard history",
             "Khởi động, ngôn ngữ, tương tác, trang trên Notch & lưu bộ nhớ tạm",
         ),
-        keywords: "autostart startup language english vietnamese hover click minimal pages tabs order default remember clipboard history dashboard",
+        keywords: "autostart startup language english vietnamese hover click minimal pages tabs order default remember clipboard history dashboard search find files tim kiem tep",
     },
     SearchEntry {
         section: Section::Appearance,

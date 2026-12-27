@@ -25,6 +25,7 @@ pub mod power;
 pub mod recognize;
 pub mod recorder;
 pub mod screenshot;
+pub mod search;
 pub mod sessions;
 pub mod shelf_worker;
 pub mod sound;
@@ -69,6 +70,8 @@ pub struct Services {
     telemetry: Option<telemetry::TelemetryService>,
     /// Theo dõi toast thông báo ứng dụng Windows qua UI Automation.
     notifications: Option<notifications::NotificationService>,
+    /// Bộ máy tìm tệp trên máy.
+    search: Option<search::SearchService>,
 }
 
 /// Luồng hiện tại làm việc nền không gấp (lời bài hát, ảnh thu nhỏ, khóa Run,
@@ -194,6 +197,16 @@ impl Services {
                 notifications::NotificationService::start(sink.clone()),
             )
         });
+        toggle(&mut self.search, needs.search, "search", || {
+            try_start(
+                "search",
+                "file search disabled",
+                search::SearchService::start(sink.clone(), needs.search_contents),
+            )
+        });
+        if let Some(s) = &self.search {
+            s.set_contents(needs.search_contents);
+        }
         if let Some(l) = &self.lyrics {
             l.set_online(needs.lyrics);
         }
@@ -206,6 +219,13 @@ impl Services {
             } else if let Err(e) = brightness::start(sink.clone()) {
                 crate::pwarn!("brightness: service not started ({e}); no brightness HUD");
             }
+        }
+    }
+
+    /// Gửi yêu cầu tới bộ máy tìm tệp (bỏ qua nếu chưa bật).
+    pub fn search(&self, req: search::Req) {
+        if let Some(s) = &self.search {
+            s.send(req);
         }
     }
 

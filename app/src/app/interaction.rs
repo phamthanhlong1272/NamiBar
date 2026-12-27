@@ -168,6 +168,8 @@ impl App {
                     self.st.ui.dashboard.widgets = false;
                 }
                 self.set_page(p);
+                // Mở bằng cách rê chuột không được cướp bàn phím của ứng dụng đang dùng.
+                self.st.ui.search.focus = false;
             } else if self.st.page == PageKind::Recorder {
                 let back = PageKind::from_key(&self.st.store.last_page).unwrap_or(PageKind::Music);
                 self.set_page(pages::next_enabled_page(back, &self.st.settings.pages));
@@ -206,6 +208,39 @@ impl App {
         self.maybe_refresh_devices();
     }
 
+    /// Phím tắt tìm kiếm: mở trang Tìm kiếm với con trỏ trong ô nhập, hoặc đóng
+    /// lại nếu đang gõ ở đó.
+    pub(super) fn toggle_search(&mut self) {
+        if self.planner_open || !self.st.settings.pages.search {
+            return;
+        }
+        if self.expanded && self.st.page == PageKind::Search && self.text_focus {
+            self.collapse();
+            return;
+        }
+        self.expand();
+        // Đang có ứng dụng toàn màn hình thì thanh không mở.
+        if !self.expanded {
+            return;
+        }
+        self.set_page(PageKind::Search);
+        if self.st.settings.search.enabled {
+            self.st.ui.search.focus = true;
+            self.focus_text();
+        } else {
+            self.arm_tray_auto_close();
+        }
+        self.request_frame();
+    }
+
+    /// Rời trang Tìm kiếm: xóa chữ đang gõ và ngừng cập nhật kết quả.
+    pub(super) fn leave_search(&mut self) {
+        self.st.ui.search.reset();
+        if let Some(s) = &self.services {
+            s.search(services::search::Req::Rest);
+        }
+    }
+
     /// Kích hoạt làm mới pin thiết bị nếu lượt đọc gần nhất đã cũ hơn `STALE_AFTER_S` (60 giây).
     pub(super) fn maybe_refresh_devices(&mut self) {
         if !self.st.settings.devices.enabled {
@@ -221,6 +256,7 @@ impl App {
     pub(super) fn collapse(&mut self) {
         self.st.ui.clipboard.reset_filter();
         self.st.ui.sessions.leave();
+        self.leave_search();
         self.st.ui.dashboard.choosing_timer = false;
         self.st.ui.controls.close();
         self.cancel_empty_click();

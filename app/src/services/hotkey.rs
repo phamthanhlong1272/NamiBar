@@ -17,6 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 const HOTKEY_ID_HIDE: i32 = 1;
 const HOTKEY_ID_WITH: i32 = 2;
+const HOTKEY_ID_SEARCH: i32 = 3;
 const HOTKEY_ID_REC_PRTSC: i32 = 101;
 const HOTKEY_ID_REC_CTRL_PRTSC: i32 = 102;
 const HOTKEY_ID_REC_ALT_PRTSC: i32 = 103;
@@ -38,12 +39,15 @@ pub enum HotkeySlot {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HotkeyEvent {
     Trigger { hide_notch: bool },
+    Search,
     Record(String),
     Status { hide_state: u8, with_state: u8 },
 }
 
 static SUSPENDED: AtomicBool = AtomicBool::new(false);
 static DELEGATED: AtomicBool = AtomicBool::new(false);
+/// Ctrl+Alt+F mở trang Tìm kiếm. Chỉ tiến trình chính bật cờ này.
+static SEARCH: AtomicBool = AtomicBool::new(false);
 static HIDE_STATE: AtomicU8 = AtomicU8::new(0);
 static WITH_STATE: AtomicU8 = AtomicU8::new(0);
 static PRTSC_HIDE_MASK: AtomicU32 = AtomicU32::new(0);
@@ -62,6 +66,7 @@ pub fn install(sink: EventSink, hide_combo: String, with_combo: String) {
     install_with_handler(
         move |ev| match ev {
             HotkeyEvent::Trigger { hide_notch } => sink.send(AppEvent::StartCapture { hide_notch }),
+            HotkeyEvent::Search => sink.send(AppEvent::OpenSearch),
             HotkeyEvent::Record(combo) => sink.send(AppEvent::RecordHotkey(combo)),
             HotkeyEvent::Status { .. } => {}
         },
@@ -125,6 +130,7 @@ where
                     match id {
                         HOTKEY_ID_HIDE => handler(HotkeyEvent::Trigger { hide_notch: true }),
                         HOTKEY_ID_WITH => handler(HotkeyEvent::Trigger { hide_notch: false }),
+                        HOTKEY_ID_SEARCH => handler(HotkeyEvent::Search),
                         _ => {}
                     }
                 }
@@ -159,6 +165,13 @@ pub fn reload(hide_combo: String, with_combo: String) {
         *g = (hide_combo, with_combo);
     }
     notify_reload();
+}
+
+/// Bật hoặc tắt phím tắt mở trang Tìm kiếm.
+pub fn set_search(on: bool) {
+    if SEARCH.swap(on, Ordering::SeqCst) != on {
+        notify_reload();
+    }
 }
 
 /// Tạm dừng / khôi phục phím tắt toàn cục khi đang ghi phím tắt mới.
@@ -428,6 +441,7 @@ fn probe_combo_once(combo: &str) -> HotkeyStatus {
 unsafe fn unregister_all() {
     let _ = UnregisterHotKey(None, HOTKEY_ID_HIDE);
     let _ = UnregisterHotKey(None, HOTKEY_ID_WITH);
+    let _ = UnregisterHotKey(None, HOTKEY_ID_SEARCH);
     let _ = UnregisterHotKey(None, HOTKEY_ID_REC_PRTSC);
     let _ = UnregisterHotKey(None, HOTKEY_ID_REC_CTRL_PRTSC);
     let _ = UnregisterHotKey(None, HOTKEY_ID_REC_ALT_PRTSC);
@@ -455,6 +469,13 @@ unsafe fn register_current<F: Fn(HotkeyEvent)>(hook: &mut HHOOK, handler: &F) {
     unregister_all();
     PRTSC_HIDE_MASK.store(0, Ordering::SeqCst);
     PRTSC_WITH_MASK.store(0, Ordering::SeqCst);
+    // Đứng trước nhánh ủy quyền: tiến trình phụ chỉ lo phím chụp màn hình.
+    if SEARCH.load(Ordering::SeqCst) && !SUSPENDED.load(Ordering::SeqCst) {
+        let mods = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
+        if RegisterHotKey(None, HOTKEY_ID_SEARCH, mods, u32::from(b'F')).is_err() {
+            crate::pwarn!("hotkeys: ctrl+alt+f (search) is occupied by another app");
+        }
+    }
     if DELEGATED.load(Ordering::SeqCst) {
         sync_prtsc_hook(hook, false);
         return;

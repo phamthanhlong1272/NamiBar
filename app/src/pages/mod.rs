@@ -12,6 +12,7 @@ mod office;
 pub mod planner;
 pub mod pomodoro;
 pub mod recorder;
+pub mod search;
 pub mod sessions;
 pub mod shelf;
 pub mod todo;
@@ -35,12 +36,14 @@ pub enum PageKind {
     Clipboard,
     /// Tổng quan lưới 2 cột Carousel (Widgets).
     Dashboard,
+    /// Tìm tệp trên máy.
+    Search,
     /// Tab tạm thời điều khiển trình quay màn hình khi đang quay (không nằm trong `ALL`).
     Recorder,
 }
 
 impl PageKind {
-    pub const ALL: [PageKind; 8] = [
+    pub const ALL: [PageKind; 9] = [
         PageKind::Music,
         PageKind::Pomodoro,
         PageKind::Water,
@@ -49,6 +52,7 @@ impl PageKind {
         PageKind::Devices,
         PageKind::Clipboard,
         PageKind::Dashboard,
+        PageKind::Search,
     ];
 
     /// Tổng số biến thể `PageKind` kể cả tab tạm thời `Recorder`.
@@ -103,6 +107,7 @@ impl PageKind {
             PageKind::Devices => notchneik_core::t!("Devices", "Thiết bị"),
             PageKind::Clipboard => notchneik_core::t!("Clipboard", "Bộ nhớ tạm"),
             PageKind::Dashboard => notchneik_core::t!("Dashboard", "Tổng quan"),
+            PageKind::Search => notchneik_core::t!("Search this PC", "Tìm trên máy"),
             PageKind::Recorder => notchneik_core::t!("Screen recording", "Quay màn hình"),
         }
     }
@@ -118,6 +123,7 @@ impl PageKind {
             PageKind::Devices => notchneik_core::t!("Devices", "Thiết bị"),
             PageKind::Clipboard => notchneik_core::t!("Clips", "Nhớ tạm"),
             PageKind::Dashboard => notchneik_core::t!("Home", "Trang chủ"),
+            PageKind::Search => notchneik_core::t!("Search", "Tìm"),
             PageKind::Recorder => notchneik_core::t!("REC", "Đang quay"),
         }
     }
@@ -133,6 +139,7 @@ impl PageKind {
             PageKind::Devices => "devices",
             PageKind::Clipboard => "clipboard",
             PageKind::Dashboard => "dashboard",
+            PageKind::Search => "search",
             PageKind::Recorder => "recorder",
         }
     }
@@ -153,6 +160,7 @@ pub const CONTROLS_H: f32 = 646.0;
 pub const CONTROLS_W: f32 = 760.0;
 pub const CLIP_H: f32 = 216.0;
 pub const SESSION_H: f32 = 324.0;
+pub const SEARCH_H: f32 = 340.0;
 
 pub fn open_height(page: PageKind, st: &AppState) -> f32 {
     match page {
@@ -160,6 +168,7 @@ pub fn open_height(page: PageKind, st: &AppState) -> f32 {
         PageKind::Dashboard if !st.ui.dashboard.widgets => OFFICE_H,
         PageKind::Clipboard if st.ui.clipboard.tab == clipboard::ClipTab::Sessions => SESSION_H,
         PageKind::Clipboard => CLIP_H,
+        PageKind::Search => SEARCH_H,
         _ => PAGE_H,
     }
 }
@@ -192,6 +201,7 @@ pub fn draw(kind: PageKind, ui: &mut Ui, st: &mut AppState, body: Rect) {
         PageKind::Devices => devices::draw(ui, st, body),
         PageKind::Clipboard => clipboard::draw(ui, st, body),
         PageKind::Dashboard => dashboard::draw(ui, st, body),
+        PageKind::Search => search::draw(ui, st, body),
         PageKind::Recorder => recorder::draw(ui, st, body),
     }
 }
@@ -239,6 +249,7 @@ fn page_on(k: PageKind, p: &notchneik_core::settings::PageToggles) -> bool {
         PageKind::Devices => p.devices,
         PageKind::Clipboard => p.clipboard,
         PageKind::Dashboard => p.dashboard,
+        PageKind::Search => p.search,
         PageKind::Recorder => false,
     }
 }
@@ -281,7 +292,8 @@ mod tests {
                 "Công việc",
                 "Thiết bị",
                 "Bộ nhớ tạm",
-                "Tổng quan"
+                "Tổng quan",
+                "Tìm trên máy"
             ]
         );
     }
@@ -300,7 +312,8 @@ mod tests {
                 "Tasks",
                 "Devices",
                 "Clipboard",
-                "Dashboard"
+                "Dashboard",
+                "Search this PC"
             ]
         );
     }
@@ -323,6 +336,7 @@ mod tests {
             devices: false,
             clipboard: false,
             dashboard: false,
+            search: false,
             order: Default::default(),
         };
         assert_eq!(next_enabled_page(PageKind::Todo, &only_music), PageKind::Music);
@@ -334,12 +348,13 @@ mod tests {
                 PageKind::Shelf,
                 PageKind::Todo,
                 PageKind::Clipboard,
-                PageKind::Dashboard
+                PageKind::Dashboard,
+                PageKind::Search
             ]
         );
         assert_eq!(PageKind::Pomodoro.next_on(&no_water), PageKind::Shelf);
         assert_eq!(PageKind::Shelf.prev_on(&no_water), PageKind::Pomodoro);
-        assert_eq!(PageKind::Music.prev_on(&no_water), PageKind::Dashboard);
+        assert_eq!(PageKind::Music.prev_on(&no_water), PageKind::Search);
     }
 
     #[test]
@@ -364,12 +379,13 @@ mod tests {
                 PageKind::Music,
                 PageKind::Pomodoro,
                 PageKind::Clipboard,
-                PageKind::Dashboard
+                PageKind::Dashboard,
+                PageKind::Search
             ]
         );
         assert_eq!(PageKind::Todo.next_on(&p), PageKind::Shelf);
         assert_eq!(PageKind::Shelf.next_on(&p), PageKind::Music, "bỏ qua trang nước đã tắt");
-        assert_eq!(PageKind::Todo.prev_on(&p), PageKind::Dashboard, "quay vòng lại");
+        assert_eq!(PageKind::Todo.prev_on(&p), PageKind::Search, "quay vòng lại");
         assert_eq!(
             next_enabled_page(PageKind::Water, &p),
             PageKind::Music,
@@ -395,9 +411,9 @@ mod tests {
         assert_eq!(PageKind::Todo.next(), PageKind::Devices);
         assert_eq!(PageKind::Devices.next(), PageKind::Clipboard);
         assert_eq!(PageKind::Clipboard.next(), PageKind::Dashboard);
-        assert_eq!(PageKind::Dashboard.next(), PageKind::Music);
-        assert_eq!(PageKind::Music.prev(), PageKind::Dashboard);
-        assert_eq!(PageKind::ALL.len(), 8);
+        assert_eq!(PageKind::Dashboard.next(), PageKind::Search);
+        assert_eq!(PageKind::Music.prev(), PageKind::Search);
+        assert_eq!(PageKind::ALL.len(), 9);
         assert_eq!(PageKind::Music.next(), PageKind::Pomodoro);
     }
 

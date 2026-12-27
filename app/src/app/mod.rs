@@ -870,6 +870,7 @@ impl App {
                 SetTimer(self.hwnd, TIMER_UPDATE_CHECK, UPDATE_CHECK_DELAY_MS, None);
             }
         }
+        services::hotkey::set_search(self.st.settings.pages.search);
         services::hotkey::install(
             self.sink.clone(),
             self.st.settings.capture.hotkey_capture.clone(),

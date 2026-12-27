@@ -60,6 +60,15 @@ pub(super) fn header(ui: &mut Ui, st: &mut AppState, body: Rect) {
     };
     ui.c.icon(icon, Rect::new(r.x + 11.0, cy - 7.0, 14.0, 14.0), palette::TEXT);
     ui.c.text(text, Rect::new(r.x + 31.0, r.y, r.w - 33.0, r.h), &label(12.5));
+    if st.settings.pages.search {
+        let find = Rect::new(r.x - 36.0, cy - 15.0, 30.0, 30.0);
+        let hit = ui.interact(wid("office.search"), find, CursorKind::Hand);
+        ui.c.fill_circle(find.center(), 15.0, Color::white(if hit.hovered { 0.17 } else { 0.07 }));
+        ui.c.icon(Icon::Search, Rect::from_center(find.center(), 15.0, 15.0), palette::TEXT);
+        if hit.clicked {
+            st.cmd(Command::SetPage(PageKind::Search));
+        }
+    }
     if resp.clicked {
         st.ui.controls.open = false;
         st.ui.dashboard.widgets = !widgets;

@@ -948,6 +948,13 @@ impl App {
                 self.st.ui.sessions.receive(result, &mut self.st.ui.clipboard.note_draft);
                 self.request_frame();
             }
+            AppEvent::Search(update) => {
+                self.st.ui.search.receive(update);
+                if self.expanded && self.st.page == PageKind::Search {
+                    self.request_frame();
+                }
+            }
+            AppEvent::OpenSearch => self.toggle_search(),
             AppEvent::Update(status) => {
                 let restart = matches!(status, notchneik_core::updater::UpdateStatus::ReadyToInstall { .. });
                 self.st.update = status;
