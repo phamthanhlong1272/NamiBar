@@ -467,6 +467,7 @@ impl App {
     /// việc hover chỉ bắt đầu lại ở lần di chuột tiếp theo (có thể con trỏ đã
     /// ra ngoài phần còn lại), và hiện thông báo tiếp theo (D75, D78).
     pub(super) fn end_peek(&mut self) {
+        self.reply_notice(services::notify::Answer::TimedOut);
         self.dismiss_peek();
         if self.hovering {
             self.pointer_left();
@@ -526,7 +527,11 @@ impl App {
 
     pub(super) fn dismiss_peek(&mut self) {
         self.peek_held = false;
-        if self.peek.take().is_some() {
+        if let Some(peek) = self.peek.take() {
+            // Thanh mở ra hoặc bị ẩn khi câu hỏi chưa được trả lời: hỏi lại sau.
+            if let (PeekKind::Notice(n), Some(to)) = (peek, self.notice_reply.take()) {
+                self.notices.push_front((n, Some(to)));
+            }
             self.st.ui.controls.capture = None;
             unsafe {
                 let _ = KillTimer(self.hwnd, TIMER_PEEK);
@@ -825,6 +830,7 @@ impl App {
                 Command::CopyText(txt) => {
                     services::clipboard::set_text(self.hwnd, &txt);
                 }
+                Command::Notice(c) => self.notice_cmd(c),
                 Command::Tool(c) => self.tool_cmd(c),
                 Command::OpenUrl(url) => {
                     shell::open_url(&url);

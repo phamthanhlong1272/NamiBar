@@ -93,6 +93,9 @@ pub enum AppEvent {
     Update(notchneik_core::updater::UpdateStatus),
     /// Đổi tệp (bảng Công cụ): tệp vừa chọn, tiến độ, kết quả.
     Convert(crate::services::convert::News),
+    /// Thông báo từ chương trình khác, kèm cửa sổ đang chờ trả lời.
+    #[allow(dead_code)]
+    Notify(notchneik_core::notify::Notice, Option<isize>),
     /// Tỷ giá vừa tải, hoặc `None` nếu không tải được.
     Rates(Option<crate::services::rates::RatesInfo>),
     /// Yêu cầu bắt đầu chụp màn hình (`hide_notch = true` ẩn tạm Notch trước khi chụp).

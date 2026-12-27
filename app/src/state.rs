@@ -37,6 +37,8 @@ pub enum Mode {
 #[derive(Clone, Debug, PartialEq)]
 pub enum PeekKind {
     Launched(String),
+    /// Thông báo do chương trình khác gửi tới.
+    Notice(notchneik_core::notify::Notice),
     /// Một việc của bảng Công cụ vừa xong khi thanh đang đóng.
     ToolDone {
         title: String,

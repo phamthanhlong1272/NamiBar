@@ -643,7 +643,7 @@ impl App {
                 self.last_water_reminder = Some(now);
                 self.show_peek(PeekKind::Water, sound);
             }
-            None => {}
+            None => self.show_next_notice(),
         }
     }
 

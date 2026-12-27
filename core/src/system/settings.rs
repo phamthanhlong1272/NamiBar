@@ -493,6 +493,9 @@ pub struct NoticeToggles {
     pub app_open: bool,
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub mic: bool,
+    /// Thông báo do chương trình khác gửi bằng `NamiBar.exe notify`.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub scripts: bool,
 }
 
 impl Default for NoticeToggles {
@@ -507,6 +510,7 @@ impl Default for NoticeToggles {
             ram: true,
             app_open: true,
             mic: true,
+            scripts: true,
         }
     }
 }

@@ -756,3 +756,45 @@ fn tools_text_changes_the_latest_clip() {
     st.ui.controls.open = true;
     render(&mut st, &mut input, false, 2, "controls");
 }
+
+#[test]
+fn notices_show_their_buttons() {
+    use crate::commands::NoticeCmd;
+    use notchneik_core::notify::parse_args;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let args = |list: &[&str]| parse_args(&list.iter().map(|s| s.to_string()).collect::<Vec<_>>()).unwrap();
+    let ask = args(&[
+        "Chạy bộ kiểm thử?",
+        "Dự án bán hàng",
+        "--app",
+        "Claude Code",
+        "--action",
+        "yes=Đồng ý",
+        "--action",
+        "no=Bỏ qua",
+    ]);
+    let done = args(&["Đã xuất xong báo cáo", "142 dòng", "--app", "Excel", "--level", "success"]);
+    let mut st = fixture();
+    let mut input = Input::default();
+    let mut gfx = Gfx::software(192.0, HWND::default()).unwrap();
+    gfx.set_surface(840, 320).unwrap();
+    gfx.set_look(&look::SMOKE);
+    let mut hits = Vec::new();
+    input.clicked = Some((wid_n("notice.action", 1), MouseButton::Left));
+    {
+        let mut c = gfx.begin(RECT::default()).unwrap();
+        c.fill_rect(Rect::new(0.0, 0.0, 420.0, 160.0), Color::hex(0x132034));
+        let mut ui = Ui::new(&mut c, &mut input, &mut hits, 100.0);
+        for (i, n) in [&ask, &done].into_iter().enumerate() {
+            let body = Rect::new(10.0, 10.0 + i as f32 * 75.0, [400.0, 310.0][i], 60.0);
+            ui.c.fill_rrect(body, 26.0, Color::black(1.0));
+            crate::activities::draw_notice_peek(&mut ui, &mut st, body, n);
+        }
+    }
+    gfx.end().unwrap();
+    export(&gfx, "notices");
+    assert_eq!(st.cmds, [Command::Notice(NoticeCmd::Choose(1))]);
+    let yes = hits.iter().find(|h| h.id == wid_n("notice.action", 0)).unwrap().rect;
+    let no = hits.iter().find(|h| h.id == wid_n("notice.action", 1)).unwrap().rect;
+    assert!(yes.right() < no.x && yes.x > 120.0);
+}

@@ -21,6 +21,7 @@ pub mod media;
 pub mod mixer;
 pub mod network;
 pub mod notifications;
+pub mod notify;
 pub mod ocr;
 pub mod power;
 pub mod rates;

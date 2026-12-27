@@ -230,7 +230,11 @@ pub(super) fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut
 
 pub(super) fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     p.header(ui, ctl, t!("Notifications", "Thông báo"));
-    let rows = p.card(ui, ctl, &[RowKind::Plain, RowKind::Plain, RowKind::Plain, RowKind::TwoLine]);
+    let rows = p.card(
+        ui,
+        ctl,
+        &[RowKind::Plain, RowKind::Plain, RowKind::Plain, RowKind::TwoLine, RowKind::TwoLine],
+    );
     let n = &mut s.notices;
     switch_row(
         ui,
@@ -274,6 +278,16 @@ pub(super) fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
             "Hiển thị nhanh các thông báo toast của Windows trên notch"
         )),
         &mut n.app_notifications,
+    );
+    switch_row(
+        ui,
+        ctl,
+        rows[4],
+        "set.n.scripts",
+        Some((Icon::Activity, Color::hex(0x30B0C7))),
+        t!("Notifications from other programs", "Thông báo từ chương trình khác"),
+        Some(t!("Sent with the NamiBar.exe notify command", "Gửi bằng lệnh NamiBar.exe notify")),
+        &mut n.scripts,
     );
     p.header(ui, ctl, "HUD");
     let rows = p.card(ui, ctl, &[RowKind::Plain; 5]);

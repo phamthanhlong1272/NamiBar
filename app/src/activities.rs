@@ -6,7 +6,7 @@ use crate::commands::{Command, TodoCmd};
 use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
 use crate::state::{AppState, HudKind, Mode, PeekKind, PowerState};
-use crate::ui::{wid, PillStyle, Ui};
+use crate::ui::{wid, wid_n, PillStyle, Ui};
 use crate::winfmt;
 use notchneik_core::equalizer;
 use notchneik_core::geom::{palette, Color, Point, Rect};
@@ -168,7 +168,9 @@ pub fn system_peek_text(kind: &PeekKind) -> (String, String) {
             };
             (head, sub)
         }
-        PeekKind::Capture | PeekKind::Water | PeekKind::Task(_) | PeekKind::AskAutostart => (String::new(), String::new()),
+        PeekKind::Capture | PeekKind::Water | PeekKind::Task(_) | PeekKind::AskAutostart | PeekKind::Notice(_) => {
+            (String::new(), String::new())
+        }
     };
     (title, sub)
 }
@@ -271,7 +273,7 @@ pub fn draw_system_peek(ui: &mut Ui, body: Rect, kind: &PeekKind) {
             ui.c.stroke_circle(icon_c, 16.0, palette::AURORA_VIOLET.with_alpha(0.32), 1.0);
             ui.c.icon(Icon::Bell, Rect::from_center(icon_c, 17.0, 17.0), palette::AURORA_VIOLET);
         }
-        PeekKind::Capture | PeekKind::Water | PeekKind::Task(_) | PeekKind::AskAutostart => return,
+        PeekKind::Capture | PeekKind::Water | PeekKind::Task(_) | PeekKind::AskAutostart | PeekKind::Notice(_) => return,
     }
     let (title, sub) = system_peek_text(kind);
     ui.c.text(
@@ -280,6 +282,47 @@ pub fn draw_system_peek(ui: &mut Ui, body: Rect, kind: &PeekKind) {
         &TextStyle::new(13.0).weight(Weight::Semibold),
     );
     ui.c.text(&sub, at(56.0, 32.0, title_w, 14.0), &TextStyle::new(11.5).color(palette::TEXT_DIM));
+}
+
+/// Thông báo do chương trình khác gửi: biểu tượng theo mức, chữ, tối đa hai nút.
+pub fn draw_notice_peek(ui: &mut Ui, st: &mut AppState, body: Rect, n: &notchneik_core::notify::Notice) {
+    use crate::commands::NoticeCmd;
+    use notchneik_core::notify::Level;
+    // Cả thân thông báo bấm được; các nút vẽ sau nên nằm trên.
+    if ui.interact(wid("notice.body"), body, crate::ui::CursorKind::Hand).clicked {
+        st.cmds.push(Command::Notice(NoticeCmd::Press));
+    }
+    let (icon, tint) = match n.level {
+        Level::Info => (Icon::Bell, palette::AURORA_SKY),
+        Level::Success => (Icon::Check, palette::GREEN),
+        Level::Warning => (Icon::Bell, palette::ORANGE),
+        Level::Error => (Icon::Close, palette::RED),
+    };
+    let c = Point::new(body.x + 30.0, body.y + 30.0);
+    ui.c.fill_circle(c, 16.0, tint.with_alpha(0.18));
+    ui.c.icon(icon, Rect::from_center(c, 16.0, 16.0), tint);
+    let mut right = body.right() - 14.0;
+    for (i, a) in n.actions.iter().enumerate().rev() {
+        let w = ui.pill_width(&a.label, false, true).clamp(40.0, 84.0);
+        let style = if i == 0 {
+            PillStyle::Primary(palette::BLUE)
+        } else {
+            PillStyle::Neutral
+        };
+        let r = Rect::new(right - w, body.y + 18.0, w, 24.0);
+        if ui.pill(wid_n("notice.action", i as u64), r, &a.label, None, style).clicked {
+            st.cmds.push(Command::Notice(NoticeCmd::Choose(i)));
+        }
+        right -= w + 5.0;
+    }
+    let title = Rect::new(body.x + 54.0, body.y + 13.0, right - body.x - 54.0, 18.0);
+    ui.c.text(&n.title, title, &TextStyle::new(13.0).weight(Weight::Semibold));
+    let sub = match (n.app.is_empty(), n.body.is_empty()) {
+        (false, false) => format!("{} · {}", n.app, n.body),
+        (false, true) => n.app.clone(),
+        _ => n.body.clone(),
+    };
+    ui.c.text(&sub, title.offset(0.0, 18.0), &TextStyle::new(11.5).color(palette::TEXT_DIM));
 }
 
 pub fn draw_capture_peek(ui: &mut Ui, st: &mut AppState, body: Rect) {

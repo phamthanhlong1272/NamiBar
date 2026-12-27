@@ -151,9 +151,19 @@ pub enum Command {
     ClosePlanner,
     /// Ghim hoặc bỏ ghim notch để giữ luôn mở.
     TogglePin,
+    /// Trả lời thông báo của chương trình khác.
+    Notice(NoticeCmd),
     /// Bảng Công cụ trên Trang chủ.
     Tool(ToolCmd),
     Quit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoticeCmd {
+    /// Bấm nút thứ mấy.
+    Choose(usize),
+    /// Bấm vào thân thông báo: mở liên kết nếu có, rồi đóng.
+    Press,
 }
 
 /// Các thao tác của bảng Công cụ.

@@ -48,6 +48,10 @@ pub fn entry() -> i32 {
         }
         return services::capture_helper::run_cli(&args);
     }
+    // Lệnh gửi thông báo từ chương trình khác: không mở thanh, không ghi nhật ký.
+    if args.first().is_some_and(|a| a == "notify") {
+        return services::notify::run_cli(&args[1..]);
+    }
     plog::init(paths::log_path());
     if services::updater::ENABLED {
         services::updater::cleanup_old_exe();

@@ -500,6 +500,14 @@ impl App {
                 self.request_frame();
                 Some(LRESULT(1))
             }
+            // SAFETY: `lp` thuộc về chính thông điệp này.
+            WM_COPYDATA if unsafe { crate::services::notify::is_ours(lp) } => {
+                let taken = match unsafe { crate::services::notify::read(wp, lp) } {
+                    Some((notice, reply)) => self.offer_notice(notice, reply),
+                    None => false,
+                };
+                Some(LRESULT(taken as isize))
+            }
             WM_COPYDATA if self.simulate => {
                 // SAFETY: WM_COPYDATA mang COPYDATASTRUCT hợp lệ trong suốt thời
                 // gian xử lý thông điệp; dữ liệu được sao chép trước khi trả về.
@@ -1140,6 +1148,11 @@ impl App {
                 if self.st.page == PageKind::Recorder {
                     let next = pages::next_enabled_page(PageKind::Music, &self.st.settings.pages);
                     self.set_page(next);
+                }
+            }
+            AppEvent::Notify(notice, reply) => {
+                if let Some(notice) = notice.cleaned() {
+                    self.offer_notice(notice, reply);
                 }
             }
             AppEvent::Convert(news) => self.convert_news(news),
