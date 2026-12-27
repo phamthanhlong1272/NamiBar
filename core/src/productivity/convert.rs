@@ -12,6 +12,8 @@ pub enum Kind {
     Pdf,
     Sheet,
     Slides,
+    /// Bất cứ tệp hay thư mục nào: chỉ để nén ZIP.
+    Any,
 }
 
 const PICTURE: &[&str] = &["png", "jpg", "jpeg", "bmp", "gif", "tif", "tiff", "webp", "heic"];
@@ -41,6 +43,7 @@ impl Kind {
             Kind::Pdf => Text::new("PDF", "PDF"),
             Kind::Sheet => Text::new("spreadsheet", "bảng tính"),
             Kind::Slides => Text::new("presentation", "trình chiếu"),
+            Kind::Any => Text::new("any kind", "các loại"),
         }
     }
 }
@@ -56,7 +59,14 @@ pub enum To {
     Pptx,
     Jpg,
     Png,
+    /// Ảnh JPG thu nhỏ để gửi đi.
+    Small,
+    /// Mọi tệp vào một tệp nén.
+    Zip,
 }
+
+/// Cạnh dài nhất của ảnh thu nhỏ (điểm ảnh).
+pub const SMALL_SIDE: u32 = 1920;
 
 impl To {
     pub fn label(self) -> Text {
@@ -69,6 +79,8 @@ impl To {
             To::Pptx => Text::new("PowerPoint", "PowerPoint"),
             To::Jpg => Text::new("JPG", "Ảnh JPG"),
             To::Png => Text::new("PNG", "Ảnh PNG"),
+            To::Small => Text::new("Smaller", "Ảnh nhẹ"),
+            To::Zip => Text::new("ZIP", "ZIP"),
         }
     }
 
@@ -80,7 +92,8 @@ impl To {
             To::Xlsx => "xlsx",
             To::Csv => "csv",
             To::Pptx => "pptx",
-            To::Jpg => "jpg",
+            To::Jpg | To::Small => "jpg",
+            To::Zip => "zip",
             To::Png => "png",
         }
     }
@@ -107,7 +120,8 @@ pub fn together(files: &[String]) -> Option<(Kind, Vec<String>)> {
 /// có chương trình Office đọc được loại tệp này.
 pub fn offers(kind: Kind, files: &[String], office: bool) -> Vec<To> {
     let all: &[To] = match kind {
-        Kind::Picture => &[To::Pdf, To::Jpg, To::Png],
+        Kind::Any => &[To::Zip],
+        Kind::Picture => &[To::Pdf, To::Jpg, To::Png, To::Small],
         Kind::Pdf if office => &[To::Docx, To::Txt, To::Jpg, To::Png],
         Kind::Pdf => &[To::Jpg, To::Png],
         _ if !office => &[],
@@ -116,6 +130,7 @@ pub fn offers(kind: Kind, files: &[String], office: bool) -> Vec<To> {
         Kind::Slides => &[To::Pdf, To::Pptx, To::Jpg, To::Png],
     };
     let same = |to: To, file: &String| match ending_of(file).as_str() {
+        _ if to == To::Small => false,
         "jpeg" => to == To::Jpg,
         e => e == to.ending(),
     };
@@ -217,10 +232,10 @@ mod tests {
         assert_eq!(offers(Kind::Sheet, &names(&["a.csv"]), true), [To::Pdf, To::Xlsx]);
         assert!(offers(Kind::Slides, &names(&["a.pptx"]), false).is_empty());
         assert_eq!(offers(Kind::Pdf, &names(&["a.pdf"]), false), [To::Jpg, To::Png]);
-        assert_eq!(offers(Kind::Picture, &names(&["a.jpeg"]), false), [To::Pdf, To::Png]);
+        assert_eq!(offers(Kind::Picture, &names(&["a.jpeg"]), false), [To::Pdf, To::Png, To::Small]);
         assert_eq!(
             offers(Kind::Picture, &names(&["a.jpg", "b.png"]), false),
-            [To::Pdf, To::Jpg, To::Png]
+            [To::Pdf, To::Jpg, To::Png, To::Small]
         );
     }
 

@@ -1107,21 +1107,14 @@ impl App {
                 if window::layered_reset_pending() && self.shown && !self.fullscreen {
                     self.frame(None);
                 }
-                self.st.recording = Default::default();
+                let voice = std::mem::take(&mut self.st.recording).voice;
                 let saved_ok = res.is_ok();
                 let mut added_to_shelf = false;
                 match res {
                     Ok(path) => {
                         pinfo!("recorder: saved {path}");
                         if self.st.settings.capture.record_add_to_shelf && self.st.settings.pages.shelf {
-                            let n = self.st.store.shelf.add(&[path], clock::local_now());
-                            if n > 0 {
-                                added_to_shelf = true;
-                                self.sync_landrop_files();
-                                self.refresh_shelf();
-                                self.store_changed();
-                                self.island.gulp();
-                            }
+                            added_to_shelf = self.put_on_shelf(&[path]);
                         }
                     }
                     Err(e) => pwarn!("recorder: failed ({e})"),
@@ -1133,6 +1126,9 @@ impl App {
                         pages::next_enabled_page(PageKind::Music, &self.st.settings.pages)
                     };
                     self.set_page(next);
+                }
+                if voice && !(self.expanded && added_to_shelf) {
+                    self.voice_saved(saved_ok);
                 }
             }
             AppEvent::RecordCancelled => {

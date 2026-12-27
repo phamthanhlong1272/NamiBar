@@ -292,6 +292,8 @@ pub struct LanDropUi {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RecordingState {
     pub active: bool,
+    /// Chỉ ghi âm, không quay màn hình.
+    pub voice: bool,
     pub paused: bool,
     pub elapsed_s: u32,
 }

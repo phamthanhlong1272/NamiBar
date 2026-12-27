@@ -71,6 +71,10 @@ pub enum ShelfCmd {
     Open(u64),
     /// Yêu cầu ảnh thu nhỏ của các đường dẫn này nếu chưa yêu cầu.
     WantThumbs(Vec<String>),
+    /// Đổi định dạng các thẻ này ở bảng Công cụ.
+    Convert(Vec<u64>),
+    /// Nén các thẻ này thành một tệp ZIP.
+    Zip(Vec<u64>),
     /// Kéo các thẻ này ra ngoài (thao tác kéo thả OLE dạng modal, D85).
     DragOut(Vec<u64>),
     /// Bật/tắt máy chủ LAN Drop và mã QR ngay trong Shelf.
@@ -181,6 +185,10 @@ pub enum ToolCmd {
     Copy(String),
     CopyAnswer(notchneik_core::calc::Value),
     FetchRates,
+    /// Mở Google Dịch với chữ này; `&str` là ngôn ngữ đích.
+    Translate(String, &'static str),
+    /// Ghi âm micro; `true`: cả tiếng phát trên máy.
+    RecordVoice(bool),
     /// Giữ máy và màn hình không tự tắt cho tới khi bấm lại hoặc thoát.
     KeepAwake(bool),
 }

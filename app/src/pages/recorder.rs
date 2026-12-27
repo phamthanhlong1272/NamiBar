@@ -9,13 +9,14 @@ use crate::state::AppState;
 use crate::ui::{wid, PillStyle, Ui};
 use notchneik_core::geom::{palette, Point, Rect};
 use notchneik_core::i18n::Text;
+use notchneik_core::t;
 
 const STATUS_REC: Text = Text::new("Recording", "Đang quay");
 const STATUS_PAUSED: Text = Text::new("Paused", "Đã tạm dừng");
 const BTN_PAUSE: Text = Text::new("Pause", "Tạm dừng");
 const BTN_RESUME: Text = Text::new("Resume", "Tiếp tục");
 const BTN_STOP: Text = Text::new("Stop & save", "Dừng & lưu");
-const BTN_CANCEL: Text = Text::new("Discard recording", "Hủy bản quay");
+const BTN_CANCEL: Text = Text::new("Discard recording", "Hủy bản ghi");
 
 /// Định dạng bộ đếm thời gian quay: `MM:SS` dưới 1 giờ, `H:MM:SS` từ 1 giờ trở lên.
 pub fn format_record_time(elapsed_s: u32) -> String {
@@ -47,6 +48,12 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     ui.c.fill_circle(dot_c, 4.2, dot_col.with_alpha(pulse));
 
     let status_text = if paused { STATUS_PAUSED.get() } else { STATUS_REC.get() };
+    let voice = st.recording.voice;
+    let status_text = if voice && !paused {
+        t!("Recording sound", "Đang ghi âm")
+    } else {
+        status_text
+    };
     ui.c.text(
         status_text,
         Rect::new(left_x + 16.0, body.y + 44.0, 170.0, 18.0),
@@ -64,7 +71,11 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     let fps = if st.settings.capture.record_fps >= 60 { 60 } else { 30 };
     let has_audio = st.settings.capture.record_system_audio || st.settings.capture.record_mic_audio;
     let codec = if has_audio { "MP4 (H.264 + AAC)" } else { "MP4 (H.264)" };
-    let subtitle = format!("{codec} · {fps} fps");
+    let subtitle = if voice {
+        "M4A (AAC)".to_string()
+    } else {
+        format!("{codec} · {fps} fps")
+    };
     ui.c.text(
         &subtitle,
         Rect::new(left_x, body.y + 108.0, 190.0, 16.0),

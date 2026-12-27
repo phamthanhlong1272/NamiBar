@@ -18,6 +18,7 @@ mod appearance;
 mod capture;
 mod general;
 mod glass_controls;
+mod guide;
 mod pages;
 mod productivity;
 
@@ -161,6 +162,7 @@ pub fn draw(
         Section::Water => productivity::water(ui, ctl, &mut p, &mut s),
         Section::Todo => productivity::todo(ui, ctl, &mut p, &mut s),
         Section::Capture => capture::capture_section(ui, ctl, &mut p, &mut s, ocr_download, capture_helper_state, recording_hotkey),
+        Section::Guide => guide::guide(ui, ctl, &mut p, &mut s),
         Section::About => general::about(ui, ctl, &mut p, update),
     }
     let content_h = p.y - (area.y - scroll) - BENTO_GAP + 24.0;

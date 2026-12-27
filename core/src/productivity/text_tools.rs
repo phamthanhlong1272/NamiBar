@@ -147,9 +147,46 @@ fn unique(text: &str) -> String {
     text.lines().filter(|l| seen.insert(l.trim_end())).collect::<Vec<_>>().join("\r\n")
 }
 
+/// Trang Google Dịch với đoạn chữ điền sẵn, tự nhận ngôn ngữ gốc. Đoạn quá dài
+/// để nằm trong địa chỉ thì mở trang trống: người dùng dán vào.
+pub fn translate_url(text: &str, to: &str) -> (String, bool) {
+    /// `shell::open_url` từ chối địa chỉ dài hơn 2048.
+    const MAX: usize = 2000;
+    let mut url = format!("https://translate.google.com/?sl=auto&tl={to}&op=translate");
+    let base = url.len();
+    url.push_str("&text=");
+    for b in text.trim().bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+            url.push(b as char);
+        } else {
+            url.push_str(&format!("%{b:02X}"));
+        }
+        if url.len() > MAX {
+            url.truncate(base);
+            return (url, false);
+        }
+    }
+    (url, true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_translation_page_gets_the_text_or_stays_empty() {
+        let (url, whole) = translate_url(" số & 1\n", "en");
+        assert_eq!(
+            url,
+            "https://translate.google.com/?sl=auto&tl=en&op=translate&text=s%E1%BB%91%20%26%201"
+        );
+        assert!(whole);
+        let (url, whole) = translate_url(&"ế".repeat(400), "vi");
+        assert_eq!(
+            (url.as_str(), whole),
+            ("https://translate.google.com/?sl=auto&tl=vi&op=translate", false)
+        );
+    }
 
     #[test]
     fn case_follows_vietnamese_letters() {

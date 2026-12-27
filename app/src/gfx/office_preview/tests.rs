@@ -752,6 +752,15 @@ fn tools_text_changes_the_latest_clip() {
         panic!("{:?}", st.cmds)
     };
     assert!(!text.is_empty() && text != "cũ");
+    st.cmds.clear();
+    click(&mut st, &mut input, wid("text.vi"));
+    assert!(matches!(&st.cmds[..], [Command::Tool(ToolCmd::Translate(t, "vi"))] if t == "CỘNG HÒA xã hội"));
+    st.cmds.clear();
+    st.ui.tools.tab = Tab::Voice;
+    render(&mut st, &mut input, false, 2, "tools-voice");
+    click(&mut st, &mut input, wid("voice.both"));
+    click(&mut st, &mut input, wid("voice.go"));
+    assert!(matches!(&st.cmds[..], [Command::Tool(ToolCmd::RecordVoice(true))]));
     st.ui.tools.close();
     st.ui.controls.open = true;
     render(&mut st, &mut input, false, 2, "controls");

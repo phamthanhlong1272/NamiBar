@@ -898,6 +898,10 @@ impl App {
             self.open_settings();
         } else if self.first_run {
             self.expand_default();
+            self.open_settings();
+            if let Some(w) = self.settings_win.as_mut() {
+                w.select_section(crate::settings_window::Section::Guide);
+            }
             self.arm_tray_auto_close();
         }
         // Read the existing entry only. A new or isolated profile must not change startup.

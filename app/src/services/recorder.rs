@@ -5,6 +5,9 @@
 //! Loopback), ghi âm Micro mặc định, chọn thư mục lưu và khung viền đỏ báo vùng
 //! đang quay (`WDA_EXCLUDEFROMCAPTURE` nên không xuất hiện trong video).
 
+mod voice;
+pub use voice::voice_path_for;
+
 use crate::events::{AppEvent, EventSink};
 use std::collections::VecDeque;
 use std::fs;
@@ -165,6 +168,14 @@ pub fn composite_premul_bgra_into_bgrx(dst: &mut [u8], dst_w: u32, dst_h: u32, r
     }
 }
 
+/// Cờ dùng chung giữa giao diện và luồng đang ghi.
+struct Flags {
+    paused: Arc<AtomicBool>,
+    stop: Arc<AtomicBool>,
+    discard: Arc<AtomicBool>,
+    overlay: Arc<Mutex<Option<NotchOverlayFrame>>>,
+}
+
 pub struct RecorderHandle {
     paused: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
@@ -187,17 +198,23 @@ impl RecorderHandle {
             record_system_audio: opts.record_system_audio,
             record_mic_audio: opts.record_mic_audio,
         };
+        Self::spawn(move |f| record_main(region, out_path, opts, sink, f.paused, f.stop, f.discard, f.overlay))
+    }
+
+    fn spawn(work: impl FnOnce(Flags) + Send + 'static) -> std::io::Result<Self> {
         let paused = Arc::new(AtomicBool::new(false));
         let stop = Arc::new(AtomicBool::new(false));
         let discard = Arc::new(AtomicBool::new(false));
         let notch_overlay = Arc::new(Mutex::new(None));
-        let p_flag = Arc::clone(&paused);
-        let s_flag = Arc::clone(&stop);
-        let d_flag = Arc::clone(&discard);
-        let ov_ref = Arc::clone(&notch_overlay);
+        let flags = Flags {
+            paused: Arc::clone(&paused),
+            stop: Arc::clone(&stop),
+            discard: Arc::clone(&discard),
+            overlay: Arc::clone(&notch_overlay),
+        };
         let thread = std::thread::Builder::new()
             .name("notchneik-recorder".into())
-            .spawn(move || record_main(region, out_path, opts, sink, p_flag, s_flag, d_flag, ov_ref))?;
+            .spawn(move || work(flags))?;
         Ok(Self {
             paused,
             stop,
@@ -537,6 +554,24 @@ fn pack_u32_pair(hi: u32, lo: u32) -> u64 {
 
 // ---------------------------------------------------------------- Mp4Writer
 
+fn write_sample(writer: &IMFSinkWriter, stream: u32, bytes: &[u8], time_100ns: i64, dur_100ns: i64) -> Result<()> {
+    let len = bytes.len() as u32;
+    unsafe {
+        let buf: IMFMediaBuffer = MFCreateMemoryBuffer(len)?;
+        let mut ptr: *mut u8 = std::ptr::null_mut();
+        buf.Lock(&mut ptr, None, None)?;
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr, bytes.len());
+        buf.Unlock()?;
+        buf.SetCurrentLength(len)?;
+
+        let sample: IMFSample = MFCreateSample()?;
+        sample.AddBuffer(&buf)?;
+        sample.SetSampleTime(time_100ns)?;
+        sample.SetSampleDuration(dur_100ns)?;
+        writer.WriteSample(stream, &sample)
+    }
+}
+
 struct Mp4Writer {
     writer: IMFSinkWriter,
     video_stream_idx: u32,
@@ -656,22 +691,7 @@ impl Mp4Writer {
 
     fn write_frame(&self, bgra: &[u8], sample_time_100ns: i64, sample_dur_100ns: i64) -> Result<()> {
         debug_assert_eq!(bgra.len(), self.expected_len);
-        let len = bgra.len() as u32;
-        unsafe {
-            let buf: IMFMediaBuffer = MFCreateMemoryBuffer(len)?;
-            let mut ptr: *mut u8 = std::ptr::null_mut();
-            buf.Lock(&mut ptr, None, None)?;
-            std::ptr::copy_nonoverlapping(bgra.as_ptr(), ptr, bgra.len());
-            buf.Unlock()?;
-            buf.SetCurrentLength(len)?;
-
-            let sample: IMFSample = MFCreateSample()?;
-            sample.AddBuffer(&buf)?;
-            sample.SetSampleTime(sample_time_100ns)?;
-            sample.SetSampleDuration(sample_dur_100ns)?;
-            self.writer.WriteSample(self.video_stream_idx, &sample)?;
-        }
-        Ok(())
+        write_sample(&self.writer, self.video_stream_idx, bgra, sample_time_100ns, sample_dur_100ns)
     }
 
     fn write_audio(&self, pcm_bytes: &[u8], sample_time_100ns: i64, sample_dur_100ns: i64) -> Result<()> {
@@ -681,22 +701,7 @@ impl Mp4Writer {
         if pcm_bytes.is_empty() {
             return Ok(());
         }
-        let len = pcm_bytes.len() as u32;
-        unsafe {
-            let buf: IMFMediaBuffer = MFCreateMemoryBuffer(len)?;
-            let mut ptr: *mut u8 = std::ptr::null_mut();
-            buf.Lock(&mut ptr, None, None)?;
-            std::ptr::copy_nonoverlapping(pcm_bytes.as_ptr(), ptr, pcm_bytes.len());
-            buf.Unlock()?;
-            buf.SetCurrentLength(len)?;
-
-            let sample: IMFSample = MFCreateSample()?;
-            sample.AddBuffer(&buf)?;
-            sample.SetSampleTime(sample_time_100ns)?;
-            sample.SetSampleDuration(sample_dur_100ns)?;
-            self.writer.WriteSample(audio_idx, &sample)?;
-        }
-        Ok(())
+        write_sample(&self.writer, audio_idx, pcm_bytes, sample_time_100ns, sample_dur_100ns)
     }
 
     fn finalize(self) -> Result<()> {

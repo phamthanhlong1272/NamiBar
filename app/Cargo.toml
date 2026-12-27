@@ -23,6 +23,7 @@ serde_json.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
 sha2 = "0.10"
 tract-onnx = "0.23"
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-core = "=0.58.0"
