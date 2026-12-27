@@ -1,11 +1,16 @@
 //! Mô-đun miền nghiệp vụ: `productivity`.
 
+pub mod calc;
 pub mod cliphist;
+pub mod convert;
 pub mod datetime;
 pub mod lunar;
+pub mod money_words;
 pub mod notes;
 pub mod pomodoro;
 pub mod recur;
 pub mod shelf;
+pub mod text_tools;
 pub mod todo;
+pub mod units;
 pub mod water;
