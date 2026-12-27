@@ -762,6 +762,20 @@ impl<'a, 'g> Ui<'a, 'g> {
         Scrub { held, released, began }
     }
 
+    /// Đặt con trỏ vào ô `id` như thể vừa nhấp vào nó; chữ có sẵn được bôi đen.
+    pub fn focus_field(&mut self, id: WidgetId, buf: &str, max_chars: usize) {
+        let mut edit = TextEdit::new(buf, max_chars);
+        edit.select_all();
+        self.input.focused = Some(id);
+        self.input.edit = Some(FieldEdit {
+            id,
+            edit,
+            scroll: 0.0,
+            measures: Memo::default(),
+        });
+        self.wants_focus = Some(true);
+    }
+
     /// Nhả focus bàn phím (ví dụ: sau khi gửi).
     pub fn blur(&mut self) {
         if self.input.focused.is_some() {

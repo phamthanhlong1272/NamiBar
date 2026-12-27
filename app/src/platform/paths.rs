@@ -63,6 +63,11 @@ pub fn lyrics_cache_dir() -> PathBuf {
     cache_dir().join("lyrics")
 }
 
+/// Danh sách tệp của trang Tìm kiếm; xóa đi thì được lập lại từ đầu.
+pub fn search_dir() -> PathBuf {
+    cache_dir().join("search")
+}
+
 /// Nơi lưu tạm các tệp nhận từ điện thoại qua tính năng LAN Drop.
 pub fn landrop_dir() -> PathBuf {
     cache_dir().join("landrop")

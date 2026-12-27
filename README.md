@@ -111,6 +111,7 @@ Khi thu gọn, Notch hiển thị gọn gàng đồng hồ, ngày dương/âm, m
 | **`Alt` + kéo chuột trái trên Notch** | Di chuyển tự do vị trí Notch. |
 | **`Ctrl+Alt+A`** *(mặc định)* | Chụp màn hình (ẩn Notch). |
 | **`Ctrl+Alt+S`** *(mặc định)* | Chụp màn hình (kèm Notch). |
+| **`Ctrl+Alt+F`** | Tìm tệp, thư mục và ứng dụng trên máy. |
 | **`Ctrl+F`** *(trong Cài đặt)* | Tìm kiếm nhanh tùy chọn cài đặt. |
 
 ---

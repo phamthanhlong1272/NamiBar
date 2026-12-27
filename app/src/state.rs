@@ -357,8 +357,12 @@ pub struct PageUiState {
     pub sessions: crate::pages::sessions::SessionUi,
     pub controls: crate::pages::controls::Controls,
     pub dashboard: crate::pages::dashboard::DashboardUi,
+    pub search: crate::pages::search::SearchUi,
     pub tools: crate::pages::tools::ToolsUi,
 }
+
+/// Số thông báo gần nhất được giữ để tìm lại.
+pub const MAX_NOTICES: usize = 50;
 
 pub struct AppState {
     pub settings: Settings,
@@ -438,6 +442,9 @@ pub struct AppState {
     pub recording: RecordingState,
     /// Trạng thái nhận diện bài hát hiện tại.
     pub recognize: RecognizeState,
+    /// Thông báo Windows vừa hiện, mới nhất trước, để ô tìm kiếm tìm lại được.
+    /// Chỉ nằm trong bộ nhớ: không ghi ra đĩa, thoát là mất.
+    pub recent_notices: std::collections::VecDeque<(u64, notchneik_core::app_notify::AppNotice)>,
 }
 
 impl AppState {
@@ -496,7 +503,15 @@ impl AppState {
             telemetry: Default::default(),
             recording: RecordingState::default(),
             recognize: RecognizeState::default(),
+            recent_notices: Default::default(),
         }
+    }
+
+    /// Nhớ một thông báo vừa đến, bỏ bớt cái cũ nhất khi đầy.
+    pub fn keep_notice(&mut self, n: notchneik_core::app_notify::AppNotice) {
+        let id = self.recent_notices.front().map_or(1, |(id, _)| id + 1);
+        self.recent_notices.push_front((id, n));
+        self.recent_notices.truncate(MAX_NOTICES);
     }
 
     pub fn cmd(&mut self, c: Command) {

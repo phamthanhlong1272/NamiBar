@@ -351,6 +351,7 @@ fn run_helper() -> i32 {
                     }
                     HelperToMain::Trigger { hide_notch }
                 }
+                HotkeyEvent::Search => return,
                 HotkeyEvent::Record(combo) => HelperToMain::Record { combo },
                 HotkeyEvent::Status { hide_state, with_state } => HelperToMain::Status { hide_state, with_state },
             };

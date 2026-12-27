@@ -30,7 +30,7 @@ use windows::Win32::UI::Accessibility::{
     UIA_TabItemControlTypeId, UIA_ValuePatternId,
 };
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow, PROPERTYKEY};
-use windows::Win32::UI::Shell::ShellExecuteW;
+use windows::Win32::UI::Shell::{ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems, ShellExecuteW};
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, EnumWindows, GetLastActivePopup, GetWindow, GetWindowLongPtrW, GetWindowTextW, GetWindowThreadProcessId,
     IsIconic, IsWindowVisible, SetForegroundWindow, ShowWindowAsync, ASFW_ANY, GWL_EXSTYLE, GW_OWNER, SW_RESTORE, SW_SHOWNORMAL,
@@ -103,6 +103,34 @@ pub fn open(path: &str) {
     if let Err(e) = spawned {
         IN_FLIGHT.fetch_sub(1, Ordering::SeqCst);
         crate::pwarn!("shell: open thread failed to start: {e}");
+    }
+}
+
+/// Mở thư mục chứa `path` trong Explorer và chọn sẵn nó, không chờ.
+pub fn reveal(path: &str) {
+    if !openable(path) {
+        crate::pwarn!("shell: reveal refused (not an absolute path)");
+        return;
+    }
+    let target = path.to_string();
+    let spawned = std::thread::Builder::new().name("notchneik-shell".into()).spawn(move || unsafe {
+        let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).is_ok();
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+        let item = ILCreateFromPathW(&HSTRING::from(target.as_str()));
+        if item.is_null() {
+            crate::pwarn!("shell: reveal refused (not found)");
+        } else {
+            if let Err(e) = SHOpenFolderAndSelectItems(item, None, 0) {
+                crate::pwarn!("shell: reveal failed ({e})");
+            }
+            ILFree(Some(item));
+        }
+        if com {
+            CoUninitialize();
+        }
+    });
+    if let Err(e) = spawned {
+        crate::pwarn!("shell: reveal thread failed to start: {e}");
     }
 }
 
@@ -550,6 +578,17 @@ unsafe fn window_app_id(hwnd: HWND) -> Option<String> {
     let store: IPropertyStore = SHGetPropertyStoreForWindow(hwnd).ok()?;
     let id = store.GetValue(&PKEY_APP_ID).ok()?.to_string();
     (!id.is_empty()).then_some(id)
+}
+
+/// Dấu thập phân đang đặt trong Windows, để số chép ra dán vào Excel là số.
+pub fn decimal_sign() -> char {
+    use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_SDECIMAL};
+    let mut buf = [0u16; 8];
+    let n = unsafe { GetLocaleInfoEx(windows::core::PCWSTR::null(), LOCALE_SDECIMAL, Some(&mut buf)) };
+    match n {
+        2.. => char::from_u32(buf[0] as u32).unwrap_or('.'),
+        _ => '.',
+    }
 }
 
 #[cfg(test)]

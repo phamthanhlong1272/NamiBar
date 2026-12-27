@@ -155,6 +155,7 @@ fn office_buttons_dispatch_one_action_and_respect_disabled_pages() {
         ("office.history", Command::SetPage(PageKind::Clipboard)),
         ("office.shelf", Command::SetPage(PageKind::Shelf)),
         ("office.capture", Command::StartCapture),
+        ("office.search", Command::SetPage(PageKind::Search)),
     ] {
         let id = wid(key);
         let p = hits.iter().find(|h| h.id == id).unwrap().rect.center();
@@ -621,6 +622,114 @@ fn switch_animation_moves_in_the_middle_and_comes_to_rest() {
         gfx.end().unwrap();
     }
     assert!(intermediate);
+}
+
+#[test]
+fn search_page_asks_first_then_finds_opens_and_reveals() {
+    use crate::commands::SearchCmd;
+    use crate::services::search::{Kind, Query, Row, Shape, Status, Update};
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    st.page = PageKind::Search;
+    let mut input = Input::default();
+    let hits = render(&mut st, &mut input, false, 2, "search-welcome");
+    assert!(hits.iter().any(|h| h.id == wid("search.field")));
+    // Chưa bật tìm tệp: vẫn tìm được trong NamiBar, và không gửi gì cho bộ máy.
+    let now = st.local;
+    st.store.todo.add("Gửi báo giá cho khách", None, now);
+    st.store.notes.add("Mẫu báo giá: cộng VAT 10%".into(), 9000);
+    st.clips.add("Báo giá quý IV đã duyệt", 9400);
+    st.ui.search.query = "bao gia".into();
+    render(&mut st, &mut input, false, 2, "search-mine");
+    assert!(st.cmds.is_empty());
+    st.ui.search.query = "250 km in miles".into();
+    render(&mut st, &mut input, false, 2, "search-answer");
+    st.ui.search.query.clear();
+    input.clicked = Some((wid("search.enable"), MouseButton::Left));
+    render(&mut st, &mut input, false, 1, "");
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Search(SearchCmd::Enable)]);
+
+    st.settings.search.enabled = true;
+    st.ui.search.show_all();
+    st.ui.search.focus = true;
+    st.ui.search.receive(Update::Status(Status {
+        busy: true,
+        entries: 48213,
+        pending: 0,
+    }));
+    render(&mut st, &mut input, false, 2, "search-empty");
+    assert_eq!(input.focused, Some(wid("search.field")));
+    st.cmds.clear();
+    let ask = Query {
+        text: "bao gia".into(),
+        kind: Kind::All,
+    };
+    input.keys = "bao gia".chars().map(crate::ui::KeyInput::Char).collect();
+    render(&mut st, &mut input, false, 1, "");
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Search(SearchCmd::Query(ask.clone()))]);
+    let row = |id: u64, name: &str, dir: &str, shape: Shape, snippet: Option<&str>| Row {
+        id,
+        name: name.into(),
+        dir: dir.into(),
+        path: format!(r"{dir}\{name}"),
+        shape,
+        snippet: snippet.map(str::to_string),
+    };
+    st.ui.search.receive(Update::Status(Status {
+        busy: false,
+        entries: 186420,
+        pending: 0,
+    }));
+    st.ui.search.receive(Update::Results {
+        query: ask,
+        rows: vec![
+            row(1, "Báo giá", r"D:\Công việc", Shape::Folder, None),
+            row(2, "Báo giá quý IV.xlsx", r"D:\Công việc\Báo giá", Shape::File, None),
+            row(3, "Bao gia van phong pham.png", r"C:\Users\Nami\Downloads", Shape::Image, None),
+            row(4, "Báo Giá Nhanh", r"C:\ProgramData", Shape::App, None),
+            row(
+                5,
+                "Biên bản họp 12-12.docx",
+                r"C:\Users\Nami\Documents",
+                Shape::File,
+                Some("… thống nhất gửi báo giá cho khách trước thứ Sáu, kèm bảng khối lượng …"),
+            ),
+            row(6, "Mẫu báo giá cũ.docx", r"D:\Lưu trữ", Shape::File, None),
+        ],
+        total: 6,
+        corrected: false,
+    });
+    let hits = render(&mut st, &mut input, false, 1, "");
+    let second = hits.iter().find(|h| h.id == wid_n("search.row", 2)).unwrap().rect;
+    input.mouse = Some(second.center());
+    let hits = render(&mut st, &mut input, false, 2, "search-results");
+    render(&mut st, &mut input, true, 2, "search-light");
+    // Hai mục của NamiBar đứng trên, rồi tới tệp.
+    let y = |id| hits.iter().find(|h| h.id == id).unwrap().rect.y;
+    let mine: Vec<f32> = [3u64 << 56 | 1, 4 << 56 | 1, 5 << 56 | 1]
+        .iter()
+        .filter_map(|k| hits.iter().find(|h| h.id == wid_n("search.mine", *k)))
+        .map(|h| h.rect.y)
+        .collect();
+    assert_eq!(mine.len(), 2);
+    assert!(mine.iter().all(|m| *m < y(wid_n("search.row", 1))));
+    assert!(st.cmds.is_empty());
+    // Nút nằm trên dòng: bấm nút không được mở luôn tệp.
+    let reveal = wid_n("search.reveal", 2);
+    let p = hits.iter().find(|h| h.id == reveal).unwrap().rect.center();
+    assert_eq!(hits.iter().rev().find(|h| h.rect.contains(p)).unwrap().id, reveal);
+    input.clicked = Some((reveal, MouseButton::Left));
+    render(&mut st, &mut input, false, 1, "");
+    let path = r"D:\Công việc\Báo giá\Báo giá quý IV.xlsx".to_string();
+    assert_eq!(
+        std::mem::take(&mut st.cmds),
+        [Command::Search(SearchCmd::Reveal { id: 2, path: path.clone() })]
+    );
+    // Hai mục của NamiBar, "Báo giá", rồi tới bảng tính.
+    use crate::ui::KeyInput::{Down, Enter};
+    input.keys = vec![Down, Down, Down, Enter];
+    render(&mut st, &mut input, false, 1, "");
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Search(SearchCmd::Open { id: 2, path })]);
 }
 
 #[test]

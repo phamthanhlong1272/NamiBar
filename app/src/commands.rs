@@ -187,6 +187,7 @@ pub enum Command {
     /// Bảng AI.
     Agents(AgentCmd),
     Shelf(ShelfCmd),
+    Search(SearchCmd),
     /// Mở trình lập kế hoạch, kèm tác vụ này trong trình chỉnh sửa nếu có.
     OpenPlanner(Option<u64>),
     /// Mở cửa sổ cài đặt (nút bánh răng ở tiêu đề; D106).
@@ -200,6 +201,21 @@ pub enum Command {
     /// Bảng Công cụ trên Trang chủ.
     Tool(ToolCmd),
     Quit,
+}
+
+/// Các lệnh của trang Tìm kiếm.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SearchCmd {
+    /// Bật tìm kiếm và bắt đầu lập danh sách tệp.
+    Enable,
+    /// Tìm chữ này trong nhóm này.
+    Query(crate::services::search::Query),
+    /// Mở tệp, thư mục hoặc ứng dụng.
+    Open { id: u64, path: String },
+    /// Mở thư mục chứa và chọn sẵn tệp.
+    Reveal { id: u64, path: String },
+    /// Đưa tệp lên Kệ tệp.
+    ToShelf(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

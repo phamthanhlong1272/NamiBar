@@ -1,6 +1,7 @@
 //! Áp dụng cài đặt và thực thi các lệnh trang.
 
 use super::*;
+use crate::commands::SearchCmd;
 
 impl App {
     pub(super) fn apply_settings(&mut self, new: Settings) {
@@ -87,7 +88,17 @@ impl App {
         if !self.rest_env {
             self.rest_after = new.mascot_after_s as f64;
         }
+        let find = |s: &Settings| s.search.enabled && s.pages.search;
+        if find(&old) != find(&new) {
+            self.st.ui.search = Default::default();
+        }
+        if old.pages.search != new.pages.search {
+            services::hotkey::set_search(new.pages.search);
+        }
         if let Some(s) = self.services.as_mut() {
+            if old.search.enabled && !new.search.enabled {
+                s.search(services::search::Req::Forget);
+            }
             let n = needs(&new);
             s.reconcile(&n, &self.sink);
             s.set_lyrics_options(n.lyrics, new.lyrics_sponsorblock, new.lyrics_netease);
@@ -713,6 +724,10 @@ impl App {
                 self.st.ui.clipboard.reset_filter();
                 self.st.ui.sessions.leave();
             }
+            if self.st.page == PageKind::Search {
+                self.leave_search();
+            }
+            self.st.ui.search.focus = p == PageKind::Search;
             self.st.page = p;
             // Đi kèm lần lưu kế tiếp hoặc lúc thoát: chuyển trang không ghi lại
             // `data.json` ngay lập tức (O16). Không lưu tab tạm thời `Recorder`.
@@ -727,6 +742,41 @@ impl App {
         }
         if p == PageKind::Devices {
             self.maybe_refresh_devices();
+        }
+    }
+
+    fn search_cmd(&mut self, c: SearchCmd) {
+        use services::search::Req;
+        let tell = |app: &Self, req: Req| {
+            if let Some(s) = &app.services {
+                s.search(req);
+            }
+        };
+        match c {
+            SearchCmd::Enable => {
+                let mut s = self.st.settings.clone();
+                s.search.enabled = true;
+                self.apply_settings(s);
+                self.st.ui.search.show_all();
+                self.st.ui.search.focus = true;
+            }
+            SearchCmd::Query(q) => tell(self, Req::Query(q)),
+            SearchCmd::Open { id, path } => {
+                tell(self, Req::Used(id));
+                shell::open(&path);
+                self.collapse();
+            }
+            SearchCmd::Reveal { id, path } => {
+                tell(self, Req::Used(id));
+                shell::reveal(&path);
+                self.collapse();
+            }
+            SearchCmd::ToShelf(path) => {
+                if self.st.store.shelf.add(&[path], clock::local_now()) > 0 {
+                    self.refresh_shelf();
+                    self.store_changed();
+                }
+            }
         }
     }
 
@@ -862,6 +912,7 @@ impl App {
                 Command::Assist(c) => self.assist_cmd(c),
                 Command::Agents(c) => self.agents_cmd(c),
                 Command::Shelf(c) => self.shelf_cmd(c),
+                Command::Search(c) => self.search_cmd(c),
                 Command::OpenPlanner(task) => self.open_planner(task),
                 Command::OpenSettings => {
                     // Từ biểu tượng bánh răng: đóng notch và mở cửa sổ cài đặt.

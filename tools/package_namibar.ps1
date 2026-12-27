@@ -17,6 +17,7 @@ try {
     $files = [ordered]@{
         'NamiBar.exe' = $binary.FullName
         'LICENSE.txt' = 'LICENSE'
+        'THIRD-PARTY-NOTICES.txt' = 'THIRD-PARTY-NOTICES.txt'
         'NAMIBAR.md' = 'NAMIBAR.md'
     }
     foreach ($picture in 'office', 'clipboard', 'compact', 'controls', 'controls-bottom', 'sessions') {

@@ -238,6 +238,7 @@ fn page_icon(p: PageKind) -> Icon {
         PageKind::Devices => Icon::Battery,
         PageKind::Clipboard => Icon::Clipboard,
         PageKind::Dashboard => Icon::Grid,
+        PageKind::Search => Icon::Search,
         PageKind::Recorder => Icon::Video,
     }
 }
@@ -766,6 +767,7 @@ mod tests {
             TAB_ICON_W,
             TAB_ICON_W,
             TAB_ICON_W,
+            TAB_ICON_W,
         ];
         let bar = tab_bar_layout(dots_x(PAGE_W), TAB_BAR_Y, &widths);
         assert_eq!(bar.tabs.len(), PageKind::ALL.len());
@@ -786,10 +788,12 @@ mod tests {
         assert!(bridge.x <= bar.rec.x && bridge.right() >= bar.dock.right());
         assert!(bar.rec.right() <= bar.dock.x - PIN_GAP + 1e-3);
         assert!((bar.rec.w - bar.rec.h).abs() < 1e-3);
-        assert!(bar.rec.x >= 10.0, "rec fits within PAGE_W: {:?}", bar.rec);
+        // Bật đủ mọi trang: nút quay và nút ghim nhô khỏi trang một chút nhưng vẫn trong cửa sổ.
+        let room = crate::island::MAX_SHOULDER;
+        assert!(bar.rec.x >= -room, "rec fits within the window: {:?}", bar.rec);
         assert!(bar.pin.x >= bar.dock.right() + PIN_GAP - 1e-3);
         assert!((bar.pin.w - bar.pin.h).abs() < 1e-3);
-        assert!(bar.pin.right() <= PAGE_W - 10.0, "pin fits within PAGE_W: {:?}", bar.pin);
+        assert!(bar.pin.right() <= PAGE_W + room, "pin fits within the window: {:?}", bar.pin);
         assert!(bridge.right() >= bar.pin.right());
         assert!(bar.divider_x > bar.tabs.last().unwrap().right());
         assert!(bar.gear.x > bar.divider_x);
