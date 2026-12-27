@@ -41,12 +41,16 @@ impl App {
                 if self.over_stale_mask(p) {
                     // Con trỏ nằm trên phần mặt nạ cũ mà đường viền đã rời khỏi:
                     // không còn nằm trên notch nữa.
-                    if self.hovering {
+                    if self.hovering && !self.keeps_open(p) {
                         self.pointer_left();
                     }
                     return Some(LRESULT(0));
                 }
                 self.input.mouse = Some(p);
+                if self.hovering && self.expanded {
+                    // An ignored `WM_MOUSELEAVE` cancelled the tracking request.
+                    self.track_leave();
+                }
                 if !self.hovering && !is_real_move(p, self.peek_end_at) {
                     // Thông điệp Windows gửi lại sau khi thông báo kết thúc mà
                     // con trỏ không hề di chuyển: không tính là đi vào (D78).
@@ -91,6 +95,14 @@ impl App {
                 Some(LRESULT(0))
             }
             WM_MOUSELEAVE => {
+                if self.expanded && self.hovering && self.cursor_over_notch() {
+                    // The mask moved away while the outline changed size, not the pointer.
+                    // The leave watchdog closes the bar once the pointer really goes.
+                    self.input.mouse = None;
+                    self.sync_leave_check_timer();
+                    self.request_frame();
+                    return Some(LRESULT(0));
+                }
                 self.pointer_left();
                 Some(LRESULT(0))
             }
@@ -234,7 +246,7 @@ impl App {
                         SetTimer(self.hwnd, TIMER_EMPTY_CLICK, EMPTY_CLICK_MS, None);
                     }
                 }
-                if !self.hovering_inside(p) {
+                if !self.hovering_inside(p) && !self.keeps_open(p) {
                     self.input.mouse = None;
                     if self.hovering {
                         self.pointer_left();
@@ -898,6 +910,14 @@ impl App {
                 }
                 self.try_add_tray();
             }
+            TIMER_TRIM => {
+                unsafe {
+                    let _ = KillTimer(self.hwnd, TIMER_TRIM);
+                }
+                if !self.expanded {
+                    window::trim_memory();
+                }
+            }
             TIMER_GPU_IDLE => {
                 unsafe {
                     let _ = KillTimer(self.hwnd, TIMER_GPU_IDLE);
@@ -921,7 +941,7 @@ impl App {
         // Việc lưu dữ liệu không làm đổi gì trên màn hình: không cần vẽ khung hình (O32).
         if !matches!(
             id,
-            TIMER_SAVE | TIMER_SAVE_SETTINGS | TIMER_WAKE | TIMER_SERVICES | TIMER_UPDATE_CHECK | TIMER_CAPTURE_DELAY
+            TIMER_SAVE | TIMER_SAVE_SETTINGS | TIMER_WAKE | TIMER_SERVICES | TIMER_UPDATE_CHECK | TIMER_CAPTURE_DELAY | TIMER_TRIM
         ) {
             self.request_frame();
         }
