@@ -9,6 +9,7 @@ pub mod money_words;
 pub mod notes;
 pub mod pomodoro;
 pub mod recur;
+pub mod sheets;
 pub mod shelf;
 pub mod text_tools;
 pub mod todo;

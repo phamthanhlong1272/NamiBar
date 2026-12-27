@@ -151,7 +151,28 @@ pub enum Command {
     ClosePlanner,
     /// Ghim hoặc bỏ ghim notch để giữ luôn mở.
     TogglePin,
+    /// Bảng Công cụ trên Trang chủ.
+    Tool(ToolCmd),
     Quit,
+}
+
+/// Các thao tác của bảng Công cụ.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ToolCmd {
+    /// Chọn tệp để đổi bằng hộp thoại của Windows.
+    Pick,
+    /// Lấy các tệp đang ở trên Kệ.
+    FromShelf,
+    /// Đổi các tệp đã chọn sang định dạng này.
+    Start(notchneik_core::convert::To),
+    Stop,
+    /// Mở tệp kết quả hoặc thư mục chứa nó.
+    Open(String),
+    Copy(String),
+    CopyAnswer(notchneik_core::calc::Value),
+    FetchRates,
+    /// Giữ máy và màn hình không tự tắt cho tới khi bấm lại hoặc thoát.
+    KeepAwake(bool),
 }
 
 /// Các thao tác cho Ghi chú nhanh & Bookmarks.

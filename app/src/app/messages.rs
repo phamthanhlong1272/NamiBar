@@ -1142,6 +1142,11 @@ impl App {
                     self.set_page(next);
                 }
             }
+            AppEvent::Convert(news) => self.convert_news(news),
+            AppEvent::Rates(found) => {
+                self.st.ui.tools.rates_result(found.is_some());
+                self.st.rates = found.or_else(|| self.st.rates.take());
+            }
             AppEvent::RecordFolderPicked(dir) => {
                 let mut next = self.st.settings.clone();
                 next.capture.record_save_dir = dir;

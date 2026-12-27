@@ -91,6 +91,10 @@ pub enum AppEvent {
     },
     /// Trạng thái kiểm tra / tải bản cập nhật từ GitHub.
     Update(notchneik_core::updater::UpdateStatus),
+    /// Đổi tệp (bảng Công cụ): tệp vừa chọn, tiến độ, kết quả.
+    Convert(crate::services::convert::News),
+    /// Tỷ giá vừa tải, hoặc `None` nếu không tải được.
+    Rates(Option<crate::services::rates::RatesInfo>),
     /// Yêu cầu bắt đầu chụp màn hình (`hide_notch = true` ẩn tạm Notch trước khi chụp).
     StartCapture {
         hide_notch: bool,

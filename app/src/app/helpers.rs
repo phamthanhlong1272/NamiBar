@@ -452,7 +452,10 @@ const APP_NOTICE_PEEK_S: f64 = 4.5;
 pub(super) fn peek_secs(kind: &PeekKind) -> f64 {
     if is_reminder(kind) {
         PEEK_S
-    } else if matches!(kind, PeekKind::AppNotice { .. } | PeekKind::Capture | PeekKind::Memory { .. }) {
+    } else if matches!(
+        kind,
+        PeekKind::AppNotice { .. } | PeekKind::Capture | PeekKind::Memory { .. } | PeekKind::ToolDone { .. }
+    ) {
         APP_NOTICE_PEEK_S
     } else {
         SYSTEM_PEEK_S
@@ -471,6 +474,7 @@ pub(super) fn system_log_name(kind: &PeekKind) -> &'static str {
         PeekKind::Network { online: true, .. } => "network back",
         PeekKind::AppNotice { .. } => "app notice",
         PeekKind::Launched(_) => "app opened",
+        PeekKind::ToolDone { .. } => "tool done",
         PeekKind::Memory { .. } => "high memory",
         PeekKind::Capture => "screen capture",
         PeekKind::Water => "water",
@@ -487,7 +491,7 @@ pub(super) fn is_reminder(kind: &PeekKind) -> bool {
 /// Trang sẽ mở khi nhấp vào thông báo ở vùng ngoài các nút bấm.
 pub(super) fn peek_page(kind: &PeekKind) -> Option<PageKind> {
     match kind {
-        PeekKind::Memory { .. } => Some(PageKind::Dashboard),
+        PeekKind::Memory { .. } | PeekKind::ToolDone { .. } => Some(PageKind::Dashboard),
         PeekKind::Water => Some(PageKind::Water),
         PeekKind::Task(_) => Some(PageKind::Todo),
         PeekKind::DeviceConnected { .. } => Some(PageKind::Devices),
@@ -653,7 +657,7 @@ pub(super) fn system_peek_allowed(k: &PeekKind, s: &Settings) -> bool {
         PeekKind::Capture => s.huds.copied,
         PeekKind::Water => s.pages.water && s.water.reminders,
         PeekKind::Task(_) => s.pages.todo && s.todo.alerts,
-        PeekKind::AskAutostart => true,
+        PeekKind::AskAutostart | PeekKind::ToolDone { .. } => true,
     }
 }
 

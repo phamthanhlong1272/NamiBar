@@ -8,11 +8,22 @@ use windows::core::PCWSTR;
 use windows::Win32::Foundation::SYSTEMTIME;
 use windows::Win32::Globalization::{
     GetDateFormatEx, GetLocaleInfoEx, GetTimeFormatEx, GetUserDefaultLocaleName, DATE_AUTOLAYOUT, DATE_SHORTDATE, ENUM_DATE_FORMATS_FLAGS,
-    LOCALE_SMONTHDAY, TIME_FORMAT_FLAGS, TIME_NOSECONDS,
+    LOCALE_SDECIMAL, LOCALE_SMONTHDAY, TIME_FORMAT_FLAGS, TIME_NOSECONDS,
 };
 
 /// `LOCALE_NAME_USER_DEFAULT` là con trỏ null: locale của người dùng.
 const USER_LOCALE: PCWSTR = PCWSTR::null();
+
+/// Dấu thập phân đặt trong Windows: Excel đọc số được dán theo dấu này.
+pub fn decimal_separator() -> char {
+    let mut text = [0u16; 4];
+    let n = unsafe { GetLocaleInfoEx(USER_LOCALE, LOCALE_SDECIMAL, Some(&mut text)) };
+    (n > 1)
+        .then(|| char::from_u32(u32::from(text[0])))
+        .flatten()
+        .filter(|c| !c.is_control())
+        .unwrap_or('.')
+}
 
 thread_local! {
     /// Ngôn ngữ trong locale của người dùng Windows (chỉ đọc một lần).

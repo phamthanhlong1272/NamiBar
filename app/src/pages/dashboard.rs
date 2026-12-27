@@ -123,6 +123,10 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         super::controls::draw(ui, st, body);
         return;
     }
+    if st.ui.tools.open {
+        super::tools::draw(ui, st, body);
+        return;
+    }
     if !st.ui.dashboard.widgets {
         super::office::draw(ui, st, body);
         return;

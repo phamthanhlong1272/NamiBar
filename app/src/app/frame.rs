@@ -1088,7 +1088,7 @@ impl App {
                     self.sync_clip_images();
                     pdebug!("clipboard: added");
                     self.offer_hud(HudKind::Copied { image: false });
-                    if self.expanded && (self.st.page == PageKind::Clipboard || self.st.ui.controls.open) {
+                    if self.expanded && (self.st.page == PageKind::Clipboard || self.st.ui.controls.open || self.st.ui.tools.open) {
                         self.request_frame();
                     }
                 }
@@ -1107,7 +1107,7 @@ impl App {
                     if self.peek != Some(PeekKind::Capture) {
                         self.offer_hud(HudKind::Copied { image: true });
                     }
-                    if self.expanded && (self.st.page == PageKind::Clipboard || self.st.ui.controls.open) {
+                    if self.expanded && (self.st.page == PageKind::Clipboard || self.st.ui.controls.open || self.st.ui.tools.open) {
                         self.request_frame();
                     }
                 }

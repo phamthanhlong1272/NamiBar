@@ -143,6 +143,7 @@ pub fn system_peek_text(kind: &PeekKind) -> (String, String) {
     let pct = |p: &Option<u8>| p.map(notchneik_core::i18n::percent).unwrap_or_default();
     let (title, sub) = match kind {
         PeekKind::Launched(app) => (app.clone(), notchneik_core::t!("App opened", "Đã mở ứng dụng").into()),
+        PeekKind::ToolDone { title, detail, .. } => (title.clone(), detail.clone()),
         PeekKind::Memory { percent, free_mb } => (
             notchneik_core::tf!("High memory use · {percent}%", "RAM đang dùng {percent}%"),
             notchneik_core::tf!("{free_mb} MB free · View system", "Còn {free_mb} MB · Xem hệ thống"),
@@ -184,6 +185,16 @@ pub fn draw_system_peek(ui: &mut Ui, body: Rect, kind: &PeekKind) {
             let k = ui.motion(wid("peek.launch"), 1.0, 0.0, true);
             ui.c.fill_circle(icon_c, 17.0 * k, palette::AURORA_SKY.with_alpha(0.16));
             ui.c.icon(Icon::Grid, Rect::from_center(icon_c, 17.0 * k, 17.0 * k), palette::AURORA_SKY);
+        }
+        PeekKind::ToolDone { ok, .. } => {
+            title_w = 236.0;
+            let (icon, tint) = if *ok {
+                (Icon::Check, palette::GREEN)
+            } else {
+                (Icon::Info, palette::ORANGE)
+            };
+            ui.c.fill_circle(icon_c, 16.0, tint.with_alpha(0.18));
+            ui.c.icon(icon, Rect::from_center(icon_c, 17.0, 17.0), tint);
         }
         PeekKind::Memory { percent, .. } => {
             title_w = 235.0;

@@ -37,6 +37,12 @@ pub enum Mode {
 #[derive(Clone, Debug, PartialEq)]
 pub enum PeekKind {
     Launched(String),
+    /// Một việc của bảng Công cụ vừa xong khi thanh đang đóng.
+    ToolDone {
+        title: String,
+        detail: String,
+        ok: bool,
+    },
     Memory {
         percent: u8,
         free_mb: u32,
@@ -335,6 +341,7 @@ pub struct PageUiState {
     pub sessions: crate::pages::sessions::SessionUi,
     pub controls: crate::pages::controls::Controls,
     pub dashboard: crate::pages::dashboard::DashboardUi,
+    pub tools: crate::pages::tools::ToolsUi,
 }
 
 pub struct AppState {
@@ -406,6 +413,8 @@ pub struct AppState {
     pub capture_helper_state: crate::services::capture_helper::CaptureHelperState,
     /// Dữ liệu Thời tiết mới nhất (Open-Meteo).
     pub weather: Option<notchneik_core::weather::WeatherInfo>,
+    /// Tỷ giá đã tải cho sổ tính, nếu có.
+    pub rates: Option<crate::services::rates::RatesInfo>,
     /// Số liệu giám sát hệ thống mới nhất (CPU/RAM/GPU/Mạng).
     pub telemetry: notchneik_core::telemetry::TelemetrySnapshot,
     /// Trạng thái quay GIF màn hình (hiện viên thuốc ghi hình trên Notch đóng).
@@ -465,6 +474,7 @@ impl AppState {
             ocr_download: None,
             capture_helper_state: crate::services::capture_helper::CaptureHelperState::Off,
             weather: None,
+            rates: None,
             telemetry: Default::default(),
             recording: RecordingState::default(),
             recognize: RecognizeState::default(),

@@ -825,6 +825,7 @@ impl App {
                 Command::CopyText(txt) => {
                     services::clipboard::set_text(self.hwnd, &txt);
                 }
+                Command::Tool(c) => self.tool_cmd(c),
                 Command::OpenUrl(url) => {
                     shell::open_url(&url);
                 }

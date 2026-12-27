@@ -715,6 +715,7 @@ impl App {
         let gfx = Gfx::new(monitor.dpi as f32 * settings.scale, hwnd)?;
         let rest_after = settings.mascot_after_s as f64;
         let mut st = AppState::new(settings, store);
+        st.rates = services::rates::cached();
         if st.settings.keep_clipboard {
             let (clips, images) = load_clips_with_images();
             st.clips = clips;
@@ -1056,6 +1057,7 @@ impl App {
     pub(super) fn quit(&mut self, code: i32) {
         self.exit_code = code;
         self.clock.set_active(false);
+        services::convert::end();
         unsafe { PostQuitMessage(code) };
     }
 
@@ -1239,5 +1241,6 @@ mod messages;
 mod placement;
 #[cfg(test)]
 mod tests;
+mod tools;
 
 use helpers::*;
