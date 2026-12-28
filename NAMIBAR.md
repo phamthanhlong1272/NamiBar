@@ -104,11 +104,13 @@ Bấm **Công cụ** ở chân Trang chủ. Không mục nào chạy nền khi c
 - **Sổ tính**: mỗi dòng một phép tính, kết quả hiện bên phải, bấm vào để chép. Đặt tên rồi dùng lại ở dòng sau, ví dụ `đơn giá = 250000` rồi `đơn giá * 12`. Đổi đơn vị bằng `250 km sang dặm`. Nút **Chép chữ** đọc số tiền thành chữ. Dấu cộng mở sổ mới, tối đa sáu sổ, mỗi sổ 40 dòng, được lưu trên máy. Tỷ giá chỉ tải từ [Exchange Rate API](https://www.exchangerate-api.com) khi bấm **Lấy tỷ giá mới** và chỉ để tham khảo.
 - **Sửa chữ**: chép một đoạn bằng Ctrl+C rồi chọn cách sửa, như đổi hoa thường, bỏ dấu, gộp một dòng hoặc bỏ dòng trùng. Kết quả được chép sẵn để dán. Hai nút **Dịch** mở Google Dịch trên trình duyệt với đoạn chữ đó, nên đoạn chữ được gửi tới Google. Đoạn quá dài thì nhấn Ctrl+V vào trang vừa mở.
 - **Ghi âm**: ghi micro ra tệp M4A trong thư mục lưu video quay. Bật **Thu cả tiếng trên máy** khi họp trực tuyến. Trong lúc ghi, chấm đỏ trên thanh dùng để tạm dừng, lưu hoặc hủy.
-- **Thêm**: bốn công cụ nhỏ dưới đây.
+- **Thêm**: sáu công cụ nhỏ dưới đây.
   - **Giữ máy thức**: màn hình và máy không tự tắt cho tới khi tắt mục này hoặc thoát NamiBar.
   - **Dán lần lượt**: bật lên, chép lần lượt từng ô hoặc đoạn chữ, rồi mỗi lần **Ctrl+V** sẽ dán một mục theo đúng thứ tự đã chép. Dán hết thì tự tắt. **Bỏ qua** bỏ mục sắp dán. Chỉ nhận chữ, tối đa 200 mục, không ghi ra đĩa. Dán bằng chuột phải thì hàng không chuyển sang mục kế.
   - **Gõ tắt**: gõ chữ tắt rồi dấu cách để ra cả đoạn văn mẫu, ví dụ `;tk`. Tối đa 50 mục, mỗi mục 1.000 ký tự. NamiBar từ chối chữ tắt mà bộ gõ Telex hoặc VNI sẽ biến đổi. Phím chỉ được theo dõi khi mục này đang bật, và không có gì đã gõ được lưu lại. Phần mềm diệt virus có thể hỏi về việc theo dõi phím.
   - **Lấy mã màu**: bấm một điểm trên màn hình để chép mã `#RRGGBB`. Phím mũi tên nhích từng điểm ảnh, Esc để hủy.
+  - **Sắp xếp tệp**: đưa các tệp lẻ trong Tải xuống, Màn hình nền, Tài liệu hoặc thư mục tự chọn vào thư mục con theo loại, theo tháng sửa cuối, hoặc cả hai. Xem trước rồi mới bấm. Thư mục con, lối tắt, tệp ẩn và tệp đang tải dở giữ nguyên. Tệp trùng tên được thêm số, không ghi đè. **Hoàn tác** trả lại lượt gần nhất, cho tới khi thoát NamiBar. Thư mục của Windows và phần mềm bị từ chối.
+  - **Chặn xao nhãng**: trong pha tập trung của Pomodoro, ứng dụng đã chọn tự thu nhỏ khi mở lên, không bị đóng. Thông báo có nút **Dùng 5 phút**. Ứng dụng Store chạy trong khung chung của Windows và ứng dụng chạy bằng quyền quản trị viên không chặn được.
 
 Dán lần lượt và Gõ tắt không hoạt động trong ứng dụng chạy bằng quyền quản trị viên, vì Windows chặn.
 
@@ -173,3 +175,8 @@ NamiBar lưu thiết lập, công việc và ghi chú trong `%APPDATA%\NamiBar`.
 Nếu thấy hai thanh cùng hiện, hãy thoát thanh còn lại ở khay hệ thống. NamiBar không tự tắt MuBar hay NotchNeik. Bản này không lấy bản cập nhật từ kho gốc.
 
 Mã nền là [NotchNeik v2.2.3](https://github.com/toolbykien/NotchNeik/tree/v2.2.3) phát hành theo [MIT](https://github.com/toolbykien/NotchNeik/blob/v2.2.3/LICENSE). NamiBar dùng bộ vẽ Windows của dự án, không cần trình giả lập Android. Phần đổi tệp và máy tính dựa trên [PixelPerch](https://github.com/Rover1218/PixelPerch) (MIT). Cú pháp lệnh `notify` và cách đọc pin AirPods theo [QNotch](https://github.com/Somafet/qnotch) (MIT). Giao thức tai nghe Sony theo [Earshot](https://github.com/HellzYeahh/earshot) và [SonyHeadphonesClient](https://github.com/mos9527/SonyHeadphonesClient) (đều MIT). Ảnh minh họa được kết xuất từ mã giao diện bằng Direct2D với dữ liệu mẫu và nền cố định.
+
+## Thông báo và toàn màn hình
+
+- **Trả lời trên thông báo**: nút chuông ở Trang chủ mở danh sách thông báo gần đây. Thông báo có kèm ô trả lời của Windows thì trả lời được ngay tại đó. Ứng dụng không cho trả lời từ bên ngoài sẽ được báo rõ và chữ vừa gõ vẫn còn. Danh sách chỉ nằm trong RAM, nội dung không ghi vào nhật ký.
+- **Gọi ra từ mép màn hình**: khi thanh đang ẩn vì ứng dụng toàn màn hình, để chuột nằm yên 0,3 giây ở mép có thanh thì thanh hiện ra, rời chuột thì ẩn lại. Tắt ở Cài đặt, Giao diện, Ẩn notch. Trò chơi chiếm độc quyền màn hình thì không hiện được.

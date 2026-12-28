@@ -81,7 +81,8 @@ impl OptionKey {
     }
 }
 
-pub fn notice(s: &Settings, app: String, title: String, body: String) -> PeekKind {
+pub fn notice(s: &Settings, id: u64, n: notchneik_core::app_notify::AppNotice) -> PeekKind {
+    let (app, title, body) = (n.app, n.title, n.body);
     let show = s.notices.show_message;
     PeekKind::AppNotice {
         app: if s.notices.show_app { app } else { String::new() },
@@ -91,6 +92,8 @@ pub fn notice(s: &Settings, app: String, title: String, body: String) -> PeekKin
             t!("New notification", "Có thông báo mới").into()
         },
         body: if show { body } else { String::new() },
+        id,
+        reply: n.reply.is_some(),
     }
 }
 
@@ -273,9 +276,13 @@ pub(super) fn draw(ui: &mut Ui, st: &mut AppState, x: f32, mut y: f32, w: f32) -
     ) {
         st.ui.controls.sample = Some(notice(
             &st.settings,
-            t!("Calendar", "Lịch").into(),
-            t!("Team meeting", "Họp nhóm").into(),
-            t!("Starts in 10 minutes", "Bắt đầu sau 10 phút").into(),
+            0,
+            notchneik_core::app_notify::AppNotice {
+                app: t!("Calendar", "Lịch").into(),
+                title: t!("Team meeting", "Họp nhóm").into(),
+                body: t!("Starts in 10 minutes", "Bắt đầu sau 10 phút").into(),
+                ..Default::default()
+            },
         ));
     }
     y += 55.0;
@@ -417,7 +424,16 @@ mod tests {
         let mut s = crate::app::office_defaults();
         OptionKey::App.apply(&mut s);
         OptionKey::Message.apply(&mut s);
-        let peek = notice(&s, "PrivateApp".into(), "PrivateName".into(), "PrivateBody".into());
+        let peek = notice(
+            &s,
+            1,
+            notchneik_core::app_notify::AppNotice {
+                app: "PrivateApp".into(),
+                title: "PrivateName".into(),
+                body: "PrivateBody".into(),
+                ..Default::default()
+            },
+        );
         assert!(!format!("{peek:?}").contains("Private"));
         assert!(!s.notices.app_notifications);
     }

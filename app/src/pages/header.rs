@@ -308,11 +308,16 @@ pub fn draw_status(ui: &mut Ui, st: &mut AppState, body: Rect) {
     } else {
         status_shift(body.w)
     };
+    // Nhường chỗ cho nút chuông của Trang chủ.
+    let bell = page == PageKind::Dashboard && st.settings.notices.app_notifications && !st.ui.notices.open;
+    // Có vòng pin thiết bị thì bên trái hết chỗ: bỏ ngày thay vì đè lên tên.
+    let time_only = bell && bar.is_some();
+    let shift = shift - if bell && !time_only { 36.0 } else { 0.0 };
     draw_battery_ring(ui, &st.power, Point::new(body.x + shift + BATTERY_X, cy));
     if let Some(bar) = bar {
         draw_device_rings(ui, st, &bar, Point::new(body.x + shift, body.y));
     }
-    let date = winfmt::date_short(&st.local);
+    let date = if time_only { String::new() } else { winfmt::date_short(&st.local) };
     let time = winfmt::time_short(&st.local, st.settings.time_format);
     let date_st = TextStyle::new(13.0).color(palette::TEXT_DIM);
     let time_st = TextStyle::new(13.0).weight(Weight::Semibold).tabular();
@@ -593,6 +598,7 @@ pub fn draw_dock(ui: &mut Ui, st: &mut AppState, body: Rect) {
                 st.ui.dashboard.widgets = false;
                 st.ui.controls.close();
                 st.ui.tools.close();
+                st.ui.notices.close();
             }
             st.cmd(Command::SetPage(p));
         }

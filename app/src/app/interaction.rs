@@ -258,6 +258,7 @@ impl App {
         self.st.ui.dashboard.choosing_timer = false;
         self.st.ui.controls.close();
         self.st.ui.tools.leave();
+        self.st.ui.notices.close();
         self.cancel_empty_click();
         self.cancel_tray_auto_close();
         self.st.pinned = false;

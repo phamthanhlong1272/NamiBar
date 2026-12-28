@@ -1,5 +1,6 @@
 //! Mô-đun miền nghiệp vụ: `ui`.
 
+pub mod edge;
 pub mod equalizer;
 pub mod frametime;
 pub mod geom;

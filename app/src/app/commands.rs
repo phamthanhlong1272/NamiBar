@@ -141,14 +141,15 @@ impl App {
                 if let Some(w) = self.fullscreen_watch.take() {
                     w.stop();
                 }
-                if self.fullscreen {
+                if self.fullscreen || self.over_full {
                     self.set_fullscreen(false);
                 }
             }
         }
-        if old.hide_fullscreen && !new.hide_fullscreen && self.fullscreen {
+        if old.hide_fullscreen && !new.hide_fullscreen && (self.fullscreen || self.over_full) {
             self.set_fullscreen(false);
         }
+        self.sync_edge();
         if !old.hide_fullscreen && new.hide_fullscreen {
             if let Some(w) = &self.fullscreen_watch {
                 w.report_current();
@@ -654,6 +655,7 @@ impl App {
 
     /// Đặt `TIMER_POMODORO` đúng lúc cần thiết, hoặc hủy nếu đồng hồ không chạy.
     pub(super) fn schedule_pomodoro(&mut self) {
+        self.sync_focus();
         let visible = self.expanded && !self.planner_open && matches!(self.st.page, PageKind::Pomodoro | PageKind::Dashboard);
         let now = clock::wall();
         let wake = self.st.pomodoro.next_wake(now, visible);
@@ -688,7 +690,7 @@ impl App {
             e.next,
             if e.auto_started { "started" } else { "waiting" }
         );
-        match pomodoro_on_phase_end(self.fullscreen) {
+        match pomodoro_on_phase_end(self.fullscreen || self.over_full) {
             PomodoroAction::Alert => self.pomodoro_alert(),
             PomodoroAction::Defer => self.pomodoro_pending = true,
         }

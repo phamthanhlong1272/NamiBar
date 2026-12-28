@@ -161,7 +161,7 @@ pub fn system_peek_text(kind: &PeekKind) -> (String, String) {
             name.clone(),
             format!("{LOW_BATTERY_TEXT} · {}", notchneik_core::i18n::percent(percent)),
         ),
-        PeekKind::AppNotice { app, title, body } => {
+        PeekKind::AppNotice { app, title, body, .. } => {
             let head = if title.is_empty() { app.clone() } else { title.clone() };
             let sub = if body.is_empty() {
                 app.clone()
@@ -314,6 +314,19 @@ pub fn draw_system_peek(ui: &mut Ui, body: Rect, kind: &PeekKind) {
         &TextStyle::new(13.0).weight(Weight::Semibold),
     );
     ui.c.text(&sub, at(56.0, 32.0, title_w, 14.0), &TextStyle::new(11.5).color(palette::TEXT_DIM));
+}
+
+/// Nút trả lời ở bên phải thông báo của ứng dụng.
+pub fn draw_reply_button(ui: &mut Ui, st: &mut AppState, body: Rect, id: u64) {
+    let label = notchneik_core::t!("Reply", "Trả lời");
+    let w = ui.pill_width(label, false, true).clamp(62.0, 84.0);
+    let r = Rect::new(body.right() - 14.0 - w, body.y + 18.0, w, 24.0);
+    if ui
+        .pill(wid("notice.reply"), r, label, None, PillStyle::Primary(palette::BLUE))
+        .clicked
+    {
+        st.cmds.push(Command::Notice(crate::commands::NoticeCmd::Open(id)));
+    }
 }
 
 /// The icon and colour of an alert about an AI session or plan.

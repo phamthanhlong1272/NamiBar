@@ -60,6 +60,16 @@ impl App {
                 shell::open_url(&url);
             }
             ToolCmd::RecordVoice(computer) => self.start_voice(computer),
+            ToolCmd::OpenSort => {
+                self.st.ui.tools.sort.show();
+                self.sort_cmd(ToolCmd::LookIn(Default::default()));
+            }
+            ToolCmd::LookIn(_) | ToolCmd::Sort | ToolCmd::UndoSort => self.sort_cmd(c),
+            ToolCmd::OpenFocus => {
+                self.st.ui.tools.focus.running = shell::open_programs();
+                self.st.ui.tools.focus.open = true;
+            }
+            ToolCmd::SetFocus(cfg) => self.set_focus(cfg),
             ToolCmd::Rename => self.start_rename(),
             ToolCmd::UndoRename => self.undo_rename(),
             ToolCmd::PasteQueue(on) => self.set_paste_queue(on),

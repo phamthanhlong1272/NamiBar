@@ -587,7 +587,8 @@ pub(super) fn appearance(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Sett
     }
 
     p.header(ui, ctl, t!("Hide the notch", "Ẩn notch"));
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine, RowKind::TwoLine]);
+    let kinds = [RowKind::TwoLine; 3];
+    let rows = p.card(ui, ctl, &kinds[..if s.hide_fullscreen { 3 } else { 2 }]);
     switch_row(
         ui,
         ctl,
@@ -611,6 +612,21 @@ pub(super) fn appearance(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Sett
         Some(t!("Games, videos and presentations", "Trò chơi, video và bản trình chiếu")),
         &mut s.hide_fullscreen,
     );
+    if s.hide_fullscreen {
+        switch_row(
+            ui,
+            ctl,
+            rows[2],
+            "set.edge",
+            None,
+            t!("Show it from the screen edge", "Gọi ra từ mép màn hình"),
+            Some(t!(
+                "Rest the pointer on the edge for a moment",
+                "Để chuột nằm yên ở mép một chút, thanh sẽ hiện ra"
+            )),
+            &mut s.edge_reveal,
+        );
+    }
     if s.style.is_glass() && !s.hide_in_capture {
         p.note(
             ui,

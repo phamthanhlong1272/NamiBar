@@ -26,6 +26,17 @@ use std::sync::Arc;
 
 /// Chiều cao của bảng (dp).
 pub const TOOLS_H: f32 = 312.0;
+/// Cao hơn ở trang "Thêm" vì trang đó có năm hàng.
+pub fn height(t: &ToolsUi) -> f32 {
+    let whole = t.rename.open() || t.sort.open || t.focus.open;
+    TOOLS_H
+        + if t.tab == Tab::More && !whole {
+            super::extras::EXTRA_H
+        } else {
+            0.0
+        }
+}
+
 pub(super) const PAD: f32 = 16.0;
 pub(super) const SIDE: f32 = PAGE_W - 2.0 * PAD;
 pub(super) const TABS_Y: f32 = 46.0;
@@ -90,6 +101,8 @@ pub struct ToolsUi {
     /// Đổi tên các mục trên Kệ; đang mở thì thay cả bảng.
     pub rename: super::rename::RenameUi,
     pub more: super::extras::MoreUi,
+    pub sort: super::sorting::SortUi,
+    pub focus: super::focus::FocusUi,
 }
 
 impl ToolsUi {
@@ -100,13 +113,15 @@ impl ToolsUi {
 
     /// Thanh đóng lại: về Trang chủ ở lần mở sau, trừ khi còn việc dang dở.
     pub fn leave(&mut self) {
-        if !self.picking && self.job.is_none() && !self.unseen {
+        if !self.picking && self.job.is_none() && !self.unseen && !self.sort.working && !self.sort.choosing {
             self.open = false;
             self.done = None;
             self.none_fit = false;
         }
         self.rename.leave();
         self.more.leave();
+        self.sort.leave();
+        self.focus.open = false;
     }
 
     pub fn close(&mut self) {
@@ -114,6 +129,8 @@ impl ToolsUi {
         self.open = false;
         self.rename.leave();
         self.more.leave();
+        self.sort.leave();
+        self.focus.open = false;
     }
 
     pub fn begin(&mut self, to: To) -> u64 {
@@ -247,6 +264,14 @@ pub(super) fn mint(ui: &Ui) -> Color {
 pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     if st.ui.tools.rename.open() {
         super::rename::draw(ui, st, body);
+        return;
+    }
+    if st.ui.tools.sort.open {
+        super::sorting::draw(ui, st, body);
+        return;
+    }
+    if st.ui.tools.focus.open {
+        super::focus::draw(ui, st, body);
         return;
     }
     let (blue, green) = (sky(ui), mint(ui));

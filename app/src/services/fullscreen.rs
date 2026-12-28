@@ -650,6 +650,11 @@ pub fn fills(hwnd: HWND, mon: &RECT) -> bool {
     }
 }
 
+/// A game owns the whole screen: Windows can't show anything over it.
+pub fn exclusive() -> bool {
+    unsafe { SHQueryUserNotificationState() }.is_ok_and(|q| q == QUNS_RUNNING_D3D_FULL_SCREEN)
+}
+
 /// Cửa sổ đang dùng, nếu nó phủ kín `mon`.
 pub fn front_filling(mon: &RECT) -> Option<HWND> {
     let hwnd = unsafe { GetForegroundWindow() };

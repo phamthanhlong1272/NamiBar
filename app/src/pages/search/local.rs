@@ -307,6 +307,7 @@ mod tests {
             app: "Zalo".into(),
             title: "Khách A".into(),
             body: "Xin báo giá".into(),
+            ..Default::default()
         });
         st
     }
@@ -376,6 +377,7 @@ mod tests {
                 app: "Zalo".into(),
                 title: format!("tin {i}"),
                 body: String::new(),
+                ..Default::default()
             });
         }
         assert_eq!(st.recent_notices.len(), crate::state::MAX_NOTICES);

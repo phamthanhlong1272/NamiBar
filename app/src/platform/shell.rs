@@ -15,7 +15,8 @@ use windows::core::{w, GUID, HSTRING, PWSTR, VARIANT};
 use windows::Win32::Foundation::{CloseHandle, BOOL, HWND, LPARAM, TRUE};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::Storage::Packaging::Appx::{
-    ClosePackageInfo, GetApplicationUserModelId, GetPackageApplicationIds, GetPackagesByPackageFamily, OpenPackageInfoByFullName,
+    ClosePackageInfo, GetApplicationUserModelId, GetPackageApplicationIds, GetPackagePathByFullName, GetPackagesByPackageFamily,
+    OpenPackageInfoByFullName,
 };
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
@@ -32,9 +33,9 @@ use windows::Win32::UI::Accessibility::{
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow, PROPERTYKEY};
 use windows::Win32::UI::Shell::{ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems, ShellExecuteW};
 use windows::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, EnumWindows, GetLastActivePopup, GetWindow, GetWindowLongPtrW, GetWindowTextW, GetWindowThreadProcessId,
-    IsIconic, IsWindowVisible, SetForegroundWindow, ShowWindowAsync, ASFW_ANY, GWL_EXSTYLE, GW_OWNER, SW_RESTORE, SW_SHOWNORMAL,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    AllowSetForegroundWindow, EnumWindows, GetAncestor, GetForegroundWindow, GetLastActivePopup, GetWindow, GetWindowLongPtrW,
+    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetForegroundWindow, ShowWindowAsync, ASFW_ANY, GA_ROOTOWNER,
+    GWL_EXSTYLE, GW_OWNER, SW_MINIMIZE, SW_RESTORE, SW_SHOWNORMAL, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
 };
 
 /// Số lời gọi Shell đồng thời. Những lệnh bị kẹt trên tài nguyên mạng không
@@ -163,6 +164,30 @@ pub fn open_ai_app(target: AiTarget) {
         open(&exe.to_string_lossy());
     } else {
         open_url(site);
+    }
+}
+
+/// Thư mục cài của gói thuộc họ `family`.
+pub fn package_folder(family: &str) -> Option<std::path::PathBuf> {
+    let family = HSTRING::from(family);
+    unsafe {
+        let (mut count, mut len) = (0u32, 0u32);
+        let _ = GetPackagesByPackageFamily(&family, &mut count, None, &mut len, PWSTR::null());
+        if count == 0 || len == 0 {
+            return None;
+        }
+        let mut names = vec![PWSTR::null(); count as usize];
+        let mut buf = vec![0u16; len as usize];
+        GetPackagesByPackageFamily(&family, &mut count, Some(names.as_mut_ptr()), &mut len, PWSTR(buf.as_mut_ptr()))
+            .ok()
+            .ok()?;
+        let name = *names.first()?;
+        let mut size = 0u32;
+        let _ = GetPackagePathByFullName(name, &mut size, PWSTR::null());
+        let mut path = vec![0u16; size as usize];
+        GetPackagePathByFullName(name, &mut size, PWSTR(path.as_mut_ptr())).ok().ok()?;
+        let end = path.iter().position(|c| *c == 0).unwrap_or(path.len());
+        Some(String::from_utf16_lossy(&path[..end]).into())
     }
 }
 
@@ -520,7 +545,8 @@ fn desktop_windows() -> Vec<DesktopWindow> {
     out
 }
 
-unsafe fn describe(hwnd: HWND) -> Option<DesktopWindow> {
+/// Tiến trình của một cửa sổ có mặt trên thanh tác vụ, trừ cửa sổ của NamiBar.
+unsafe fn taskbar_pid(hwnd: HWND) -> Option<u32> {
     let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
     let owned = GetWindow(hwnd, GW_OWNER).is_ok_and(|o| !o.is_invalid());
     if !IsWindowVisible(hwnd).as_bool() || owned || style & WS_EX_TOOLWINDOW.0 != 0 {
@@ -528,9 +554,18 @@ unsafe fn describe(hwnd: HWND) -> Option<DesktopWindow> {
     }
     let mut pid = 0u32;
     GetWindowThreadProcessId(hwnd, Some(&mut pid));
-    if pid == GetCurrentProcessId() {
-        return None;
-    }
+    (pid != GetCurrentProcessId()).then_some(pid)
+}
+
+unsafe fn is_cloaked(hwnd: HWND) -> bool {
+    let mut cloaked = 0u32;
+    let _ = DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &mut cloaked as *mut u32 as *mut _, 4);
+    cloaked != 0
+}
+
+unsafe fn describe(hwnd: HWND) -> Option<DesktopWindow> {
+    let pid = taskbar_pid(hwnd)?;
+    let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
     // Không gửi thông điệp liên tiến trình: tránh bị kẹt chờ một cửa sổ đang treo.
     let mut title = [0u16; 512];
     let n = GetWindowTextW(hwnd, &mut title).max(0) as usize;
@@ -538,8 +573,6 @@ unsafe fn describe(hwnd: HWND) -> Option<DesktopWindow> {
         return None;
     }
     let (exe_stem, package_id) = process_identity(pid).unwrap_or_default();
-    let mut cloaked = 0u32;
-    let _ = DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &mut cloaked as *mut u32 as *mut _, 4);
     Some(DesktopWindow {
         hwnd,
         info: WindowInfo {
@@ -547,8 +580,117 @@ unsafe fn describe(hwnd: HWND) -> Option<DesktopWindow> {
             exe_stem,
             app_id: window_app_id(hwnd).or(package_id).unwrap_or_default(),
         },
-        aside: cloaked != 0 || style & WS_EX_TOPMOST.0 != 0,
+        aside: is_cloaked(hwnd) || style & WS_EX_TOPMOST.0 != 0,
     })
+}
+
+/// Tên chương trình, viết thường, dùng để so sánh; `None` cho phần của Windows và
+/// khung chung của ứng dụng Store (thu nhỏ theo tên đó sẽ trúng nhầm ứng dụng khác).
+fn program_key(stem: &str) -> Option<String> {
+    let key = stem.to_lowercase();
+    const NOT_APPS: &[&str] = &[
+        "",
+        "explorer",
+        "applicationframehost",
+        "textinputhost",
+        "shellexperiencehost",
+        "searchhost",
+        "startmenuexperiencehost",
+        "systemsettings",
+    ];
+    (!NOT_APPS.contains(&key.as_str())).then_some(key)
+}
+
+/// Cửa sổ trên thanh tác vụ kèm tên chương trình. Bỏ qua cửa sổ ở màn hình ảo khác và ứng
+/// dụng Store ngủ ngầm. Không hỏi gì qua COM: hàm này chạy trên luồng giao diện.
+fn program_windows() -> Vec<(HWND, String)> {
+    unsafe extern "system" fn each(hwnd: HWND, out: LPARAM) -> BOOL {
+        let out = &mut *(out.0 as *mut Vec<(HWND, String)>);
+        if let Some(pid) = taskbar_pid(hwnd).filter(|_| !is_cloaked(hwnd)) {
+            out.extend(program_stem(pid).map(|stem| (hwnd, stem)));
+        }
+        TRUE
+    }
+    let mut out: Vec<(HWND, String)> = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(&mut out as *mut _ as isize));
+    }
+    out
+}
+
+/// Các chương trình đang có cửa sổ trên thanh tác vụ, mỗi chương trình một lần.
+pub fn open_programs() -> Vec<notchneik_core::settings::AwayApp> {
+    let mut out: Vec<notchneik_core::settings::AwayApp> = Vec::new();
+    for (_, stem) in program_windows() {
+        let Some(exe) = program_key(&stem) else { continue };
+        if out.iter().any(|a| a.exe == exe) {
+            continue;
+        }
+        let mut chars = stem.chars();
+        let name = chars.next().map_or(String::new(), |c| c.to_uppercase().chain(chars).collect());
+        out.push(notchneik_core::settings::AwayApp { exe, name });
+    }
+    out.sort_by(|a, b| a.exe.cmp(&b.exe));
+    out
+}
+
+/// Thu nhỏ mọi cửa sổ của các chương trình này; trả về số cửa sổ.
+pub fn minimize_programs(apps: &[notchneik_core::settings::AwayApp]) -> usize {
+    let mut n = 0;
+    for (hwnd, stem) in program_windows() {
+        let named = program_key(&stem).is_some_and(|k| apps.iter().any(|a| a.exe == k));
+        if named && !unsafe { IsIconic(hwnd) }.as_bool() {
+            minimize(hwnd.0 as isize);
+            n += 1;
+        }
+    }
+    n
+}
+
+/// Cửa sổ đang dùng và chương trình của nó.
+pub fn front_program() -> Option<(isize, String)> {
+    let hwnd = unsafe { GetForegroundWindow() };
+    if hwnd.is_invalid() {
+        return None;
+    }
+    // Hộp thoại nằm trên cửa sổ chính: thu nhỏ cửa sổ chính thì hộp thoại đi theo.
+    let root = unsafe { GetAncestor(hwnd, GA_ROOTOWNER) };
+    let hwnd = if root.is_invalid() { hwnd } else { root };
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    if pid == 0 || pid == unsafe { GetCurrentProcessId() } {
+        return None;
+    }
+    let key = program_key(&program_stem(pid)?)?;
+    Some((hwnd.0 as isize, key))
+}
+
+pub fn minimize(hwnd: isize) {
+    unsafe {
+        let _ = ShowWindowAsync(HWND(hwnd as *mut _), SW_MINIMIZE);
+    }
+}
+
+pub fn restore(hwnd: isize) {
+    let hwnd = HWND(hwnd as *mut _);
+    unsafe {
+        let _ = ShowWindowAsync(hwnd, SW_RESTORE);
+        let _ = SetForegroundWindow(hwnd);
+    }
+}
+
+/// Như [`process_identity`] nhưng chỉ có tên chương trình.
+fn program_stem(pid: u32) -> Option<String> {
+    let mut buf = vec![0u16; 1024];
+    let mut len = buf.len() as u32;
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let read = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len);
+        let _ = CloseHandle(process);
+        read.ok()?;
+    }
+    let path = String::from_utf16_lossy(&buf[..len as usize]);
+    Some(std::path::Path::new(&path).file_stem()?.to_string_lossy().into_owned())
 }
 
 /// Chương trình của tiến trình `pid`, bỏ thư mục và phần mở rộng, kèm mã định

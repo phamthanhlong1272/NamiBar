@@ -608,6 +608,26 @@ pub struct PomodoroSettings {
     pub short_name: String,
     #[serde(deserialize_with = "or_string")]
     pub long_name: String,
+    /// Trong pha tập trung, tự thu nhỏ các ứng dụng ở `away_list`.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub away: bool,
+    #[serde(deserialize_with = "lenient")]
+    pub away_list: Vec<AwayApp>,
+}
+
+/// Một ứng dụng gây xao nhãng: tên tệp chạy viết thường và tên để hiển thị.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AwayApp {
+    pub exe: String,
+    pub name: String,
+}
+
+impl PomodoroSettings {
+    /// Có việc cần làm với `away_list` khi đang tập trung.
+    pub fn sends_away(&self) -> bool {
+        self.away && !self.away_list.is_empty()
+    }
 }
 
 /// Độ dài tối đa cho tên một giai đoạn Pomodoro.
@@ -628,6 +648,8 @@ impl Default for PomodoroSettings {
             focus_name: String::new(),
             short_name: String::new(),
             long_name: String::new(),
+            away: false,
+            away_list: Vec::new(),
         }
     }
 }
@@ -862,6 +884,9 @@ pub struct Settings {
     pub scale: f32,
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub hide_fullscreen: bool,
+    /// Đang ẩn vì toàn màn hình thì đặt chuột ở mép màn hình một lát để hiện lại.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub edge_reveal: bool,
     /// Ẩn notch khỏi ảnh chụp màn hình, quay màn hình và chia sẻ màn hình với
     /// mọi kiểu giao diện (v3, D117). Hiệu ứng kính chỉ chạy khi bật tùy chọn này (D118).
     #[serde(deserialize_with = "or_bool::<_, false>")]
@@ -1042,6 +1067,7 @@ impl Default for Settings {
             all_screens: false,
             dodge: true,
             hide_fullscreen: true,
+            edge_reveal: true,
             hide_in_capture: false,
             follow_rusty_skin: false,
             monitor: MonitorChoice::Primary,

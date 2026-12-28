@@ -12,6 +12,8 @@ use notchneik_core::{t, tf};
 
 const ROW_H: f32 = 48.0;
 const GAP: f32 = 6.0;
+/// Hàng thứ năm.
+pub(super) const EXTRA_H: f32 = ROW_H + GAP;
 /// Dấu xuống dòng nhìn thấy được trong ô nhập một dòng.
 const BREAK: &str = "⏎";
 
@@ -140,6 +142,45 @@ pub(super) fn draw(ui: &mut Ui, st: &mut AppState, r: Rect) {
         .clicked
     {
         st.cmd(Command::Tool(ToolCmd::PickColor));
+    }
+
+    let a = row(4);
+    let w = (a.w - GAP) / 2.0;
+    let blocking = st.settings.pomodoro.sends_away();
+    let focus = if blocking {
+        let n = st.settings.pomodoro.away_list.len();
+        tf!("On for {n} apps", "Đang bật cho {n} ứng dụng")
+    } else {
+        t!("Minimise apps while focusing", "Thu nhỏ app khi tập trung").to_string()
+    };
+    let doors = [
+        (
+            "more.sort",
+            Icon::Folder,
+            green,
+            t!("Sort files", "Sắp xếp tệp"),
+            t!("Tidy up Downloads", "Dọn thư mục Tải xuống").to_string(),
+            ToolCmd::OpenSort,
+        ),
+        (
+            "more.focus",
+            Icon::Timer,
+            blue,
+            t!("Block distractions", "Chặn xao nhãng"),
+            focus,
+            ToolCmd::OpenFocus,
+        ),
+    ];
+    for (i, (id, icon, tint, title, sub, cmd)) in doors.into_iter().enumerate() {
+        let b = Rect::new(a.x + i as f32 * (w + GAP), a.y, w, a.h);
+        let hit = ui.interact(wid(id), b, CursorKind::Hand);
+        line(ui, b, icon, tint, title, &sub, 12.0);
+        if hit.hovered {
+            ui.c.fill_rrect(b, 14.0, Color::white(0.05));
+        }
+        if hit.clicked {
+            st.cmd(Command::Tool(cmd));
+        }
     }
 }
 

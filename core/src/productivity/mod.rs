@@ -18,6 +18,7 @@ pub mod rename;
 pub mod sheets;
 pub mod shelf;
 pub mod snippets;
+pub mod sorting;
 pub mod text_tools;
 pub mod todo;
 pub mod units;

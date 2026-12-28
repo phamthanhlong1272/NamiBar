@@ -127,6 +127,10 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         super::tools::draw(ui, st, body);
         return;
     }
+    if st.ui.notices.open {
+        super::notices::draw(ui, st, body);
+        return;
+    }
     if !st.ui.dashboard.widgets {
         super::office::draw(ui, st, body);
         return;

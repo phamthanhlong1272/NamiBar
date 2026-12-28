@@ -230,12 +230,20 @@ pub enum SearchCmd {
     ToShelf(String),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NoticeCmd {
     /// Bấm nút thứ mấy.
     Choose(usize),
     /// Bấm vào thân thông báo: mở liên kết nếu có, rồi đóng.
     Press,
+    /// Mở danh sách thông báo tại mục này, con trỏ sẵn trong ô trả lời.
+    Open(u64),
+    /// Gửi câu trả lời cho ứng dụng đã gửi thông báo.
+    Reply(u64, String),
+    /// Mở ứng dụng đã gửi thông báo.
+    Launch(u64),
+    /// Bỏ một thông báo khỏi danh sách, hoặc bỏ hết.
+    Forget(Option<u64>),
 }
 
 /// Các thao tác của bảng Công cụ.
@@ -273,6 +281,17 @@ pub enum ToolCmd {
     SnippetsChanged,
     /// Lấy mã màu một điểm trên màn hình.
     PickColor,
+    /// Mở bảng Sắp xếp tệp.
+    OpenSort,
+    /// Đọc thư mục này để xem trước.
+    LookIn(crate::services::sorting::Place),
+    /// Xếp tệp như đang xem trước.
+    Sort,
+    UndoSort,
+    /// Mở bảng Chặn xao nhãng.
+    OpenFocus,
+    /// Lưu danh sách ứng dụng bị thu nhỏ khi tập trung.
+    SetFocus(notchneik_core::settings::PomodoroSettings),
 }
 
 /// Các thao tác cho Ghi chú nhanh & Bookmarks.

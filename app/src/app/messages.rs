@@ -154,7 +154,11 @@ impl App {
                         // Nhấn lần hai của cú nhấp đúp thì không: nếu cần mở thì lần
                         // đầu đã mở rồi; nếu không thì lần đầu là bấm nút của thông
                         // báo như Drink (D78).
-                        if let Some(page) = self.peek.as_ref().and_then(peek_page) {
+                        if let Some(PeekKind::AppNotice { id, .. }) = &self.peek {
+                            let id = *id;
+                            self.hover.pointer_inside(clock::mono());
+                            self.open_notice(id, false);
+                        } else if let Some(page) = self.peek.as_ref().and_then(peek_page) {
                             if matches!(self.peek, Some(PeekKind::Memory { .. })) {
                                 self.st.ui.dashboard.widgets = true;
                                 self.st.ui.dashboard.right = 1;
@@ -640,7 +644,7 @@ impl App {
 
     fn check_quick_timer(&mut self) {
         if self.st.ui.dashboard.finish_timer(clock::wall()) {
-            if !self.fullscreen && !self.st.ui.dashboard.quiet {
+            if !self.fullscreen && !self.over_full && !self.st.ui.dashboard.quiet {
                 services::sound::chime();
             }
             self.offer_hud(HudKind::TimerDone);
@@ -934,6 +938,13 @@ impl App {
                 self.try_add_tray();
             }
             TIMER_DODGE => self.check_covering(),
+            TIMER_EDGE => self.edge_timer(),
+            TIMER_FOCUS => {
+                unsafe {
+                    let _ = KillTimer(self.hwnd, TIMER_FOCUS);
+                }
+                self.keep_focus();
+            }
             TIMER_DISPLAY => {
                 unsafe {
                     let _ = KillTimer(self.hwnd, TIMER_DISPLAY);
@@ -1218,6 +1229,7 @@ impl App {
             }
             AppEvent::Convert(news) => self.convert_news(news),
             AppEvent::Renamed(done) => self.renamed(done),
+            AppEvent::Sorting(news) => self.sorting_news(news),
             AppEvent::QueuePasted => self.queue_pasted(),
             AppEvent::Rates(found) => {
                 self.st.ui.tools.rates_result(found.is_some());
@@ -1230,8 +1242,13 @@ impl App {
                 self.refresh_settings_window();
             }
             AppEvent::AppNotice(n) => {
-                self.st.keep_notice(n.clone());
-                self.offer_system(pages::controls::notice(&self.st.settings, n.app, n.title, n.body));
+                let id = self.st.keep_notice(n.clone());
+                self.offer_system(pages::controls::notice(&self.st.settings, id, n));
+                self.request_frame();
+            }
+            AppEvent::Replied(id, outcome) => {
+                self.st.ui.notices.replied(id, outcome);
+                self.request_frame();
             }
             AppEvent::SongRecognized(res) => {
                 self.st.recognize = match res {
@@ -1305,13 +1322,17 @@ impl App {
             AppEvent::Fullscreen(on) => {
                 self.follow_screen();
                 self.check_covering();
+                if on {
+                    self.keep_focus();
+                }
                 if !self.st.settings.hide_fullscreen {
                     return;
                 }
                 if on && self.capture_win.is_some() {
                     return;
                 }
-                if on != self.fullscreen {
+                // Đang hiện trên ứng dụng toàn màn hình: tự ẩn lại khi dùng xong.
+                if if self.over_full { !on } else { on != self.fullscreen } {
                     self.set_fullscreen(on);
                 }
             }
@@ -1320,6 +1341,7 @@ impl App {
                 self.follow_screen();
                 self.check_covering();
                 self.raise_twins();
+                self.keep_focus();
                 if !self.fullscreen {
                     self.strip_changed_around();
                     self.raise();

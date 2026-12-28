@@ -114,6 +114,7 @@ pub(super) fn shortcuts(ui: &mut Ui, st: &mut AppState, r: Rect) {
         .pill_button(wid("tools.open"), tools, t!("Tools", "Công cụ"), Some(Icon::Wrench), fill, tint)
         .clicked
     {
+        st.ui.notices.close();
         st.ui.tools.show();
     }
     let b = Rect::new(tools.right() + 7.0, r.y, r.w - 151.0 - tools.w - 7.0, r.h);

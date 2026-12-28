@@ -136,6 +136,10 @@ const TIMER_QUEUE: usize = 32;
 const TIMER_DODGE: usize = 33;
 /// Màn hình báo thay đổi trước khi vị trí của chúng ổn định: xem lại một lần nữa.
 const TIMER_DISPLAY: usize = 34;
+/// Con trỏ có nằm yên ở mép màn hình khi thanh đang ẩn vì toàn màn hình không.
+const TIMER_EDGE: usize = 40;
+/// Hết 5 phút cho dùng tạm một ứng dụng khi đang tập trung.
+const TIMER_FOCUS: usize = 41;
 const DISPLAY_SETTLE_MS: u32 = 1500;
 const DODGE_MS: u32 = 900;
 /// Chạm vào vạch nhỏ thì thanh hiện ra trước, giữ thêm ngần này mới mở bảng.
@@ -601,6 +605,11 @@ pub struct App {
     /// Cửa sổ phụ có đang lắng nghe `WM_CLIPBOARDUPDATE` hay không (D142).
     clip_listening: bool,
     queue_clip: extras::QueueClip,
+    keeper: focus::Keeper,
+    edge: notchneik_core::edge::Edge,
+    edge_armed: bool,
+    /// Đang hiện trên một ứng dụng toàn màn hình vì con trỏ gọi ra từ mép.
+    over_full: bool,
     /// Tới lúc này (đồng hồ đơn điệu), một địa chỉ lịch vừa chép sẽ được nối ngay:
     /// người dùng vừa bấm mở trang của Google từ Cài đặt.
     calendar_wait: Option<f64>,
@@ -824,6 +833,10 @@ impl App {
             saver: Saver::default(),
             clip_listening: false,
             queue_clip: Default::default(),
+            keeper: Default::default(),
+            edge: Default::default(),
+            edge_armed: false,
+            over_full: false,
             calendar_wait: None,
             typing: None,
             capture_pick: false,
@@ -1304,7 +1317,9 @@ impl App {
 mod agents;
 mod assist;
 mod commands;
+mod edge;
 mod extras;
+mod focus;
 mod frame;
 mod helpers;
 mod interaction;

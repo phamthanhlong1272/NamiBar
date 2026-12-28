@@ -65,6 +65,7 @@ pub(super) fn geom_for_mode(m: &Mode, st: &AppState, lifted: bool) -> Geom {
         }
         // Câu hỏi có nút cần thêm chỗ cho chữ.
         Mode::Peek(PeekKind::Notice(n)) if !n.actions.is_empty() => Geom::new(400.0, 60.0, if floating { 26.0 } else { 19.0 }),
+        Mode::Peek(PeekKind::AppNotice { reply: true, .. }) => Geom::new(400.0, 60.0, if floating { 26.0 } else { 19.0 }),
         Mode::Peek(_) => Geom::new(310.0, 60.0, if floating { 26.0 } else { 19.0 }),
         Mode::Hud(_) => Geom::new(220.0, 36.0, if floating { 18.0 } else { 16.0 }),
         Mode::Planner => Geom::new(st.planner_size.0, st.planner_size.1, 32.0),
@@ -90,7 +91,12 @@ pub(super) fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
         Mode::Peek(PeekKind::AskAutostart) => activities::draw_autostart_peek(ui, st, body),
         Mode::Peek(k @ (PeekKind::Agent(..) | PeekKind::AgentLimit(..))) => activities::draw_agent_peek(ui, st, body, k),
         Mode::Peek(PeekKind::Notice(n)) => activities::draw_notice_peek(ui, st, body, n),
-        Mode::Peek(k) => activities::draw_system_peek(ui, body, k),
+        Mode::Peek(k) => {
+            activities::draw_system_peek(ui, body, k);
+            if let PeekKind::AppNotice { id, reply: true, .. } = k {
+                activities::draw_reply_button(ui, st, body, *id);
+            }
+        }
         Mode::Hud(k) => activities::draw_hud(ui, body, k),
         // A mascot needs the width of the lying bar.
         Mode::Rest if !st.slim && !activities::beside_edge(st) => {
@@ -508,7 +514,7 @@ pub(super) fn system_log_name(kind: &PeekKind) -> &'static str {
 
 /// Có phần nào cần biết cửa sổ tiền cảnh vừa đổi hay có ứng dụng toàn màn hình.
 pub(super) fn needs_foreground(s: &Settings) -> bool {
-    s.hide_fullscreen || s.notices.app_open || s.notices.taskbar || s.follow_screen || s.dodge || s.all_screens
+    s.hide_fullscreen || s.notices.app_open || s.notices.taskbar || s.follow_screen || s.dodge || s.all_screens || s.pomodoro.sends_away()
 }
 
 /// Thông báo có phải là lời nhắc (uống nước hoặc "Time's up") kèm nút bấm và hàng đợi không.

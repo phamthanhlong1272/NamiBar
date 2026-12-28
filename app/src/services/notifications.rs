@@ -8,6 +8,7 @@
 
 use crate::events::{AppEvent, EventSink};
 use notchneik_core::app_notify::{decode_payload_bytes, friendly_app_name_from_aumid, normalize_notice, parse_toast_xml, NoticeDeduper};
+use notchneik_core::toast_reply;
 use std::collections::HashMap;
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::fs;
@@ -397,8 +398,11 @@ fn run_wpn_watcher(sink: EventSink, stop: Arc<AtomicBool>, stop_ev: HANDLE, sqli
                 continue;
             };
             let app = resolve_app_name(&toast.primary_id, &toast.asset_name, attribution.as_deref(), &mut name_cache);
-            if let Some(notice) = normalize_notice(&app, &title, &body) {
+            if let Some(mut notice) = normalize_notice(&app, &title, &body) {
                 if deduper.accept(&notice, now) {
+                    notice.launch = toast_reply::launch(&xml);
+                    notice.reply = toast_reply::reply(&xml);
+                    notice.aumid = toast.primary_id;
                     crate::pinfo!("notify: toast from {}", notice.app);
                     sink.send(AppEvent::AppNotice(notice));
                 }

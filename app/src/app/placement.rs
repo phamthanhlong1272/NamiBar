@@ -344,7 +344,7 @@ impl App {
     }
 
     /// Where the closed bar sits at its full size (screen px).
-    fn closed_place_px(&mut self) -> RECT {
+    pub(super) fn closed_place_px(&mut self) -> RECT {
         let slim = std::mem::replace(&mut self.st.slim, false);
         let g = geom_for_mode(&Mode::Closed, &self.st, false);
         let gap = top_gap_for(&Mode::Closed, &self.st);

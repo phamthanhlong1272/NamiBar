@@ -1099,7 +1099,16 @@ impl App {
 
     /// Notch đang mở hoặc toàn màn hình: lời nhắc chờ tới lượt, mọi thứ khác bị bỏ qua (D88).
     pub(super) fn blocked(&self) -> bool {
-        blocked_by(self.expanded, self.fullscreen)
+        blocked_by(self.expanded, self.fullscreen || self.over_full)
+    }
+
+    pub(super) fn show_bar(&mut self) {
+        unsafe {
+            let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
+        }
+        self.gfx.set_shown(true);
+        self.shown = true;
+        self.raise();
     }
 
     /// Vào hoặc thoát chế độ toàn màn hình (spec 6.2, D93). Khi vào sẽ đóng mọi
@@ -1108,6 +1117,8 @@ impl App {
     /// hiển thị Pomodoro bị hoãn cùng các thông báo đang chờ.
     pub(super) fn set_fullscreen(&mut self, on: bool) {
         self.fullscreen = on;
+        self.over_full = false;
+        self.sync_edge();
         self.sync_strip();
         if on {
             if self.planner_open {
@@ -1150,12 +1161,7 @@ impl App {
             self.fullscreen_rechecks = 0;
             self.arm_fullscreen_recheck();
         } else {
-            unsafe {
-                let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
-            }
-            self.gfx.set_shown(true);
-            self.shown = true;
-            self.raise();
+            self.show_bar();
             pinfo!("fullscreen: notch shown");
             if std::mem::take(&mut self.pomodoro_pending) {
                 self.pomodoro_alert();

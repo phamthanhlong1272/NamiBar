@@ -49,7 +49,7 @@ pub(super) fn header(ui: &mut Ui, st: &mut AppState, body: Rect) {
     }
     crate::settings_window::draw_brand_emblem(ui, Rect::new(x, cy - 11.0, 22.0, 22.0));
     ui.c.text("NamiBar", Rect::new(x + 28.0, cy - 11.0, 68.0, 22.0), &label(14.5));
-    let widgets = st.ui.dashboard.widgets || st.ui.controls.open || st.ui.tools.open;
+    let widgets = st.ui.dashboard.widgets || st.ui.controls.open || st.ui.tools.open || st.ui.notices.open;
     let r = Rect::new(body.right() - 114.0, cy - 15.0, 98.0, 30.0);
     let resp = ui.interact(wid("office.widgets"), r, CursorKind::Hand);
     ui.c.fill_rrect(r, 15.0, Color::white(if resp.hovered { 0.17 } else { 0.07 }));
@@ -69,9 +69,15 @@ pub(super) fn header(ui: &mut Ui, st: &mut AppState, body: Rect) {
             st.cmd(Command::SetPage(PageKind::Search));
         }
     }
+    if st.settings.notices.app_notifications && !st.ui.notices.open {
+        let step = if st.settings.pages.search { 72.0 } else { 36.0 };
+        super::notices::bell(ui, st, Rect::new(r.x - step, cy - 15.0, 30.0, 30.0));
+    }
     if resp.clicked {
         st.ui.controls.open = false;
         st.ui.tools.close();
+        st.ui.notices.close();
+        ui.blur();
         st.ui.dashboard.widgets = !widgets;
     }
 }

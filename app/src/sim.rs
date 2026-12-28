@@ -62,6 +62,12 @@ pub fn parse(json: &str) -> Option<AppEvent> {
     if v.get("resume").is_some() {
         return Some(AppEvent::Resumed);
     }
+    if let Some(on) = v.get("fullscreen") {
+        return on.as_bool().map(AppEvent::Fullscreen);
+    }
+    if v.get("foreground").is_some() {
+        return Some(AppEvent::Foreground);
+    }
     if let Some(s) = v.get("settings") {
         return Some(AppEvent::SimSettings(s.clone()));
     }

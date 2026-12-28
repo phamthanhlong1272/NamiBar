@@ -1269,6 +1269,8 @@ fn taskbar_strip_preview() {
     let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
     let mut st = fixture();
     let message = PeekKind::AppNotice {
+        id: 1,
+        reply: false,
         app: "Zalo".into(),
         title: "Phòng Kế toán".into(),
         body: "Anh gửi giúp em báo giá đã ký trước 15 giờ chiều nay nhé".into(),
@@ -1589,4 +1591,180 @@ fn chosen_shelf_items_can_be_renamed() {
         .cmds
         .iter()
         .any(|c| matches!(c, Command::Shelf(ShelfCmd::Rename(ids)) if ids.len() == 2)));
+}
+
+fn chat_notice(app: &str, title: &str, body: &str, reply: bool) -> notchneik_core::app_notify::AppNotice {
+    notchneik_core::app_notify::AppNotice {
+        app: app.into(),
+        title: title.into(),
+        body: body.into(),
+        aumid: format!("Test.{app}"),
+        reply: reply.then(|| notchneik_core::toast_reply::Reply {
+            input: "box".into(),
+            hint: String::new(),
+            args: "a".into(),
+        }),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_notice_can_be_read_answered_and_dropped() {
+    use crate::commands::NoticeCmd;
+    use crate::pages::notices::Sent;
+    use crate::services::toast_reply::Outcome;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    st.settings.notices.app_notifications = true;
+    let mut input = Input::default();
+    for i in 0..7 {
+        st.keep_notice(chat_notice("Outlook", &format!("Báo cáo tuần {i}"), "Gửi anh bản mới nhất", false));
+    }
+    st.wall += 400.0;
+    let id = st.keep_notice(chat_notice(
+        "Teams",
+        "Phòng Kế toán",
+        "Anh gửi giúp em báo giá đã ký trước 15 giờ chiều nay nhé, khách đang chờ để chốt đơn hàng trong ngày",
+        true,
+    ));
+    assert_eq!(crate::pages::notices::unseen(&st), 8);
+    render(&mut st, &mut input, false, 2, "home-bell");
+    click(&mut st, &mut input, wid("office.notices"));
+    assert!(st.ui.notices.open);
+    render(&mut st, &mut input, false, 2, "notices-list");
+    assert_eq!(crate::pages::notices::unseen(&st), 0);
+    click(&mut st, &mut input, wid_n("notices.row", id));
+    st.ui.notices.focus = true;
+    render(&mut st, &mut input, false, 1, "");
+    input.keys.push(crate::ui::KeyInput::Paste("Anh gửi ngay đây".into()));
+    render(&mut st, &mut input, false, 2, "notices-reply");
+    render(&mut st, &mut input, true, 2, "notices-reply-light");
+    st.cmds.clear();
+    click(&mut st, &mut input, wid("notices.send"));
+    assert_eq!(st.cmds, [Command::Notice(NoticeCmd::Reply(id, "Anh gửi ngay đây".into()))]);
+    assert_eq!(st.ui.notices.sent.get(&id), Some(&Sent::Sending));
+    // No second answer while the first is on its way, nor after the app took it.
+    let hits = render(&mut st, &mut input, false, 1, "");
+    assert!(!hits.iter().any(|h| h.id == wid("notices.send")));
+    st.ui.notices.replied(id, Outcome::NoWay);
+    render(&mut st, &mut input, false, 2, "notices-noway");
+    st.cmds.clear();
+    click(&mut st, &mut input, wid("notices.copy"));
+    assert_eq!(st.cmds, [Command::CopyText("Anh gửi ngay đây".into())]);
+    st.ui.notices.replied(id, Outcome::Taken);
+    let hits = render(&mut st, &mut input, false, 2, "notices-sent");
+    assert!(!hits.iter().any(|h| h.id == wid("notices.send") || h.id == wid("notices.copy")));
+    st.cmds.clear();
+    click(&mut st, &mut input, wid("notices.clear"));
+    assert_eq!(st.cmds, [Command::Notice(NoticeCmd::Forget(None))]);
+    // Numbers are never used twice, so an old alert can't lead to a new message.
+    st.recent_notices.clear();
+    render(&mut st, &mut input, false, 2, "notices-empty");
+    assert!(st.keep_notice(chat_notice("Zalo", "A", "B", false)) > id);
+    assert!(st.ui.notices.sent.is_empty());
+    for (name, reply, w) in [("notice-reply", true, 400), ("notice-plain", false, 310)] {
+        let kind = crate::pages::controls::notice(
+            &st.settings,
+            5,
+            chat_notice("Teams", "Phòng Kế toán", "Anh gửi giúp em báo giá nhé", reply),
+        );
+        offscreen(w, 60, name, &mut input, |ui| {
+            let body = Rect::new(0.0, 0.0, w as f32, 60.0);
+            ui.c.fill_rrect(body, 26.0, Color::black(1.0));
+            crate::activities::draw_system_peek(ui, body, &kind);
+            if reply {
+                crate::activities::draw_reply_button(ui, &mut st, body, 5);
+            }
+        });
+    }
+}
+
+#[test]
+fn sorting_shows_where_files_go_before_it_moves_them() {
+    use crate::commands::ToolCmd;
+    use crate::services::sorting::{Done, News, Place, Refused};
+    use notchneik_core::rename::{Report, Why};
+    use notchneik_core::sorting::Entry;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = tools_fixture();
+    let mut input = Input::default();
+    st.ui.tools.tab = crate::pages::tools::Tab::More;
+    render(&mut st, &mut input, false, 2, "more-five");
+    click(&mut st, &mut input, wid("more.sort"));
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Tool(ToolCmd::OpenSort)]);
+    st.ui.tools.sort.show();
+    render(&mut st, &mut input, false, 2, "sort-reading");
+    click(&mut st, &mut input, wid("sort.go"));
+    assert!(st.cmds.is_empty());
+    let entry = |(name, m): (&str, u8)| Entry {
+        name: name.into(),
+        month: Some((2026, m)),
+    };
+    let files = [
+        ("Báo giá tháng 12.pdf", 12),
+        ("Hợp đồng.docx", 11),
+        ("Bảng lương.xlsx", 12),
+        ("IMG_0412.jpg", 12),
+        ("IMG_0413.jpg", 10),
+        ("ZaloSetup.exe", 9),
+        ("clip.mp4", 9),
+    ];
+    let files: Vec<Entry> = files.into_iter().map(entry).collect();
+    let folder = "C:\\Users\\Nami\\Downloads".to_string();
+    st.ui.tools.sort.news(News::Looked(Place::Downloads, folder, Ok(files)));
+    render(&mut st, &mut input, false, 2, "sort-kind");
+    render(&mut st, &mut input, true, 2, "sort-kind-light");
+    click(&mut st, &mut input, crate::ui::wid_n("sort.by", 1));
+    let (_, steps) = st.ui.tools.sort.plan().unwrap();
+    assert_eq!((steps.len(), steps[0].folder.as_str()), (7, "2026-12"));
+    render(&mut st, &mut input, false, 2, "sort-month");
+    click(&mut st, &mut input, wid("sort.go"));
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Tool(ToolCmd::Sort)]);
+    st.ui.tools.sort.news(News::Done(Done {
+        report: Report {
+            renamed: 6,
+            failed: vec![("Bảng lương.xlsx".into(), Why::Busy)],
+            ..Default::default()
+        },
+        folders: 4,
+        moves: vec![("a".into(), "b".into())],
+        ..Default::default()
+    }));
+    render(&mut st, &mut input, false, 2, "sort-done");
+    click(&mut st, &mut input, wid("sort.undo"));
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Tool(ToolCmd::UndoSort)]);
+    st.ui.tools.sort.show();
+    let refused = News::Looked(Place::Other, "C:\\Windows".into(), Err(Refused::Protected));
+    st.ui.tools.sort.news(refused);
+    render(&mut st, &mut input, false, 2, "sort-refused");
+    click(&mut st, &mut input, wid("sort.close"));
+    assert!(!st.ui.tools.sort.open);
+}
+
+#[test]
+fn focus_apps_are_ticked_and_the_timer_started() {
+    use crate::commands::{PomodoroCmd, ToolCmd};
+    use notchneik_core::settings::AwayApp;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = tools_fixture();
+    let mut input = Input::default();
+    st.ui.tools.focus.open = true;
+    render(&mut st, &mut input, false, 2, "focus-empty");
+    let app = |n: &str| AwayApp {
+        exe: n.to_lowercase(),
+        name: n.into(),
+    };
+    st.ui.tools.focus.running = ["Chrome", "Excel", "Spotify", "Telegram", "Zalo"].map(app).into();
+    render(&mut st, &mut input, false, 2, "focus-open");
+    click(&mut st, &mut input, crate::ui::wid_n("focus.app", 4));
+    let cmds = std::mem::take(&mut st.cmds);
+    let [Command::Tool(ToolCmd::SetFocus(cfg))] = &cmds[..] else {
+        panic!("{cmds:?}")
+    };
+    assert!(cfg.sends_away() && cfg.away_list == [app("Zalo")]);
+    st.settings.pomodoro = cfg.clone();
+    render(&mut st, &mut input, false, 2, "focus-on");
+    render(&mut st, &mut input, true, 2, "focus-on-light");
+    click(&mut st, &mut input, wid("focus.start"));
+    assert!(std::mem::take(&mut st.cmds).contains(&Command::Pomodoro(PomodoroCmd::Toggle)));
 }
