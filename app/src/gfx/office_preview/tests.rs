@@ -957,7 +957,14 @@ fn agent_alerts_lead_to_the_session_and_settings_fit() {
     offscreen(560, 640, "ai-settings", &mut Input::default(), |ui| {
         ui.c.fill_rect(Rect::new(0.0, 0.0, 560.0, 640.0), Color::hex(0xf2f2f7));
         let area = Rect::new(0.0, 0.0, 560.0, 640.0);
-        crate::settings_window::draw_section(ui, crate::settings_window::Section::Todo, &settings, area, 100.0);
+        crate::settings_window::draw_section(
+            ui,
+            crate::settings_window::Section::Todo,
+            &settings,
+            area,
+            100.0,
+            &mut Default::default(),
+        );
     });
 }
 
@@ -979,7 +986,9 @@ fn offscreen(w: i32, h: i32, name: &str, input: &mut Input, draw: impl FnOnce(&m
         draw(&mut Ui::new(&mut c, input, &mut hits, 100.0));
     }
     gfx.end().unwrap();
-    export(&gfx, name);
+    if !name.is_empty() {
+        export(&gfx, name);
+    }
 }
 
 /// The closed bar upright beside the left edge: plain, in focus, and with music.
@@ -1264,4 +1273,79 @@ fn taskbar_strip_preview() {
     }
     assert!(widths.iter().all(|w| (192..=680).contains(w)), "{widths:?}");
     assert!(widths[1] > widths[0], "a message gets more room");
+}
+
+/// Google Calendar beside the tasks, on every page that shows the day, and its settings.
+#[test]
+fn calendar_events_sit_among_the_tasks() {
+    use crate::pages::planner::PlannerView;
+    use crate::settings_window::{CalendarPanel, Section, SettingsAction};
+    use crate::state::CalStatus;
+    use notchneik_core::gcal::{Calendar, Event};
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    let today = Date::of(&st.local);
+    st.store.todo.add("Gửi báo giá", Some(today), st.local);
+    let late = st.store.todo.add("Cập nhật dự toán", Some(today), st.local).unwrap();
+    st.store.todo.set_time(late, Some(11 * 60));
+    let e = |n, start, end, title: &str| Event {
+        day: today.add_days(n),
+        start,
+        end,
+        title: title.into(),
+    };
+    st.calendar.events = Calendar::new(vec![
+        e(0, Some(8 * 60), Some(9 * 60), "Giao ban"),
+        e(0, Some(10 * 60), Some(11 * 60), "Họp với bên in"),
+        e(0, Some(14 * 60), Some(15 * 60), "Phỏng vấn"),
+        e(3, None, None, "Nghỉ Tết"),
+    ]);
+    let mut input = Input::default();
+    st.page = PageKind::Dashboard;
+    render(&mut st, &mut input, false, 2, "cal-home");
+    st.page = PageKind::Todo;
+    st.cmds.clear();
+    input.clicked = Some((crate::ui::wid_in(wid("todo"), ".event", 1), MouseButton::Left));
+    render(&mut st, &mut input, false, 2, "cal-today");
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::OpenCalendarDay(today)]);
+    let strip = crate::strip::idle(&st);
+    assert_eq!(strip.words(), ("Họp với bên in", "10:00 – 11:00"));
+    for (name, view) in [("cal-month", PlannerView::Month), ("cal-week", PlannerView::Week)] {
+        st.ui.planner = crate::pages::planner::PlannerUi::open_at(today, None);
+        st.ui.planner.view = view;
+        offscreen(800, 560, name, &mut Input::default(), |ui| {
+            let body = Rect::new(20.0, 20.0, pages::PLANNER_W, pages::PLANNER_H);
+            ui.c.fill_rect(Rect::new(0.0, 0.0, 800.0, 560.0), Color::hex(0x132034));
+            ui.c.notch(body, 32.0, 0.0, Color::black(1.0), Some(look::SMOKE.border));
+            crate::pages::planner::draw(ui, &mut st, body);
+        });
+    }
+
+    let link = "https://calendar.google.com/calendar/ical/a/private-b/basic.ics";
+    let base = st.settings.clone();
+    let shoot = |name: &str, saved: &str, status, typed: &str| {
+        let mut settings = base.clone();
+        settings.google_calendar = saved.into();
+        let mut panel = CalendarPanel {
+            status,
+            typed: typed.into(),
+        };
+        let mut action = None;
+        offscreen(560, 760, name, &mut Input::default(), |ui| {
+            let area = Rect::new(0.0, 0.0, 560.0, 760.0);
+            ui.c.fill_rect(area, Color::hex(0xf2f2f7));
+            action = crate::settings_window::draw_section(ui, Section::Todo, &settings, area, 100.0, &mut panel);
+        });
+        (action, panel.typed)
+    };
+    assert!(shoot("cal-settings-new", "", CalStatus::Off, "").0.is_none());
+    let (action, typed) = shoot("", "", CalStatus::Off, link);
+    assert!(matches!(&action, Some(SettingsAction::ConnectCalendar(Some(l))) if l.0 == link));
+    assert!(typed.is_empty(), "the address does not stay on screen");
+    assert!(!format!("{action:?}").contains("private"));
+    let (action, typed) = shoot("", "", CalStatus::Off, "https://calendar.google.com/calendar/u/0/r");
+    assert!(action.is_none() && !typed.is_empty());
+    let read = CalStatus::Read(fixture().local);
+    assert!(shoot("cal-settings-on", "00ff", read, "").0.is_none());
+    shoot("cal-settings-bad", "00ff", CalStatus::Refused, "");
 }

@@ -117,7 +117,7 @@ pub struct PlannerUi {
     pub list_name_buf: String,
     /// Các dấu mốc của lịch theo (phiên bản kho lưu trữ, ngày đầu tiên,
     /// số ngày, hôm nay): duyệt qua tất cả công việc và lịch sử của chúng (O25).
-    pub marks: Memo<(u64, Date, usize, Date), Vec<DayMark>>,
+    pub marks: Memo<(u64, u64, Date, usize, Date), Vec<DayMark>>,
 }
 
 /// Nội dung cột bên phải hiển thị khi không mở trình chỉnh sửa: ngày đã chọn (kèm "No
@@ -240,7 +240,7 @@ fn lists(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today: D
     };
     let heading = TextStyle::new(TITLE_SIZE).weight(Weight::Bold);
     ui.c.text(&heading_text, at(l.day_title), &heading);
-    let entries = st.store.todo.day_view(p.selected, today);
+    let entries = st.calendar.events.day_view(&st.store.todo, p.selected, &st.local);
     if !entries.is_empty() {
         let hw = ui.c.measure(&heading_text, &heading, l.day_title.w).0;
         let count_text = entries.len().to_string();
@@ -817,7 +817,7 @@ fn overlays(ui: &mut Ui, st: &mut AppState, e: &EditorRects, l: &PlannerLayout, 
 /// trống; con lăn cuộn từng mục một.
 fn week(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today: Date, cmds: &mut Vec<Command>) {
     let r = l.agenda.offset(body.x, body.y);
-    let days = st.store.todo.agenda(today, 7);
+    let days = st.calendar.events.agenda(&st.store.todo, &st.local, 7);
     let p = &mut st.ui.planner;
     if days.is_empty() {
         let empty = TextStyle::new(SECTION_SIZE).color(palette::TEXT_DIM).center();
@@ -858,13 +858,14 @@ fn week(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today: Da
             (d, None) => ui.c.text(&fmt_heading(*d), row, &heading),
             (d, Some(e)) => {
                 let resp = entry_row(ui, wid_n("planner.week", d.days() as u64), e, row, today, ROW_SIZE);
-                let EntrySource::Task(id) = e.source;
                 if resp.toggled {
                     cmds.extend(check_cmd(e, *d));
                 }
                 if p.drag.is_none() {
-                    if resp.opened {
-                        p.editing = Some(id);
+                    match e.source {
+                        EntrySource::Task(id) if resp.opened => p.editing = Some(id),
+                        EntrySource::Event(_) if resp.opened => cmds.push(Command::OpenCalendarDay(*d)),
+                        _ => {}
                     }
                     p.drag = drag_start(e, &resp);
                 }
@@ -891,7 +892,10 @@ fn drag_start(e: &DayEntry, resp: &RowResp) -> Option<Drag> {
         return None;
     }
     let (dx, dy) = resp.drag?;
-    let EntrySource::Task(id) = e.source;
+    // Lịch hẹn chỉ để xem: dời nó trong Google Calendar.
+    let EntrySource::Task(id) = e.source else {
+        return None;
+    };
     is_drag(dx, dy).then(|| Drag {
         id,
         title: e.title.to_string(),
@@ -1065,8 +1069,10 @@ fn calendar(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today
     let todo = &st.store.todo;
     let marks = p
         .marks
-        .get((st.store_rev, days[0], days.len(), today), || {
-            todo.marks(days[0], days.len(), today)
+        .get((st.store_rev, st.calendar.rev, days[0], days.len(), today), || {
+            let mut marks = todo.marks(days[0], days.len(), today);
+            st.calendar.events.mark(&mut marks, days[0]);
+            marks
         })
         .clone();
     let mut picked = None;
@@ -1199,12 +1205,13 @@ fn list(
     for (i, e) in entries.iter().skip(*scroll).take(fit).enumerate() {
         let row = Rect::new(r.x, r.y + i as f32 * ROW_H, r.w, ROW_H);
         let resp = entry_row(ui, wid(key), e, row, today, ROW_SIZE);
-        let EntrySource::Task(id) = e.source;
         if resp.toggled {
             cmds.extend(check_cmd(e, day));
         }
-        if resp.opened {
-            out.opened = Some(id);
+        match e.source {
+            EntrySource::Task(id) if resp.opened => out.opened = Some(id),
+            EntrySource::Event(_) if resp.opened => cmds.push(Command::OpenCalendarDay(day)),
+            _ => {}
         }
         out.drag = out.drag.or(drag_start(e, &resp));
     }

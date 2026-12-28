@@ -410,7 +410,10 @@ fn draw_calendar(ui: &mut Ui, st: &mut AppState, r: Rect, slot: usize) {
         );
     }
     let count = st.store.todo.day_view(today, today).len();
-    let tasks = notchneik_core::tf!("{count} task(s) today", "{count} việc hôm nay");
+    let tasks = match st.calendar.events.on(today).count() {
+        0 => notchneik_core::tf!("{count} task(s) today", "{count} việc hôm nay"),
+        n => notchneik_core::tf!("{count} task(s), {n} event(s)", "{count} việc, {n} lịch hẹn"),
+    };
     let tasks_y = if st.settings.lunar_dashboard { r.y + 41.0 } else { r.y + 30.0 };
     ui.c.text(
         &tasks,

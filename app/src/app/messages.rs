@@ -703,6 +703,7 @@ impl App {
                     );
                     let mut s = s;
                     s.set_weather_city(&self.st.settings.weather_city);
+                    s.set_calendar(&self.st.settings.google_calendar, &self.sink);
                     self.services = Some(s);
                 }
             }
@@ -1115,6 +1116,13 @@ impl App {
             AppEvent::Weather(info) => {
                 self.st.weather = Some(info);
             }
+            AppEvent::Calendar { sealed, news } => {
+                // Tin của một liên kết vừa bị gỡ hoặc thay thì bỏ.
+                if sealed == self.st.settings.google_calendar {
+                    self.st.calendar.apply(news, &self.st.local);
+                    self.refresh_settings_window();
+                }
+            }
             AppEvent::Telemetry(snap) => {
                 let can_alert = self.st.settings.notices.ram
                     && self.st.settings.telemetry_enabled
@@ -1324,6 +1332,7 @@ impl App {
                 // Khi vừa thức dậy, quét lại pin một lượt (spec thiết bị, 5.3).
                 if let Some(s) = &self.services {
                     s.refresh_devices();
+                    s.refresh_calendar();
                 }
                 self.net.forget();
                 self.net_news(None);
@@ -1392,6 +1401,11 @@ impl App {
             AppEvent::Network { online, wifi } => {
                 if online {
                     self.last_wifi = wifi;
+                    if self.st.calendar.status == state::CalStatus::Offline {
+                        if let Some(s) = &self.services {
+                            s.refresh_calendar();
+                        }
+                    }
                     if self.st.weather.is_none() {
                         if let Some(s) = &self.services {
                             s.refresh_weather();

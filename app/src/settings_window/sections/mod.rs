@@ -142,6 +142,7 @@ pub fn draw(
     ocr_download: &Option<crate::services::ocr::OcrDownloadProgress>,
     capture_helper_state: crate::services::capture_helper::CaptureHelperState,
     recording_hotkey: &mut Option<u8>,
+    calendar: &mut super::CalendarPanel,
 ) -> (Option<Settings>, f32) {
     let mut s = settings.clone();
     let mut p = Panel {
@@ -160,7 +161,7 @@ pub fn draw(
         Section::Music => productivity::music(ui, ctl, &mut p, &mut s),
         Section::Pomodoro => productivity::pomodoro(ui, ctl, &mut p, &mut s),
         Section::Water => productivity::water(ui, ctl, &mut p, &mut s),
-        Section::Todo => productivity::todo(ui, ctl, &mut p, &mut s, recording_hotkey),
+        Section::Todo => productivity::todo(ui, ctl, &mut p, &mut s, recording_hotkey, calendar),
         Section::Capture => capture::capture_section(ui, ctl, &mut p, &mut s, ocr_download, capture_helper_state, recording_hotkey),
         Section::Guide => guide::guide(ui, ctl, &mut p, &mut s),
         Section::About => general::about(ui, ctl, &mut p, update),

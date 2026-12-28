@@ -6,6 +6,7 @@ pub mod audio;
 pub mod backdrop;
 pub mod bluetooth;
 pub mod brightness;
+pub mod calendar;
 pub mod capture_helper;
 pub mod clipboard;
 pub mod convert;
@@ -81,6 +82,8 @@ pub struct Services {
     search: Option<search::SearchService>,
     /// Theo dõi các phiên Claude Code và Codex.
     agents: Option<sessions::watch::AgentService>,
+    /// Đọc Google Calendar.
+    calendar: Option<calendar::CalendarService>,
 }
 
 /// Luồng hiện tại làm việc nền không gấp (lời bài hát, ảnh thu nhỏ, khóa Run,
@@ -270,6 +273,27 @@ impl Services {
             if let Some(w) = &self.weather {
                 w.set_city(&trimmed);
             }
+        }
+    }
+
+    /// Đọc lịch từ liên kết (đã khóa) này; rỗng là thôi đọc.
+    pub fn set_calendar(&mut self, sealed: &str, sink: &EventSink) {
+        if self.calendar.as_ref().map_or("", |c| c.sealed.as_str()) == sealed {
+            return;
+        }
+        if let Some(old) = self.calendar.take() {
+            // Luồng cũ có thể đang chờ mạng.
+            let _ = std::thread::Builder::new().name("notchneik-stop".into()).spawn(move || drop(old));
+        }
+        if !sealed.is_empty() {
+            let started = calendar::CalendarService::start(sink.clone(), sealed.to_string());
+            self.calendar = try_start("calendar", "no Google Calendar", started);
+        }
+    }
+
+    pub fn refresh_calendar(&self) {
+        if let Some(c) = &self.calendar {
+            c.refresh();
         }
     }
 

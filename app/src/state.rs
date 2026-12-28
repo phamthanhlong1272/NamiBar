@@ -434,6 +434,8 @@ pub struct AppState {
     pub capture_helper_state: crate::services::capture_helper::CaptureHelperState,
     /// Dữ liệu Thời tiết mới nhất (Open-Meteo).
     pub weather: Option<notchneik_core::weather::WeatherInfo>,
+    /// Lịch hẹn từ Google Calendar.
+    pub calendar: CalendarState,
     /// Tỷ giá đã tải cho sổ tính, nếu có.
     pub rates: Option<crate::services::rates::RatesInfo>,
     /// Số liệu giám sát hệ thống mới nhất (CPU/RAM/GPU/Mạng).
@@ -445,6 +447,57 @@ pub struct AppState {
     /// Thông báo Windows vừa hiện, mới nhất trước, để ô tìm kiếm tìm lại được.
     /// Chỉ nằm trong bộ nhớ: không ghi ra đĩa, thoát là mất.
     pub recent_notices: std::collections::VecDeque<(u64, notchneik_core::app_notify::AppNotice)>,
+}
+
+/// Việc đọc Google Calendar đang ở đâu, để hiện trong Cài đặt.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CalStatus {
+    #[default]
+    Off,
+    Reading,
+    /// Lần đọc được gần nhất.
+    Read(LocalDateTime),
+    Offline,
+    /// Liên kết không còn dùng được.
+    Refused,
+}
+
+/// Lịch hẹn đã đọc; mất mạng thì vẫn giữ lần đọc trước.
+#[derive(Debug, Default)]
+pub struct CalendarState {
+    pub events: notchneik_core::gcal::Calendar,
+    pub status: CalStatus,
+    /// Tăng mỗi khi `events` đổi.
+    pub rev: u64,
+}
+
+impl CalendarState {
+    /// Liên kết vừa được đặt, thay hoặc gỡ.
+    pub fn restart(&mut self, connected: bool) {
+        self.set(Vec::new());
+        self.status = if connected { CalStatus::Reading } else { CalStatus::Off };
+    }
+
+    fn set(&mut self, events: Vec<notchneik_core::gcal::Event>) {
+        self.events = notchneik_core::gcal::Calendar::new(events);
+        self.rev += 1;
+    }
+
+    pub fn apply(&mut self, news: crate::services::calendar::News, now: &LocalDateTime) {
+        use crate::services::calendar::News;
+        self.status = match news {
+            News::Read(events) => {
+                self.set(events);
+                CalStatus::Read(*now)
+            }
+            News::Same => CalStatus::Read(*now),
+            News::Offline => CalStatus::Offline,
+            News::Refused => {
+                self.set(Vec::new());
+                CalStatus::Refused
+            }
+        };
+    }
 }
 
 impl AppState {
@@ -499,6 +552,7 @@ impl AppState {
             ocr_download: None,
             capture_helper_state: crate::services::capture_helper::CaptureHelperState::Off,
             weather: None,
+            calendar: Default::default(),
             rates: None,
             telemetry: Default::default(),
             recording: RecordingState::default(),

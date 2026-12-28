@@ -190,6 +190,8 @@ pub enum Command {
     Search(SearchCmd),
     /// Mở trình lập kế hoạch, kèm tác vụ này trong trình chỉnh sửa nếu có.
     OpenPlanner(Option<u64>),
+    /// Mở ngày này trong Google Calendar trên trình duyệt.
+    OpenCalendarDay(notchneik_core::datetime::Date),
     /// Mở cửa sổ cài đặt (nút bánh răng ở tiêu đề; D106).
     OpenSettings,
     /// Đóng trình lập kế hoạch và quay lại trang To-do.
