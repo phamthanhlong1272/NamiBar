@@ -957,7 +957,14 @@ fn agent_alerts_lead_to_the_session_and_settings_fit() {
     offscreen(560, 640, "ai-settings", &mut Input::default(), |ui| {
         ui.c.fill_rect(Rect::new(0.0, 0.0, 560.0, 640.0), Color::hex(0xf2f2f7));
         let area = Rect::new(0.0, 0.0, 560.0, 640.0);
-        crate::settings_window::draw_section(ui, crate::settings_window::Section::Todo, &settings, area, 100.0);
+        crate::settings_window::draw_section(
+            ui,
+            crate::settings_window::Section::Todo,
+            &settings,
+            area,
+            100.0,
+            &mut Default::default(),
+        );
     });
 }
 
@@ -979,7 +986,9 @@ fn offscreen(w: i32, h: i32, name: &str, input: &mut Input, draw: impl FnOnce(&m
         draw(&mut Ui::new(&mut c, input, &mut hits, 100.0));
     }
     gfx.end().unwrap();
-    export(&gfx, name);
+    if !name.is_empty() {
+        export(&gfx, name);
+    }
 }
 
 /// The closed bar upright beside the left edge: plain, in focus, and with music.
@@ -1264,4 +1273,284 @@ fn taskbar_strip_preview() {
     }
     assert!(widths.iter().all(|w| (192..=680).contains(w)), "{widths:?}");
     assert!(widths[1] > widths[0], "a message gets more room");
+}
+
+/// Google Calendar beside the tasks, on every page that shows the day, and its settings.
+#[test]
+fn calendar_events_sit_among_the_tasks() {
+    use crate::pages::planner::PlannerView;
+    use crate::settings_window::{CalendarPanel, Section, SettingsAction};
+    use crate::state::CalStatus;
+    use notchneik_core::gcal::{Calendar, Event};
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    let today = Date::of(&st.local);
+    st.store.todo.add("Gửi báo giá", Some(today), st.local);
+    let late = st.store.todo.add("Cập nhật dự toán", Some(today), st.local).unwrap();
+    st.store.todo.set_time(late, Some(11 * 60));
+    let e = |n, start, end, title: &str| Event {
+        day: today.add_days(n),
+        start,
+        end,
+        title: title.into(),
+    };
+    st.calendar.events = Calendar::new(vec![
+        e(0, Some(8 * 60), Some(9 * 60), "Giao ban"),
+        e(0, Some(10 * 60), Some(11 * 60), "Họp với bên in"),
+        e(0, Some(14 * 60), Some(15 * 60), "Phỏng vấn"),
+        e(3, None, None, "Nghỉ Tết"),
+    ]);
+    let mut input = Input::default();
+    st.page = PageKind::Dashboard;
+    render(&mut st, &mut input, false, 2, "cal-home");
+    st.page = PageKind::Todo;
+    st.cmds.clear();
+    input.clicked = Some((crate::ui::wid_in(wid("todo"), ".event", 1), MouseButton::Left));
+    render(&mut st, &mut input, false, 2, "cal-today");
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::OpenCalendarDay(today)]);
+    let strip = crate::strip::idle(&st);
+    assert_eq!(strip.words(), ("Họp với bên in", "10:00 – 11:00"));
+    for (name, view) in [("cal-month", PlannerView::Month), ("cal-week", PlannerView::Week)] {
+        st.ui.planner = crate::pages::planner::PlannerUi::open_at(today, None);
+        st.ui.planner.view = view;
+        offscreen(800, 560, name, &mut Input::default(), |ui| {
+            let body = Rect::new(20.0, 20.0, pages::PLANNER_W, pages::PLANNER_H);
+            ui.c.fill_rect(Rect::new(0.0, 0.0, 800.0, 560.0), Color::hex(0x132034));
+            ui.c.notch(body, 32.0, 0.0, Color::black(1.0), Some(look::SMOKE.border));
+            crate::pages::planner::draw(ui, &mut st, body);
+        });
+    }
+
+    let link = "https://calendar.google.com/calendar/ical/a/private-b/basic.ics";
+    let base = st.settings.clone();
+    let shoot = |name: &str, saved: &str, status, typed: &str| {
+        let mut settings = base.clone();
+        settings.google_calendar = saved.into();
+        let mut panel = CalendarPanel {
+            status,
+            typed: typed.into(),
+        };
+        let mut action = None;
+        offscreen(560, 760, name, &mut Input::default(), |ui| {
+            let area = Rect::new(0.0, 0.0, 560.0, 760.0);
+            ui.c.fill_rect(area, Color::hex(0xf2f2f7));
+            action = crate::settings_window::draw_section(ui, Section::Todo, &settings, area, 100.0, &mut panel);
+        });
+        (action, panel.typed)
+    };
+    assert!(shoot("cal-settings-new", "", CalStatus::Off, "").0.is_none());
+    let (action, typed) = shoot("", "", CalStatus::Off, link);
+    assert!(matches!(&action, Some(SettingsAction::ConnectCalendar(Some(l))) if l.0 == link));
+    assert!(typed.is_empty(), "the address does not stay on screen");
+    assert!(!format!("{action:?}").contains("private"));
+    let (action, typed) = shoot("", "", CalStatus::Off, "https://calendar.google.com/calendar/u/0/r");
+    assert!(action.is_none() && !typed.is_empty());
+    let read = CalStatus::Read(fixture().local);
+    assert!(shoot("cal-settings-on", "00ff", read, "").0.is_none());
+    shoot("cal-settings-bad", "00ff", CalStatus::Refused, "");
+}
+
+/// Tai nghe Sony: pin từng bên và nút chống ồn, cho cả đời máy mới (WF) và cũ (WH-1000XM4).
+#[test]
+fn sony_card_shows_levels_and_switches_noise() {
+    use notchneik_core::devices::sony::{NoiseMode, Status};
+    use notchneik_core::devices::{Battery, DeviceId, DeviceKind, DeviceReading, Source};
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    let mut input = Input::default();
+    st.page = PageKind::Devices;
+    st.settings.devices.enabled = true;
+    let mut add = |id: &str, source, name: &str, kind, percent| {
+        let r = DeviceReading {
+            id: DeviceId(id.into()),
+            source,
+            name: name.into(),
+            kind,
+            battery: Some(Battery { percent, charging: None }),
+            asleep: false,
+        };
+        st.devices.upsert(r, 100.0);
+    };
+    add("wf", Source::Vendor, "WF-1000XM5", DeviceKind::Headset, 70);
+    add("mouse", Source::Bluetooth, "MX Master 3S", DeviceKind::Mouse, 55);
+    add("kb", Source::Bluetooth, "Keychron K3", DeviceKind::Keyboard, 90);
+    let (wf, wh) = (DeviceId("wf".into()), DeviceId("wh".into()));
+    st.sony.entry(wf.clone()).or_default().status = Status::sample_earbuds();
+    let hits = render(&mut st, &mut input, false, 2, "sony-wf");
+    for id in ["devices.nc.on", "devices.nc.ambient", "devices.nc.off"] {
+        assert!(hits.iter().any(|h| h.id == wid(id)), "{id}");
+    }
+    click(&mut st, &mut input, wid("devices.nc.on"));
+    assert!(st.cmds.contains(&Command::SonyNoise(wf.clone(), NoiseMode::Cancelling)));
+    // Bấm lại nút đang chọn thì không gửi gì.
+    st.cmds.clear();
+    click(&mut st, &mut input, wid("devices.nc.on"));
+    assert!(st.cmds.is_empty());
+    render(&mut st, &mut input, true, 2, "sony-wf-light");
+    st.sony.get_mut(&wf).unwrap().unreachable = true;
+    let hits = render(&mut st, &mut input, false, 2, "sony-unreachable");
+    assert!(!hits.iter().any(|h| h.id == wid("devices.nc.on")));
+    // Tai chụp: một mức pin.
+    st.devices.clear();
+    st.sony.clear();
+    st.devices.upsert(
+        DeviceReading {
+            id: wh.clone(),
+            source: Source::Vendor,
+            name: "WH-1000XM4".into(),
+            kind: DeviceKind::Headset,
+            battery: Some(Battery {
+                percent: 90,
+                charging: None,
+            }),
+            asleep: false,
+        },
+        100.0,
+    );
+    st.sony.entry(wh).or_default().status = Status::sample_headphones();
+    render(&mut st, &mut input, false, 2, "sony-wh");
+}
+
+#[test]
+fn rename_panel_goes_from_recipe_to_undo() {
+    use crate::commands::ToolCmd;
+    use crate::services::rename::Done;
+    use notchneik_core::rename::{items, Report, Why};
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = tools_fixture();
+    let mut input = Input::default();
+    let at = |n: &str| format!("D:\\Hồ sơ\\{n}");
+    st.ui.tools.rename.show(items([(at("Báo giá tháng 12.docx"), false)]));
+    render(&mut st, &mut input, false, 2, "rename-one");
+    let names = [
+        "IMG_0412.jpg",
+        "IMG_0413.jpg",
+        "Hóa đơn.pdf",
+        "IMG_0415.jpg",
+        "Hợp đồng",
+        "IMG_0417.jpg",
+    ];
+    let six = || items(names.iter().map(|n| (at(n), !n.contains('.'))));
+    st.ui.tools.rename.show(six());
+    render(&mut st, &mut input, false, 2, "rename-empty");
+    // Chưa có gì đổi thì nút không làm gì.
+    click(&mut st, &mut input, wid("rename.go"));
+    assert!(st.cmds.is_empty());
+    st.ui.tools.rename.recipe.find = "IMG_".into();
+    st.ui.tools.rename.recipe.replace = "Kho ".into();
+    click(&mut st, &mut input, wid("rename.marks"));
+    click(&mut st, &mut input, wid("rename.date"));
+    render(&mut st, &mut input, false, 2, "rename-many");
+    render(&mut st, &mut input, true, 2, "rename-many-light");
+    click(&mut st, &mut input, wid("rename.go"));
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Tool(ToolCmd::Rename)]);
+    let today = notchneik_core::datetime::Date::of(&st.local);
+    assert!(st.ui.tools.rename.plan(today).is_some());
+    st.ui.tools.rename.recipe.before = "a/b".into();
+    assert!(st.ui.tools.rename.plan(today).is_none());
+    render(&mut st, &mut input, false, 2, "rename-problem");
+    st.ui.tools.rename.finished(Done {
+        report: Report {
+            moves: vec![(at("IMG_0412.jpg"), at("Kho 0412.jpg"))],
+            renamed: 5,
+            failed: vec![("Hóa đơn.pdf".into(), Why::Busy)],
+        },
+        undone: false,
+    });
+    render(&mut st, &mut input, false, 2, "rename-done");
+    click(&mut st, &mut input, wid("rename.undo"));
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Tool(ToolCmd::UndoRename)]);
+    // Lần sau vẫn hoàn tác được từ bảng nhập.
+    st.ui.tools.leave();
+    assert!(!st.ui.tools.rename.open());
+    st.ui.tools.open = true;
+    st.ui.tools.rename.show(six());
+    render(&mut st, &mut input, false, 2, "rename-again");
+    click(&mut st, &mut input, wid("rename.undo_last"));
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Tool(ToolCmd::UndoRename)]);
+}
+
+#[test]
+fn more_tools_can_be_switched_and_snippets_saved() {
+    use crate::commands::ToolCmd;
+    use crate::pages::tools::Tab;
+    use crate::ui::KeyInput;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = tools_fixture();
+    let mut input = Input::default();
+    click(&mut st, &mut input, wid("tools.tab.more"));
+    assert_eq!(st.ui.tools.tab, Tab::More);
+    render(&mut st, &mut input, false, 2, "more-off");
+    for (id, cmd) in [
+        ("tools.awake", ToolCmd::KeepAwake(true)),
+        ("more.queue", ToolCmd::PasteQueue(true)),
+        ("more.color", ToolCmd::PickColor),
+    ] {
+        click(&mut st, &mut input, wid(id));
+        assert_eq!(std::mem::take(&mut st.cmds), [Command::Tool(cmd)]);
+    }
+    // Chưa có mục nào: bật gõ tắt là mở chỗ thêm mục.
+    click(&mut st, &mut input, wid("more.snippets.on"));
+    assert!(st.cmds.is_empty());
+    render(&mut st, &mut input, false, 2, "snippets-empty");
+    let mut fill = |st: &mut AppState, id: &str, keys: Vec<KeyInput>| {
+        let hits = render(st, &mut input, false, 1, "");
+        let at = hits.iter().find(|h| h.id == wid(id)).unwrap().rect.center();
+        (input.mouse, input.press_pos) = (Some(at), Some(at));
+        (input.pressed_id, input.just_pressed, input.down) = (Some(wid(id)), true, true);
+        render(st, &mut input, false, 1, "");
+        (input.pressed_id, input.down) = (None, false);
+        input.keys = keys;
+        render(st, &mut input, false, 1, "");
+    };
+    fill(&mut st, "snip.key", ";tk".chars().map(KeyInput::Char).collect());
+    fill(
+        &mut st,
+        "snip.text",
+        vec![KeyInput::Paste("Công ty Nami\r\nSTK 0123456789\r\n".into())],
+    );
+    click(&mut st, &mut input, wid("snip.save"));
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Tool(ToolCmd::SnippetsChanged)]);
+    assert!(st.store.snippets.on);
+    assert_eq!(st.store.snippets.items[0].text, "Công ty Nami\nSTK 0123456789");
+    let _ = st.store.snippets.save(";kt", "Kính gửi anh chị,", None);
+    click(&mut st, &mut input, wid_n("snip.row", 0));
+    render(&mut st, &mut input, false, 2, "snippets-edit");
+    click(&mut st, &mut input, wid_n("snip.del", 1));
+    assert_eq!(st.store.snippets.items.len(), 1);
+    click(&mut st, &mut input, wid("snip.save"));
+    render(&mut st, &mut input, false, 2, "snippets-problem");
+    click(&mut st, &mut input, wid("snip.back"));
+    st.ui.tools.awake = true;
+    st.paste_queue.start();
+    for s in ["Nguyễn Văn An", "250000", "Hà Nội"] {
+        st.paste_queue.add(s);
+    }
+    st.ui.tools.more.color = Some(0x2E86DE);
+    render(&mut st, &mut input, false, 2, "more-on");
+    render(&mut st, &mut input, true, 2, "more-on-light");
+}
+
+#[test]
+fn chosen_shelf_items_can_be_renamed() {
+    use crate::commands::ShelfCmd;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    let mut input = Input::default();
+    st.store.shelf.clear();
+    let files = ["D:\\a\\Báo giá.docx".to_string(), "D:\\a\\Ảnh kho.jpg".to_string()];
+    st.store.shelf.add(&files, st.local);
+    st.page = PageKind::Shelf;
+    click(&mut st, &mut input, wid("shelf.select"));
+    click(&mut st, &mut input, wid("shelf.select_all"));
+    let hits = render(&mut st, &mut input, false, 2, "shelf-chosen");
+    let find = |id: &str| hits.iter().find(|h| h.id == wid(id)).unwrap().rect;
+    let (first, last) = (find("shelf.rename"), find("shelf.done"));
+    assert!(first.x >= 16.0 && first.right() < last.x, "{first:?} {last:?}");
+    st.cmds.clear();
+    click(&mut st, &mut input, wid("shelf.rename"));
+    assert!(st
+        .cmds
+        .iter()
+        .any(|c| matches!(c, Command::Shelf(ShelfCmd::Rename(ids)) if ids.len() == 2)));
 }

@@ -1,9 +1,12 @@
 use super::*;
+use notchneik_core::settings::{SCALE_MAX, SCALE_MIN};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OptionKey {
     Anchor(notchneik_core::settings::NotchAnchor),
     Offset(i32),
+    /// Bước 5% của kích thước notch.
+    Size(i32),
     Title,
     Disc,
     Tint,
@@ -35,6 +38,10 @@ impl OptionKey {
                 }
             }
             Self::Offset(diff) => s.lyrics_sync_offset = (s.lyrics_sync_offset + diff).clamp(-50, 50),
+            Self::Size(step) => {
+                let pct = (s.scale * 100.0).round() + step as f32 * 5.0;
+                s.scale = (pct / 100.0).clamp(SCALE_MIN, SCALE_MAX);
+            }
             Self::Title => {
                 s.closed_song_title = !s.closed_song_title;
                 if s.closed_song_title {
@@ -94,6 +101,23 @@ fn goto(st: &mut AppState, section: Section, top: f32) {
     }
 }
 
+/// Một dòng có nút trừ và cộng quanh giá trị; trả về -1 hoặc 1 khi bấm.
+fn stepper(ui: &mut Ui, key: &str, r: Rect, glyph: Icon, label: &str, value: &str) -> Option<i32> {
+    icon(ui, glyph, r.x + 19.0, r.center().y, 16.0, blue(ui));
+    ui.c.text(label, Rect::new(r.x + 37.0, r.y, r.w - 178.0, r.h), &TextStyle::new(13.3));
+    let mut out = None;
+    for (i, diff) in [-1, 1].into_iter().enumerate() {
+        let b = Rect::new(r.right() - 134.0 + i as f32 * 95.0, r.y + 1.0, 34.0, 34.0);
+        ui.c.fill_circle(b.center(), 15.0, Color::white(0.075));
+        let glyph = if diff > 0 { Icon::Plus } else { Icon::Minus };
+        if ui.icon_button(wid_n(key, i as u64), b, glyph, palette::TEXT, 15.0).clicked {
+            out = Some(diff);
+        }
+    }
+    ui.c.text(value, Rect::new(r.right() - 100.0, r.y, 61.0, r.h), &font(13.0).tabular().center());
+    out
+}
+
 pub(super) fn draw(ui: &mut Ui, st: &mut AppState, x: f32, mut y: f32, w: f32) -> f32 {
     let start = y;
     let row = |top: f32| Rect::new(x + 6.0, top, w - 12.0, 36.0);
@@ -101,7 +125,7 @@ pub(super) fn draw(ui: &mut Ui, st: &mut AppState, x: f32, mut y: f32, w: f32) -
         card(ui, Rect::new(x, top, w, 44.0 + n as f32 * 36.0));
         caption(ui, Rect::new(x + 17.0, top + 6.0, w - 34.0, 26.0), title);
     };
-    group(ui, y, 4, t!("Bar position", "Vị trí NamiBar"));
+    group(ui, y, 5, t!("Bar position & size", "Vị trí và cỡ NamiBar"));
     let cell_w = (w - 32.0) / 3.0;
     for (i, anchor) in notchneik_core::settings::NotchAnchor::ALL.into_iter().enumerate() {
         let item = Rect::new(
@@ -134,38 +158,19 @@ pub(super) fn draw(ui: &mut Ui, st: &mut AppState, x: f32, mut y: f32, w: f32) -
         Rect::new(x + 9.0, y + 148.0, w - 18.0, 31.0),
         &dim().center(),
     );
-    y += 198.0;
+    let r = row(y + 182.0);
+    let size = notchneik_core::i18n::percent((st.settings.scale * 100.0).round() as u32);
+    if let Some(step) = stepper(ui, "prefs.size", r, Icon::Sliders, t!("Text & bar size", "Cỡ chữ và thanh"), &size) {
+        st.cmd(Command::QuickOption(OptionKey::Size(step)));
+    }
+    y += 234.0;
     goto(st, Section::Music, y - start);
     group(ui, y, 7, t!("Music & lyrics", "Nhạc và lời bài hát"));
     y += 35.0;
-    let r = row(y);
-    icon(ui, Icon::Timer, r.x + 19.0, r.center().y, 16.0, blue(ui));
-    ui.c.text(
-        t!("Lyrics offset", "Độ lệch lời"),
-        Rect::new(r.x + 37.0, r.y, w - 190.0, r.h),
-        &TextStyle::new(13.3),
-    );
-    for (i, diff) in [-1, 1].into_iter().enumerate() {
-        let r = Rect::new(r.right() - 134.0 + i as f32 * 95.0, r.y + 1.0, 34.0, 34.0);
-        ui.c.fill_circle(r.center(), 15.0, Color::white(0.075));
-        if ui
-            .icon_button(
-                wid_n("prefs.offset", i as u64),
-                r,
-                if diff > 0 { Icon::Plus } else { Icon::Minus },
-                palette::TEXT,
-                15.0,
-            )
-            .clicked
-        {
-            st.cmd(Command::QuickOption(OptionKey::Offset(diff)));
-        }
+    let offset = format!("{:.1} s", st.settings.lyrics_sync_offset as f32 * 0.1);
+    if let Some(step) = stepper(ui, "prefs.offset", row(y), Icon::Timer, t!("Lyrics offset", "Độ lệch lời"), &offset) {
+        st.cmd(Command::QuickOption(OptionKey::Offset(step)));
     }
-    ui.c.text(
-        &format!("{:.1} s", st.settings.lyrics_sync_offset as f32 * 0.1),
-        Rect::new(r.right() - 100.0, r.y, 61.0, r.h),
-        &font(13.0).tabular().center(),
-    );
     y += 36.0;
     let s = &st.settings;
     for (key, glyph, label, on, cmd) in [
@@ -358,6 +363,7 @@ pub(super) fn draw(ui: &mut Ui, st: &mut AppState, x: f32, mut y: f32, w: f32) -
         st.ui.controls.sample = Some(PeekKind::Headphones {
             name: t!("Demo headphones", "Tai nghe mẫu").into(),
             battery: Some(85),
+            levels: String::new(),
         });
     }
     y += 36.0;
@@ -417,6 +423,7 @@ mod tests {
     }
     #[test]
     fn modes_are_exclusive_and_timing_is_bounded() {
+        use notchneik_core::settings::SCALE_DEFAULT;
         let mut s = crate::app::office_defaults();
         OptionKey::Disc.apply(&mut s);
         assert!(s.disc_only);
@@ -428,6 +435,13 @@ mod tests {
             OptionKey::Offset(1).apply(&mut s);
         }
         assert_eq!(s.lyrics_sync_offset, 50);
+        s.scale = SCALE_DEFAULT;
+        OptionKey::Size(1).apply(&mut s);
+        assert_eq!(s.scale, 1.2);
+        for _ in 0..30 {
+            OptionKey::Size(1).apply(&mut s);
+        }
+        assert_eq!(s.scale, SCALE_MAX);
         assert!(!s.lyrics_online);
     }
 }

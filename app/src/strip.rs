@@ -39,6 +39,11 @@ pub struct Line {
 }
 
 impl Line {
+    #[cfg(test)]
+    pub fn words(&self) -> (&str, &str) {
+        (&self.title, &self.detail)
+    }
+
     fn new(icon: Icon, color: Color, title: impl Into<String>, detail: impl Into<String>, page: Option<PageKind>) -> Self {
         Self {
             mark: Mark::Icon(icon, color),
@@ -137,6 +142,15 @@ fn next_task(st: &AppState) -> Line {
         .min_by_key(|e| e.time);
     let page = Some(PageKind::Todo);
     let count = open.len();
+    if let Some((m, at)) = st.calendar.events.next(&st.local).and_then(|m| Some((m, m.start?))) {
+        if coming.is_none_or(|e| e.time.is_some_and(|t| at <= t)) {
+            let detail = match m.end {
+                Some(end) if end < 24 * 60 => format!("{} – {}", fmt_time(at), fmt_time(end)),
+                _ => fmt_time(at),
+            };
+            return Line::new(Icon::Calendar, palette::AURORA_SKY, m.title.as_str(), detail, page);
+        }
+    }
     match (coming, open.first()) {
         (Some(e), _) => {
             let at = fmt_time(e.time.unwrap_or_default());

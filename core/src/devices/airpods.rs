@@ -77,16 +77,21 @@ impl Broadcast {
         })
     }
 
-    /// "T 80% · P 70% · Hộp 40%"; phần chưa rõ thì bỏ.
+    /// "Trái 80% · Phải 70% · Hộp 40%"; phần chưa rõ thì bỏ.
     pub fn summary(&self) -> String {
-        let show = |p: Part| p.level.map(|l| format!("{}{l}%", if p.charging { "⚡" } else { "" }));
-        let parts = [
-            show(self.left).map(|s| crate::tf!("L {s}", "Trái {s}")),
-            show(self.right).map(|s| crate::tf!("R {s}", "Phải {s}")),
-            show(self.case).map(|s| crate::tf!("Case {s}", "Hộp {s}")),
-        ];
-        parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
+        parts_text(self.left, self.right, self.case)
     }
+}
+
+/// Mức pin hai bên tai và hộp trên một dòng; phần chưa rõ thì bỏ.
+pub fn parts_text(left: Part, right: Part, case: Part) -> String {
+    let show = |p: Part| p.level.map(|l| format!("{}{l}%", if p.charging { "⚡" } else { "" }));
+    let parts = [
+        show(left).map(|s| crate::tf!("L {s}", "Trái {s}")),
+        show(right).map(|s| crate::tf!("R {s}", "Phải {s}")),
+        show(case).map(|s| crate::tf!("Case {s}", "Hộp {s}")),
+    ];
+    parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
 
 /// Chỉ nhận sóng của tai nghe đã ghép với máy này, và báo mỗi lần nắp hộp mở ra.

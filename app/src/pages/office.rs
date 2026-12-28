@@ -112,7 +112,16 @@ fn tasks(ui: &mut Ui, st: &mut AppState, r: Rect) {
     } else {
         heading
     };
+    // Lịch hẹn sắp tới đứng trước việc nào không có giờ sớm hơn nó.
+    let meeting = st
+        .calendar
+        .events
+        .next(&st.local)
+        .filter(|m| !overdue && next.and_then(|e| e.time).is_none_or(|t| m.start.is_some_and(|s| s <= t)));
     let detail = match (next, next.and_then(|e| e.time)) {
+        _ if meeting.is_some() => meeting
+            .map(|m| format!("{}  {}", fmt_time(m.start.unwrap_or_default()), m.title))
+            .unwrap_or_default(),
         (Some(e), Some(time)) if !overdue => format!("{}  {}", fmt_time(time), e.title),
         (Some(e), _) => e.title.to_owned(),
         (None, _) if ideas > 0 => tf!("Claude suggests {ideas}", "Claude gợi ý {ideas} việc"),

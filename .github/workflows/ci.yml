@@ -1,10 +1,17 @@
 name: ci
 
 on:
+  # Nhánh đang làm được kiểm tra qua pull request; chạy cả hai thì tốn gấp đôi
+  # số phút GitHub Actions.
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
   workflow_dispatch:
+
+# Có bản đẩy mới hơn thì dừng lượt kiểm tra cũ của cùng pull request.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

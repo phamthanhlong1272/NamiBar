@@ -156,7 +156,17 @@ pub(super) fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut
         &mut s.pages.devices,
     );
 
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
+    switch_row(
+        ui,
+        ctl,
+        rows[1],
+        "set.dev.sony",
+        Some((Icon::Headphones, Color::hex(0x5E5CE6))),
+        t!("Sony headphones", "Tai nghe Sony"),
+        Some(t!("Level of each earbud and noise cancelling", "Pin từng bên và nút chống ồn")),
+        &mut s.devices.sony,
+    );
     switch_row(
         ui,
         ctl,

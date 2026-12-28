@@ -241,6 +241,14 @@ impl FullscreenWatcher {
         }
     }
 
+    /// Như [`Self::report_current`], cho màn hình mà notch vừa chuyển sang.
+    pub fn report_on(&self, mon: HMONITOR) {
+        if let Some(w) = current() {
+            let on = reevaluate(&w, Some(mon)).unwrap_or_else(|| w.fullscreen.get());
+            w.sink.send(AppEvent::Fullscreen(on));
+        }
+    }
+
     pub fn stop(self) {
         drop(self);
     }
@@ -587,6 +595,28 @@ fn evaluate(w: &Watch, hint: Option<HMONITOR>) -> Verdict {
     }
     w.culprit.set(Tracked::NONE);
     Verdict::off()
+}
+
+/// Màn hình có cửa sổ người dùng đang làm việc. Bỏ qua cửa sổ của ta, của shell
+/// và cửa sổ che kín màn hình (game, trình chiếu): notch không chen vào đó.
+pub fn monitor_in_use() -> Option<HMONITOR> {
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_invalid() || !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+            return None;
+        }
+        let mut pid = 0;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        let class = class_name(hwnd);
+        if pid == GetCurrentProcessId() || SHELL_CLASSES.contains(&class.as_str()) || POPUP_CLASSES.contains(&class.as_str()) {
+            return None;
+        }
+        let mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL);
+        let screen = monitor_rect(mon)?;
+        let mut r = RECT::default();
+        GetWindowRect(hwnd, &mut r).ok()?;
+        (!contains(&r, &screen) || is_ordinary_window(hwnd)).then_some(mon)
+    }
 }
 
 fn track(w: &Watch, hwnd: HWND, mon: HMONITOR, rect: Option<&RECT>) -> Tracked {

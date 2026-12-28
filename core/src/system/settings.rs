@@ -8,7 +8,7 @@ use crate::glass_prefs::GlassPrefs;
 use crate::todo::lenient;
 use serde::{Deserialize, Serialize};
 
-pub const SETTINGS_VERSION: u32 = 6;
+pub const SETTINGS_VERSION: u32 = 7;
 
 /// Cài đặt của một loại kính, từng trường một: trường nào không đọc được sẽ
 /// lấy mặc định của Kính mờ (`LIQUID = false`) hoặc Kính lỏng (D133).
@@ -55,7 +55,7 @@ fn or_u8<'de, D: serde::Deserializer<'de>, const V: u8>(d: D) -> Result<u8, D::E
 
 fn or_scale<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f32, D::Error> {
     let v = serde_json::Value::deserialize(d)?;
-    Ok(v.as_f64().map(|n| n as f32).unwrap_or(1.0))
+    Ok(v.as_f64().map(|n| n as f32).unwrap_or(SCALE_DEFAULT))
 }
 
 fn or_music_border<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f32, D::Error> {
@@ -476,6 +476,9 @@ pub struct DeviceSettings {
     /// Hiện mức pin khi mở hộp AirPods. Cần quét Bluetooth liên tục nên mặc định tắt.
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub airpods_case: bool,
+    /// Tai nghe Sony: pin từng bên và nút chống ồn.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub sony: bool,
     /// Các `DeviceId` mà người dùng đã ẩn.
     #[serde(deserialize_with = "lenient")]
     pub hidden: Vec<String>,
@@ -489,6 +492,7 @@ impl Default for DeviceSettings {
             low_alert: true,
             low_threshold: 15,
             airpods_case: false,
+            sony: true,
             hidden: Vec::new(),
         }
     }
@@ -867,6 +871,9 @@ pub struct Settings {
     pub follow_rusty_skin: bool,
     #[serde(deserialize_with = "lenient")]
     pub monitor: MonitorChoice,
+    /// Notch tự chuyển sang màn hình có cửa sổ đang dùng; `monitor` là nơi bắt đầu.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub follow_screen: bool,
     #[serde(deserialize_with = "lenient")]
     pub pomodoro: PomodoroSettings,
     #[serde(deserialize_with = "lenient")]
@@ -1005,6 +1012,10 @@ pub struct Settings {
     /// Khóa API AudD tùy chọn làm nguồn dự phòng cho nhận diện bài hát (Shazam là mặc định, không cần khóa).
     #[serde(deserialize_with = "or_string")]
     pub audd_api_key: String,
+    /// Liên kết iCal riêng của Google Calendar, đã khóa bằng tài khoản Windows (hex).
+    /// Rỗng là chưa kết nối.
+    #[serde(deserialize_with = "or_string")]
+    pub google_calendar: String,
     /// Cài đặt chụp màn hình, phím tắt toàn cục và OCR cục bộ.
     #[serde(deserialize_with = "lenient")]
     pub capture: CaptureSettings,
@@ -1019,7 +1030,8 @@ impl Default for Settings {
             autostart: true,
             mascot: true,
             minimal: false,
-            scale: 1.0,
+            scale: SCALE_DEFAULT,
+            follow_screen: false,
             hide_fullscreen: true,
             hide_in_capture: false,
             follow_rusty_skin: false,
@@ -1075,6 +1087,7 @@ impl Default for Settings {
             weather_city: String::new(),
             telemetry_enabled: true,
             audd_api_key: String::new(),
+            google_calendar: String::new(),
             capture: CaptureSettings::default(),
             ai: AiSettings::default(),
         }
@@ -1082,6 +1095,8 @@ impl Default for Settings {
 }
 
 pub const SCALE_MIN: f32 = 0.8;
+/// Đưa chữ phụ (10.5 dp) lên khoảng 12 dp, cỡ nhỏ nhất Windows khuyên dùng.
+pub const SCALE_DEFAULT: f32 = 1.15;
 pub const SCALE_MAX: f32 = 1.6;
 pub const MUSIC_BORDER_MIN: f32 = 0.0;
 pub const MUSIC_BORDER_MAX: f32 = 5.0;
@@ -1117,6 +1132,8 @@ pub struct ServiceNeeds {
     pub bluetooth_battery: bool,
     /// Quét sóng AirPods khi mở hộp.
     pub airpods: bool,
+    /// Nói chuyện với tai nghe Sony đang kết nối.
+    pub sony: bool,
     /// Trình lắng nghe bảng nhớ tạm (`AddClipboardFormatListener`, D142).
     pub clipboard: bool,
     /// Dịch vụ Thời tiết (chỉ chạy khi bật cả Thời tiết và trang Dashboard).
@@ -1145,6 +1162,7 @@ pub fn needs(s: &Settings) -> ServiceNeeds {
         devices: s.devices.enabled,
         bluetooth_battery: s.notices.headphones || s.devices.enabled,
         airpods: s.devices.airpods_case,
+        sony: s.devices.sony && (s.notices.headphones || s.devices.enabled),
         clipboard: s.pages.clipboard,
         weather: s.weather_enabled && s.pages.dashboard,
         telemetry: s.telemetry_enabled && s.pages.dashboard,
@@ -1221,6 +1239,10 @@ impl Settings {
     /// Giới hạn những giá trị vượt ngưỡng và cập nhật phiên bản lược đồ
     /// (spec cài đặt, 5.4; D103).
     pub fn sanitized(mut self) -> Self {
+        // Trước bản 7, 1.0 là giá trị mặc định và chữ bị nhỏ.
+        if self.settings_version < 7 && self.scale == 1.0 {
+            self.scale = SCALE_DEFAULT;
+        }
         self.settings_version = SETTINGS_VERSION;
         if self.show_lunar {
             if !self.lunar_planner && !self.lunar_dashboard && !self.lunar_closed {
@@ -1235,7 +1257,7 @@ impl Settings {
         self.scale = if self.scale.is_finite() {
             self.scale.clamp(SCALE_MIN, SCALE_MAX)
         } else {
-            1.0
+            SCALE_DEFAULT
         };
         self.music_border_width = if self.music_border_width.is_finite() {
             self.music_border_width.clamp(MUSIC_BORDER_MIN, MUSIC_BORDER_MAX)
@@ -1296,6 +1318,9 @@ impl Settings {
         }
         self.weather_city = self.weather_city.chars().filter(|c| !c.is_control()).take(64).collect();
         self.audd_api_key = self.audd_api_key.trim().chars().filter(|c| !c.is_control()).take(128).collect();
+        if self.google_calendar.len() > 8192 || !self.google_calendar.bytes().all(|b| b.is_ascii_hexdigit()) {
+            self.google_calendar.clear();
+        }
         if !self.pages.is_on(self.default_page) {
             self.default_page = DefaultPage::Remember;
         }
@@ -1455,7 +1480,8 @@ mod tests {
         assert_eq!((s.pomodoro.focus_min, s.pomodoro.short_min, s.pomodoro.long_min), (25, 5, 15));
         assert!(s.autostart && s.mascot && s.hide_fullscreen && !s.minimal);
         assert!(!s.hide_in_capture, "notch xuất hiện trong ảnh chụp màn hình trừ khi yêu cầu ẩn");
-        assert_eq!(s.scale, 1.0);
+        assert_eq!(s.scale, SCALE_DEFAULT);
+        assert!(!s.follow_screen);
         assert_eq!(s.monitor, MonitorChoice::Primary);
         assert_eq!(s.language, Language::En);
         assert!(s.lyrics_mode);
@@ -1732,6 +1758,7 @@ b	c"
             devices: false,
             bluetooth_battery: true,
             airpods: false,
+            sony: true,
             clipboard: true,
             weather: true,
             telemetry: true,
@@ -1837,6 +1864,15 @@ b	c"
     }
 
     #[test]
+    fn the_old_default_size_grows_once_and_chosen_sizes_stay() {
+        let load = |json: &str| serde_json::from_str::<Settings>(json).unwrap().sanitized().scale;
+        assert_eq!(load(r#"{"settings_version":6,"scale":1.0}"#), SCALE_DEFAULT);
+        assert_eq!(load(r#"{"settings_version":6,"scale":0.9}"#), 0.9);
+        assert_eq!(load(r#"{"settings_version":6,"scale":1.3}"#), 1.3);
+        assert_eq!(load(r#"{"settings_version":7,"scale":1.0}"#), 1.0, "chosen after the change");
+    }
+
+    #[test]
     fn next_monitor_cycles_through_the_connected_ones() {
         let dev = |id: &str, name: &str, primary: bool| (id.to_string(), name.to_string(), primary);
         let three = [
@@ -1896,7 +1932,7 @@ b	c"
         let n = needs(&s);
         assert!(!n.devices);
         assert_eq!(n.bluetooth, s.notices.headphones);
-        assert_eq!(s.settings_version, 6);
+        assert_eq!(s.settings_version, SETTINGS_VERSION);
     }
 
     #[test]
@@ -2015,7 +2051,7 @@ b	c"
 
     #[test]
     fn a_file_from_a_newer_version_is_recognised() {
-        let s: Settings = serde_json::from_str(r#"{"settings_version":7,"future_field":true}"#).unwrap();
+        let s: Settings = serde_json::from_str(r#"{"settings_version":8,"future_field":true}"#).unwrap();
         assert!(s.from_a_newer_version());
         assert!(!Settings::default().from_a_newer_version());
         // Làm sạch không xóa bằng chứng trước khi ứng dụng quyết định không ghi.

@@ -292,7 +292,7 @@ fn draw_weather(ui: &mut Ui, st: &mut AppState, r: Rect, slot: usize) {
 
 fn draw_bar_row(ui: &mut Ui, label: &str, pct: f32, val: &str, row_r: Rect, col: Color) {
     let (x, y, w) = (row_r.x, row_r.y, row_r.w);
-    ui.c.text(label, Rect::new(x, y, 30.0, 12.0), &TextStyle::new(9.5).color(palette::TEXT_DIM));
+    ui.c.text(label, Rect::new(x, y, 30.0, 12.0), &TextStyle::new(10.5).color(palette::TEXT_DIM));
     let bar = Rect::new(x + 32.0, y + 3.5, (w - 78.0).max(30.0), 4.5);
     ui.c.fill_rrect(bar, 2.2, palette::TRACK);
     let fill_w = bar.w * (pct / 100.0).clamp(0.0, 1.0);
@@ -302,7 +302,7 @@ fn draw_bar_row(ui: &mut Ui, label: &str, pct: f32, val: &str, row_r: Rect, col:
     ui.c.text(
         val,
         Rect::new(x + w - 44.0, y, 44.0, 12.0),
-        &TextStyle::new(9.5).weight(Weight::Semibold).right().tabular().color(palette::TEXT),
+        &TextStyle::new(10.5).weight(Weight::Semibold).right().tabular().color(palette::TEXT),
     );
 }
 
@@ -339,7 +339,7 @@ fn draw_telemetry(ui: &mut Ui, st: &AppState, r: Rect) {
     ui.c.text(
         &net,
         Rect::new(r.x, net_y, r.w, 13.0),
-        &TextStyle::new(9.5).color(palette::TEXT_DIM).tabular(),
+        &TextStyle::new(10.5).color(palette::TEXT_DIM).tabular(),
     );
 }
 
@@ -410,7 +410,10 @@ fn draw_calendar(ui: &mut Ui, st: &mut AppState, r: Rect, slot: usize) {
         );
     }
     let count = st.store.todo.day_view(today, today).len();
-    let tasks = notchneik_core::tf!("{count} task(s) today", "{count} việc hôm nay");
+    let tasks = match st.calendar.events.on(today).count() {
+        0 => notchneik_core::tf!("{count} task(s) today", "{count} việc hôm nay"),
+        n => notchneik_core::tf!("{count} task(s), {n} event(s)", "{count} việc, {n} lịch hẹn"),
+    };
     let tasks_y = if st.settings.lunar_dashboard { r.y + 41.0 } else { r.y + 30.0 };
     ui.c.text(
         &tasks,

@@ -365,6 +365,7 @@ fn display_and_position(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
             ui.c.text(t!("Main", "Chính"), badge, &st);
         }
         if resp.clicked {
+            s.follow_screen = false;
             s.monitor = MonitorChoice::Device {
                 id: d.id.clone(),
                 name: d.name.clone(),
@@ -372,8 +373,8 @@ fn display_and_position(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
         }
     }
 
-    // Một thẻ Bento gọn duy nhất cho 4 thiết lập màn hình & vị trí.
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine, RowKind::TwoLine, RowKind::TwoLine, RowKind::TwoLine]);
+    // Một thẻ Bento gọn duy nhất cho các thiết lập màn hình & vị trí.
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 5]);
     let mut main = s.monitor == MonitorChoice::Primary;
     switch_row(
         ui,
@@ -402,10 +403,24 @@ fn display_and_position(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
         };
     }
 
+    switch_row(
+        ui,
+        ctl,
+        rows[1],
+        "set.monitor.follow",
+        Some((Icon::Monitor, palette::AURORA_CYAN)),
+        t!("Follow the screen in use", "Theo màn hình đang dùng"),
+        Some(t!(
+            "Moves to the screen of the window you work in; dragging the bar to a screen turns this off",
+            "Thanh tự sang màn hình bạn đang làm việc; kéo thanh sang màn khác sẽ tắt mục này"
+        )),
+        &mut s.follow_screen,
+    );
+
     let pct = notchneik_core::i18n::percent((s.scale * 100.0).round() as u32);
     let scale_slot = row(
         ui,
-        rows[1],
+        rows[2],
         Some((Icon::Sliders, palette::AURORA_VIOLET)),
         t!("Notch size", "Kích thước notch"),
         Some(&pct),
@@ -418,7 +433,7 @@ fn display_and_position(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
 
     let pos_slot = row(
         ui,
-        rows[2],
+        rows[3],
         Some((Icon::Grid, palette::AURORA_CYAN)),
         t!("Anchor edge", "Vị trí neo"),
         Some(t!(
@@ -442,7 +457,7 @@ fn display_and_position(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
     let off_sub = format!("X: {} dp · Y: {} dp", s.offset_x, s.offset_y);
     let reset_slot = row(
         ui,
-        rows[3],
+        rows[4],
         Some((Icon::Reset, palette::AURORA_INDIGO)),
         t!("Reset drag offset", "Đặt lại vị trí kéo thả"),
         Some(&off_sub),

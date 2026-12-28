@@ -10,6 +10,7 @@ pub mod alert;
 pub mod book;
 pub mod hidpp;
 pub mod schedule;
+pub mod sony;
 pub mod table;
 
 pub use book::DeviceBook;

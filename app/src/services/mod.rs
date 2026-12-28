@@ -6,6 +6,7 @@ pub mod audio;
 pub mod backdrop;
 pub mod bluetooth;
 pub mod brightness;
+pub mod calendar;
 pub mod capture_helper;
 pub mod clipboard;
 pub mod convert;
@@ -28,13 +29,16 @@ pub mod power;
 pub mod rates;
 pub mod recognize;
 pub mod recorder;
+pub mod rename;
 pub mod screenshot;
 pub mod search;
 pub mod sessions;
 pub mod shelf_worker;
+pub mod sony;
 pub mod sound;
 pub mod taskbar;
 pub mod telemetry;
+pub mod typing;
 pub mod updater;
 pub mod weather;
 
@@ -67,6 +71,8 @@ pub struct Services {
     hid_battery: Option<hid_battery::HidBatteryService>,
     /// Trạng thái gần nhất đã báo cho Bluetooth về pin thiết bị.
     bt_devices: Option<bool>,
+    /// Đã bật hay tắt phần tai nghe Sony trong dịch vụ Bluetooth.
+    bt_sony: Option<bool>,
     /// Luồng độ sáng đã khởi động (không dừng được: D97; chỉ tắt tiếng báo).
     brightness_started: bool,
     /// Dịch vụ Thời tiết nền (Open-Meteo).
@@ -81,6 +87,8 @@ pub struct Services {
     search: Option<search::SearchService>,
     /// Theo dõi các phiên Claude Code và Codex.
     agents: Option<sessions::watch::AgentService>,
+    /// Đọc Google Calendar.
+    calendar: Option<calendar::CalendarService>,
 }
 
 /// Luồng hiện tại làm việc nền không gấp (lời bài hát, ảnh thu nhỏ, khóa Run,
@@ -182,6 +190,14 @@ impl Services {
             Some(_) => {}
             None => self.bt_devices = None,
         }
+        match &self.bluetooth {
+            Some(b) if self.bt_sony != Some(needs.sony) => {
+                b.set_sony(needs.sony);
+                self.bt_sony = Some(needs.sony);
+            }
+            Some(_) => {}
+            None => self.bt_sony = None,
+        }
         toggle(&mut self.airpods, needs.airpods, "airpods", || {
             try_start(
                 "airpods",
@@ -262,6 +278,13 @@ impl Services {
         }
     }
 
+    /// Đổi chế độ chống ồn của một tai nghe Sony.
+    pub fn sony_noise(&self, id: notchneik_core::devices::DeviceId, mode: notchneik_core::devices::sony::NoiseMode) {
+        if let Some(b) = &self.bluetooth {
+            b.sony_noise(id, mode);
+        }
+    }
+
     /// Cập nhật thành phố thời tiết và báo dịch vụ nếu đang chạy.
     pub fn set_weather_city(&mut self, city: &str) {
         let trimmed = city.trim().to_string();
@@ -270,6 +293,27 @@ impl Services {
             if let Some(w) = &self.weather {
                 w.set_city(&trimmed);
             }
+        }
+    }
+
+    /// Đọc lịch từ liên kết (đã khóa) này; rỗng là thôi đọc.
+    pub fn set_calendar(&mut self, sealed: &str, sink: &EventSink) {
+        if self.calendar.as_ref().map_or("", |c| c.sealed.as_str()) == sealed {
+            return;
+        }
+        if let Some(old) = self.calendar.take() {
+            // Luồng cũ có thể đang chờ mạng.
+            let _ = std::thread::Builder::new().name("notchneik-stop".into()).spawn(move || drop(old));
+        }
+        if !sealed.is_empty() {
+            let started = calendar::CalendarService::start(sink.clone(), sealed.to_string());
+            self.calendar = try_start("calendar", "no Google Calendar", started);
+        }
+    }
+
+    pub fn refresh_calendar(&self) {
+        if let Some(c) = &self.calendar {
+            c.refresh();
         }
     }
 

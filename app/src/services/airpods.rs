@@ -4,7 +4,7 @@
 use crate::events::{AppEvent, EventSink};
 use notchneik_core::devices::airpods::{model_name, paired_model, CaseWatch, COMPANY, MESSAGE};
 use std::sync::Mutex;
-use windows::core::{h, Result, HSTRING, PWSTR};
+use windows::core::{Result, HSTRING, PWSTR};
 use windows::Devices::Bluetooth::Advertisement::{
     BluetoothLEAdvertisementReceivedEventArgs, BluetoothLEAdvertisementWatcher, BluetoothLEManufacturerData, BluetoothLEScanningMode,
 };
@@ -15,14 +15,12 @@ use windows::Win32::System::Registry::{RegCloseKey, RegEnumKeyExW, RegOpenKeyExW
 /// Đang nghe; giải phóng thì dừng.
 pub struct AirPodsService(BluetoothLEAdvertisementWatcher);
 
-/// Các dòng AirPods đã ghép với máy này. Tên khóa có sẵn mã nhà sản xuất và mã
-/// dòng máy; không đọc địa chỉ hay tên riêng của thiết bị.
-fn paired() -> Vec<u16> {
+/// Tên các khóa con trong `HKEY_LOCAL_MACHINE`; rỗng nếu không đọc được.
+pub(super) fn subkeys(path: &str) -> Vec<String> {
     let mut found = Vec::new();
     let mut root = HKEY::default();
-    let path: &HSTRING = h!("SYSTEM\\CurrentControlSet\\Enum\\BTHENUM");
     unsafe {
-        if RegOpenKeyExW(HKEY_LOCAL_MACHINE, path, 0, KEY_READ, &mut root).is_err() {
+        if RegOpenKeyExW(HKEY_LOCAL_MACHINE, &HSTRING::from(path), 0, KEY_READ, &mut root).is_err() {
             return found;
         }
         for i in 0.. {
@@ -31,12 +29,23 @@ fn paired() -> Vec<u16> {
             if RegEnumKeyExW(root, i, PWSTR(name.as_mut_ptr()), &mut len, None, PWSTR::null(), None, None).is_err() {
                 break;
             }
-            let model = paired_model(&String::from_utf16_lossy(&name[..len as usize]));
-            found.extend(model.filter(|m| !found.contains(m)));
+            found.push(String::from_utf16_lossy(&name[..len as usize]));
         }
         let _ = RegCloseKey(root);
     }
     found
+}
+
+/// Các dòng AirPods đã ghép với máy này. Tên khóa có sẵn mã nhà sản xuất và mã
+/// dòng máy; không đọc địa chỉ hay tên riêng của thiết bị.
+fn paired() -> Vec<u16> {
+    let mut models: Vec<u16> = subkeys("SYSTEM\\CurrentControlSet\\Enum\\BTHENUM")
+        .iter()
+        .filter_map(|key| paired_model(key))
+        .collect();
+    models.sort_unstable();
+    models.dedup();
+    models
 }
 
 fn payloads(args: &BluetoothLEAdvertisementReceivedEventArgs) -> Result<Vec<Vec<u8>>> {

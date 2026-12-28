@@ -68,7 +68,7 @@ pub(super) fn guide(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings)
             "Nhấn {keys} rồi kéo chọn vùng cần chụp"
         )
     };
-    let everyday: [Tip; 5] = [
+    let everyday: [Tip; 6] = [
         (
             Icon::Tray,
             t!("Hold files on the Shelf", "Gom tệp lên Kệ"),
@@ -81,8 +81,16 @@ pub(super) fn guide(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings)
             Icon::File,
             t!("Convert or zip files", "Đổi định dạng hoặc nén tệp"),
             t!(
-                "Shelf, Select, pick files, then Convert or ZIP",
-                "Vào Kệ, bấm Chọn, chọn tệp rồi bấm Đổi tệp hoặc ZIP"
+                "Shelf, Select, pick files, then Convert or ZIP. Video and sound too",
+                "Vào Kệ, bấm Chọn, chọn tệp rồi bấm Đổi tệp hoặc ZIP. Cả video và âm thanh"
+            ),
+        ),
+        (
+            Icon::Type,
+            t!("Rename many files at once", "Đổi tên nhiều tệp một lúc"),
+            t!(
+                "Shelf, Select, pick files or folders, then Rename. It can be undone",
+                "Vào Kệ, bấm Chọn, chọn tệp hoặc thư mục rồi bấm Đổi tên. Hoàn tác được"
             ),
         ),
         (
@@ -104,7 +112,7 @@ pub(super) fn guide(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings)
         ),
     ];
     tips(ui, ctl, p, t!("Everyday use", "Dùng hằng ngày"), &everyday);
-    let tools: [Tip; 4] = [
+    let tools: [Tip; 7] = [
         (
             Icon::Hash,
             t!("Calculate as you type", "Tính ngay khi gõ"),
@@ -132,7 +140,31 @@ pub(super) fn guide(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings)
         (
             Icon::Coffee,
             t!("Keep the PC awake", "Giữ máy không tự ngủ"),
-            t!("Home, Tools, Keep awake", "Trang chủ, Công cụ, Giữ máy thức"),
+            t!("Home, Tools, More, Keep awake", "Trang chủ, Công cụ, Thêm, Giữ máy thức"),
+        ),
+        (
+            Icon::Clipboard,
+            t!("Copy many, paste in turn", "Chép nhiều mục, dán lần lượt"),
+            t!(
+                "Home, Tools, More. Copy each item, then press Ctrl+V once for each",
+                "Trang chủ, Công cụ, Thêm. Chép từng mục, rồi mỗi lần Ctrl+V dán một mục"
+            ),
+        ),
+        (
+            Icon::Keyboard,
+            t!("Type less with shortcuts", "Gõ tắt đoạn văn mẫu"),
+            t!(
+                "Home, Tools, More. For example ;tk and a space types your bank details",
+                "Trang chủ, Công cụ, Thêm. Ví dụ gõ ;tk và dấu cách ra số tài khoản"
+            ),
+        ),
+        (
+            Icon::Palette,
+            t!("Copy a colour from the screen", "Lấy mã màu trên màn hình"),
+            t!(
+                "Home, Tools, More, Pick. Click a point to copy its code",
+                "Trang chủ, Công cụ, Thêm, Lấy màu. Bấm vào điểm cần lấy"
+            ),
         ),
     ];
     tips(ui, ctl, p, t!("In Tools", "Trong bảng Công cụ"), &tools);

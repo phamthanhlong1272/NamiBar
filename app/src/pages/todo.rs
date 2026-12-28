@@ -68,27 +68,35 @@ pub struct RowResp {
 /// đã xong) và bên phải là giờ, hoặc ngày màu đỏ nếu quá hạn.
 /// `key` tách biệt id widget của từng danh sách.
 pub fn entry_row(ui: &mut Ui, key: WidgetId, e: &DayEntry, r: Rect, today: Date, size: f32) -> RowResp {
-    let EntrySource::Task(id) = e.source;
+    let (id, event) = match e.source {
+        EntrySource::Task(id) => (id, false),
+        EntrySource::Event(at) => (at as u64, true),
+    };
     let check_r = Rect::new(r.x, r.y, CHECK_W, r.h);
     let title_r = Rect::new(r.x + CHECK_W, r.y, (r.w - CHECK_W - LABEL_W).max(0.0), r.h);
     let label_r = Rect::new(r.right() - LABEL_W, r.y, LABEL_W, r.h);
     let done = e.state == EntryState::Done;
     // Một lần lặp tương lai của công việc lặp lại: làm mờ và không có dấu kiểm (D69).
-    let projected = e.state == EntryState::Projected;
+    // Lịch hẹn đã qua cũng làm mờ.
+    let projected = matches!(e.state, EntryState::Projected | EntryState::Ended);
     let fade = if projected { PROJECTED_ALPHA } else { 1.0 };
 
-    let title = ui.button(wid_in(key, ".title", id), title_r);
+    let title = ui.button(wid_in(key, if event { ".event" } else { ".title" }, id), title_r);
     if title.hovered {
         ui.c.fill_rrect(r, 8.0, Color::white(0.08));
         ui.c.stroke_rrect(r.inset(0.5, 0.5), 7.5, Color::white(0.09), 1.0);
     }
-    let check = if projected {
+    let check = if projected || event {
         Default::default()
     } else {
         ui.button(wid_in(key, ".check", id), check_r)
     };
     let color = e.color.color();
-    let icon = if done { Icon::CheckCircle } else { Icon::Circle };
+    let icon = match (event, done) {
+        (true, _) => Icon::Calendar,
+        (_, true) => Icon::CheckCircle,
+        _ => Icon::Circle,
+    };
     let icon_color = if check.hovered { color } else { color.mul_alpha(0.85 * fade) };
     ui.c.icon(icon, Rect::from_center(check_r.center(), CHECK_ICON, CHECK_ICON), icon_color);
 
@@ -125,10 +133,12 @@ pub fn entry_row(ui: &mut Ui, key: WidgetId, e: &DayEntry, r: Rect, today: Date,
 /// công việc lặp lại thì bỏ dấu của ngày đó); việc đang mở hoặc quá hạn được
 /// đánh dấu xong; lần lặp tương lai không làm gì (D68, D69).
 pub fn check_cmd(e: &DayEntry, day: Date) -> Option<Command> {
-    let EntrySource::Task(id) = e.source;
+    let EntrySource::Task(id) = e.source else {
+        return None;
+    };
     match e.state {
         EntryState::Done => Some(Command::Todo(TodoCmd::Uncheck(id, day))),
-        EntryState::Projected => None,
+        EntryState::Projected | EntryState::Ended => None,
         EntryState::Open | EntryState::Overdue(_) => Some(Command::Todo(TodoCmd::Check(id))),
     }
 }
@@ -188,7 +198,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     }
 
     let rows = at(ROWS);
-    let entries = st.store.todo.today_view(today);
+    let entries = st.calendar.events.day_view(&st.store.todo, today, &st.local);
     let scroll = &mut st.ui.todo.scroll;
     let max_scroll = entries.len().saturating_sub(VISIBLE_ROWS);
     // Con lăn trên danh sách chỉ cuộn khi không chứa hết; nếu vừa hết thì chuyển
@@ -209,13 +219,16 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     for (i, e) in entries.iter().skip(*scroll).take(VISIBLE_ROWS).enumerate() {
         let r = Rect::new(rows.x, rows.y + i as f32 * ROW_H, rows.w, ROW_H);
         let resp = entry_row(ui, wid("todo"), e, r, today, ROW_SIZE);
-        let EntrySource::Task(id) = e.source;
         if resp.toggled {
             cmds.extend(check_cmd(e, today));
         }
-        // Nhấn tiêu đề sẽ mở trình lập kế hoạch với công việc trong trình chỉnh sửa.
+        // Nhấn tiêu đề sẽ mở trình lập kế hoạch với công việc trong trình chỉnh sửa;
+        // lịch hẹn thì mở Google Calendar.
         if resp.opened {
-            cmds.push(Command::OpenPlanner(Some(id)));
+            cmds.push(match e.source {
+                EntrySource::Task(id) => Command::OpenPlanner(Some(id)),
+                EntrySource::Event(_) => Command::OpenCalendarDay(today),
+            });
         }
     }
     st.cmds.extend(cmds);

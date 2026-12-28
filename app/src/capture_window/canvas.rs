@@ -69,6 +69,7 @@ pub(super) fn draw(
     screen: &CapturedScreen,
     state: &EditorState,
     blur_cache: &HashMap<BlurCacheKey, Image>,
+    shade: bool,
     vp_w: f32,
     vp_h: f32,
 ) {
@@ -104,7 +105,7 @@ pub(super) fn draw(
         ui.c.fill_rect(Rect::new(0.0, s.y + s.h, vp_w, (vp_h - s.y - s.h).max(0.0)), dim);
         ui.c.fill_rect(Rect::new(0.0, s.y, s.x.max(0.0), s.h.max(0.0)), dim);
         ui.c.fill_rect(Rect::new(s.x + s.w, s.y, (vp_w - s.x - s.w).max(0.0), s.h.max(0.0)), dim);
-    } else {
+    } else if shade {
         ui.c.fill_rect(Rect::new(0.0, 0.0, vp_w, vp_h), dim);
     }
 
@@ -308,6 +309,14 @@ fn draw_vector_annotation(ui: &mut Ui, ann: &Annotation, ox: f32, oy: f32, rx: f
     }
 }
 
+/// Màu `0xRRGGBB` của điểm ảnh mà kính lúp đang chỉ vào.
+pub(super) fn color_at(screen: &CapturedScreen, at: (f32, f32)) -> Option<u32> {
+    let x = at.0.round().clamp(0.0, screen.width.checked_sub(1)? as f32) as u32;
+    let y = at.1.round().clamp(0.0, screen.height.checked_sub(1)? as f32) as u32;
+    let p = screen.rgba.get_pixel(x, y);
+    Some(u32::from_be_bytes([0, p[0], p[1], p[2]]))
+}
+
 /// Kính lúp pixel 15×15 phóng đại quanh điểm neo `anchor_img`, bám theo con trỏ, tránh mép và tránh đè UI.
 pub(super) fn draw_loupe(
     ui: &mut Ui,
@@ -316,17 +325,13 @@ pub(super) fn draw_loupe(
     anchor_img: (f32, f32),
     vp_w: f32,
     vp_h: f32,
-    avoid_rects: &[Rect],
+    avoid_rects: Option<&[Rect]>,
 ) {
-    if screen.width == 0 || screen.height == 0 {
-        return;
-    }
+    let Some(rgb) = color_at(screen, anchor_img) else { return };
     let sw_max = screen.width as i32 - 1;
     let sh_max = screen.height as i32 - 1;
     let px_i = (anchor_img.0.round() as i32).clamp(0, sw_max);
     let py_i = (anchor_img.1.round() as i32).clamp(0, sh_max);
-    let cp = screen.rgba.get_pixel(px_i as u32, py_i as u32);
-    let rgb = ((cp[0] as u32) << 16) | ((cp[1] as u32) << 8) | (cp[2] as u32);
 
     let cell: f32 = match state.loupe_zoom {
         2 => 6.0,
@@ -353,6 +358,7 @@ pub(super) fn draw_loupe(
     ];
     let overlaps_ui = |r: Rect| {
         avoid_rects
+            .unwrap_or_default()
             .iter()
             .any(|u| r.x < u.right() && r.right() > u.x && r.y < u.bottom() && r.bottom() > u.y)
     };
@@ -424,10 +430,14 @@ pub(super) fn draw_loupe(
     ui.c.fill_rrect(swatch, 3.0, rgb_color(rgb, 1.0));
     ui.c.stroke_rrect(swatch, 3.0, Color::white(0.45), 1.0);
 
-    let info = format!("({}, {}) · #{rgb:06X} · {}×", px_i, py_i, state.loupe_zoom);
+    // Không có thanh công cụ nào: đang lấy mã màu, chỉ mã màu là đáng đọc.
+    let (info, size) = match avoid_rects {
+        Some(_) => (format!("({}, {}) · #{rgb:06X} · {}×", px_i, py_i, state.loupe_zoom), 10.0),
+        None => (format!("#{rgb:06X}"), 13.0),
+    };
     ui.c.text(
         &info,
         Rect::new(bx + 27.0, info_y, box_w - 34.0, info_h - 4.0),
-        &TextStyle::new(10.0).weight(Weight::Semibold).tabular(),
+        &TextStyle::new(size).weight(Weight::Semibold).tabular(),
     );
 }
