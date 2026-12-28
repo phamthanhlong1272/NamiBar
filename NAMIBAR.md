@@ -21,7 +21,7 @@ Có nhiều màn hình thì kéo thanh thẳng sang màn hình khác. Muốn tha
 | Tách việc từ email, tin nhắn | Chép đoạn chữ, bấm **AI** rồi **Từ đoạn vừa chép**, xem lại và bấm **Gửi Claude tách việc**. |
 | Giao việc hôm nay cho Claude Duet | Bấm **AI** rồi **Giao Duet**, xem lại và bấm **Chép và mở Duet**. Trong Duet, bấm Ctrl+V rồi gửi. |
 | Xem phiên AI và hạn mức | Bấm ô **AI** trên Trang chủ hoặc phím Ctrl+Alt+I. |
-| Xem lịch hẹn Google Calendar | Vào **Cài đặt → Công việc & AI → Google Calendar**, bấm **Mở trang** để lấy địa chỉ iCal bí mật rồi dán vào ô. Lịch hẹn hiện cạnh việc trong **Hôm nay** và **Lịch**. |
+| Xem lịch hẹn Google Calendar | Vào **Cài đặt → Công việc & AI → Google Calendar**, bấm **Mở trang** rồi chép địa chỉ iCal bí mật. NamiBar tự nối khi bạn vừa chép. Lịch hẹn hiện cạnh việc trong **Hôm nay** và **Lịch**. |
 | Bắt đầu phiên tập trung | Bấm nút phát trên thẻ **Tập trung**. Bấm lần nữa để tạm dừng. Bấm vào số phút để mở trang Pomodoro. |
 | Tìm lại đoạn đã chép | Chọn **Nhớ tạm** và gõ một phần nội dung. Tìm kiếm phân biệt dấu tiếng Việt, bỏ qua hoa thường và tìm cả phần nằm ngoài dòng xem trước. |
 | Chuyển bảng sang Excel | Chọn chính dòng văn bản để chép lại các dấu tab và xuống dòng, rồi nhấn Ctrl+V trong Excel. NamiBar lưu văn bản thuần, không giữ định dạng, công thức hay kiểu ô của bảng gốc. |
@@ -67,7 +67,7 @@ Muốn tìm cả tệp trên máy, bấm **Bật tìm tệp**. NamiBar lập dan
 
 ## Claude gợi ý việc
 
-NamiBar hỏi [Claude Code](https://code.claude.com/docs/en/cli-reference) đã cài và đăng nhập trên máy. Mỗi lần hỏi dùng hạn mức của gói Claude, không dùng khóa API trong biến môi trường.
+NamiBar hỏi [Claude Code](https://code.claude.com/docs/en/cli-reference) đã cài và đăng nhập trên máy, kể cả bản đi kèm ứng dụng Claude. Mỗi lần hỏi dùng hạn mức của gói Claude, không dùng khóa API trong biến môi trường.
 
 - **Gợi ý hôm nay** gửi các việc đang mở, tên việc xong trong 3 ngày qua, tên các gợi ý đã bỏ, cùng dự án, tên phiên và yêu cầu cuối của tối đa 8 phiên Claude Code trong 3 ngày qua. Ghi chú chỉ được gửi khi bật **Đọc cả ghi chú**.
 - **Từ đoạn vừa chép** gửi đoạn chữ mới nhất trong Nhớ tạm (tối đa 6.000 ký tự) và các việc đang mở. NamiBar cho xem đoạn chữ trước khi gửi.
@@ -79,13 +79,18 @@ NamiBar hỏi [Claude Code](https://code.claude.com/docs/en/cli-reference) đã 
 - **Phiên AI** liệt kê các phiên Claude Code và Codex đang mở, kèm trạng thái đang làm, chờ bạn hoặc đã xong. Bấm một dòng để đưa cửa sổ của phiên đó ra trước. Phiên Codex không cho biết cửa sổ của mình nên có thể chỉ mở được ứng dụng Codex.
 - Thanh báo khi một phiên Claude Code cần bạn, khi một phiên làm xong sau ít nhất 10 giây và khi hạn mức qua 80% hoặc 95%. Codex không công bố lúc cần bạn nên chỉ có báo làm xong.
 - Hạn mức hiện theo cửa sổ 5 giờ và 7 ngày. NamiBar hỏi chính công cụ đã cài trên máy, không đọc mã đăng nhập.
+- Codex chạy qua khóa API hoặc dịch vụ riêng (như Cockpit Tools): phiên và báo làm xong vẫn hiện bình thường. Hạn mức lấy từ số Codex ghi lại sau lượt chạy gần nhất. Nếu dịch vụ đó dùng chung nhiều tài khoản, đây là số của tài khoản vừa trả lời, không phải tổng. NamiBar chỉ đọc tên dịch vụ trong `config.toml`, không đọc khóa.
 - Máy chủ thử và trình chạy kiểm thử do phiên AI mở nằm cuối danh sách, kể cả khi phiên đã đóng. Bấm **Dừng** hai lần để tắt. Mục này chỉ thấy những gì được mở khi NamiBar đang chạy.
+- Khi chưa có phiên nào mở, bảng cho biết từng công cụ còn thiếu gì và nút để làm tiếp. **Đăng nhập** của Claude mở một cửa sổ đen và trình duyệt: bấm đồng ý trên trình duyệt là xong. Bản Claude Code đi kèm ứng dụng Claude cần đăng nhập riêng một lần.
+- Không đọc được trò chuyện trên web claude.ai, ChatGPT, Gemini. Phiên và hạn mức của Gemini cũng chưa đọc được.
 - Các nút **Claude**, **Duet**, **ChatGPT**, **Codex** mở ứng dụng đã cài, nếu chưa có thì mở trang web. Duet trên Windows chỉ có bản web.
 - Đổi phím tắt, thứ phím tắt mở ra và tắt theo dõi trong **Cài đặt → Công việc & AI**.
 
 ## Google Calendar
 
-- Lấy địa chỉ trên máy tính: mở Google Calendar, vào **Cài đặt**, chọn lịch ở cột trái, tới **Tích hợp lịch** và chép **Địa chỉ bí mật ở định dạng iCal**.
+- Bấm **Nối Google Calendar** ở đầu trang **Lịch**, rồi bấm **Mở trang**. Trên trang của Google: bấm tên lịch dưới **Chế độ cài đặt cho lịch của tôi**, bấm **Tích hợp lịch**, chép **Địa chỉ bí mật ở định dạng iCal**.
+- Trong 10 phút sau khi bấm **Mở trang**, địa chỉ vừa chép được nối ngay. Quá thời gian đó thì bấm **Dán**.
+- Tài khoản công ty hoặc trường học không thấy địa chỉ này thì có thể quản trị viên đã tắt chia sẻ lịch.
 - Ai có địa chỉ này đều xem được lịch, nên chỉ dán vào NamiBar. NamiBar khóa địa chỉ bằng tài khoản Windows trước khi lưu, không hiện lại và không đưa vào mục **Nhớ tạm**. Nếu lỡ để lộ, bấm **Đặt lại** cạnh địa chỉ trong Google Calendar rồi dán địa chỉ mới.
 - NamiBar chỉ đọc lịch, không sửa hay xóa. Bấm vào một lịch hẹn để mở ngày đó trong Google Calendar.
 - Lịch được đọc lại 10 phút một lần. Google có thể đưa lịch hẹn mới ra địa chỉ này chậm hơn.

@@ -108,14 +108,22 @@ fn message(state: &SessionUi) -> &'static str {
     match state.phase {
         Phase::Loading | Phase::New => t!("Loading recent sessions…", "Đang tải danh sách phiên…"),
         Phase::Sending => t!("Sending…", "Đang gửi…"),
-        Phase::Error(Failure::Missing) => t!("CLI not found. Check the installation.", "Không tìm thấy công cụ dòng lệnh."),
+        Phase::Error(Failure::SignedOut) => t!(
+            "Signed out. Sign in from the AI panel.",
+            "Chưa đăng nhập. Mở Phiên AI để đăng nhập."
+        ),
+        Phase::Error(Failure::Missing | Failure::AppOnly) => {
+            t!("CLI not found. Check the installation.", "Không tìm thấy công cụ dòng lệnh.")
+        }
         Phase::Error(Failure::Busy) => t!("Session in use. Refresh the list.", "Phiên đang mở. Hãy tải lại danh sách."),
         Phase::Error(Failure::Timeout) => t!("Session list timed out.", "Quá thời gian tải danh sách."),
         Phase::Error(Failure::UnknownDelivery) => t!(
             "Unconfirmed. Check the session before retrying.",
             "Chưa xác nhận. Kiểm tra phiên trước khi gửi lại."
         ),
-        Phase::Error(Failure::Unavailable) => t!("Session unavailable. Refresh the list.", "Phiên không khả dụng. Hãy tải lại."),
+        Phase::Error(Failure::Unavailable | Failure::OwnService) => {
+            t!("Session unavailable. Refresh the list.", "Phiên không khả dụng. Hãy tải lại.")
+        }
         Phase::Delivered if state.provider == Provider::Codex => {
             t!("Added to the next turn’s context.", "Đã ghi vào ngữ cảnh Codex cho lượt sau.")
         }

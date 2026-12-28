@@ -153,6 +153,7 @@ pub fn open_ai_app(target: AiTarget) {
         AiTarget::Codex => ("OpenAI.Codex_2p2nqsd0c76g0", "https://chatgpt.com/codex"),
         // Chưa có ứng dụng cho Windows.
         AiTarget::Duet => return open_url("https://claude.ai/duet"),
+        AiTarget::Gemini => return open_url("https://gemini.google.com/app"),
     };
     // Bản cài bằng tệp .exe của Claude không nằm trong Microsoft Store.
     let classic = std::env::var_os("LOCALAPPDATA").map(|d| std::path::Path::new(&d).join(r"AnthropicClaude\claude.exe"));
@@ -166,7 +167,7 @@ pub fn open_ai_app(target: AiTarget) {
 }
 
 /// Mã ứng dụng đầu tiên (`họ!ứng_dụng`) của gói đã cài thuộc họ `family`.
-fn packaged_app(family: &str) -> Option<String> {
+pub fn packaged_app(family: &str) -> Option<String> {
     let family = HSTRING::from(family);
     unsafe {
         let (mut count, mut len) = (0u32, 0u32);

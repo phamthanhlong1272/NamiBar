@@ -87,6 +87,10 @@ pub enum AgentCmd {
     Watching,
     /// Đọc lại hạn mức.
     Limits,
+    /// Mở phần đăng nhập của Claude Code.
+    SignIn,
+    /// Mở trang tải ứng dụng Claude.
+    GetClaude,
     /// Đưa cửa sổ của phiên này ra phía trước.
     Show(AgentApp, String),
     /// Dừng tiến trình này và các tiến trình con.
@@ -196,6 +200,8 @@ pub enum Command {
     OpenPlanner(Option<u64>),
     /// Mở ngày này trong Google Calendar trên trình duyệt.
     OpenCalendarDay(notchneik_core::datetime::Date),
+    /// Mở Cài đặt ở mục Google Calendar.
+    SetUpCalendar,
     /// Mở cửa sổ cài đặt (nút bánh răng ở tiêu đề; D106).
     OpenSettings,
     /// Đóng trình lập kế hoạch và quay lại trang To-do.

@@ -1110,8 +1110,24 @@ impl App {
 
     /// Chỉ lắng nghe clipboard khi trang Clipboard đang bật (D142): Windows tự
     /// thông báo khi có người sao chép, không cần luồng hay thăm dò định kỳ.
+    /// Nối lịch bằng địa chỉ này, hoặc ngắt. Chỉ lưu bản đã khóa: không khóa được thì
+    /// thôi, không lưu dạng trần.
+    pub(super) fn connect_calendar(&mut self, link: Option<&str>) {
+        self.calendar_wait = None;
+        match link.map_or(Some(String::new()), crate::platform::secret::seal) {
+            Some(sealed) => {
+                let mut new = self.st.settings.clone();
+                new.google_calendar = sealed;
+                self.apply_settings(new);
+            }
+            None => pwarn!("calendar: the address could not be sealed; not saved"),
+        }
+        self.sync_clip_listener();
+        self.refresh_settings_window();
+    }
+
     pub(super) fn sync_clip_listener(&mut self) {
-        let want = needs(&self.st.settings).clipboard || self.st.paste_queue.on();
+        let want = needs(&self.st.settings).clipboard || self.st.paste_queue.on() || self.calendar_wait.is_some();
         if want != self.clip_listening && services::clipboard::listen(self.helper, want) {
             self.clip_listening = want;
             pinfo!("clipboard: listener {}", if want { "on" } else { "off" });
@@ -1136,7 +1152,24 @@ impl App {
         if !self.clip_listening || self.queue_put_this() {
             return;
         }
+        if self.calendar_wait.is_some_and(|until| clock::mono() >= until) {
+            self.calendar_wait = None;
+            self.sync_clip_listener();
+        }
         let read = services::clipboard::read_for_history(self.helper);
+        if let services::clipboard::HistoryRead::Text(t) = &read {
+            if self.calendar_wait.is_some() {
+                if let Some(link) = notchneik_core::gcal::check_link(t) {
+                    self.connect_calendar(Some(&link));
+                    self.offer_system(PeekKind::ToolDone {
+                        title: notchneik_core::t!("Google Calendar connected", "Đã nhận địa chỉ Google Calendar").into(),
+                        detail: notchneik_core::t!("Reading your events", "Đang đọc lịch hẹn của bạn").into(),
+                        ok: true,
+                    });
+                    return;
+                }
+            }
+        }
         self.queue_copied(match &read {
             services::clipboard::HistoryRead::Text(t) => Some(t),
             _ => None,
@@ -1658,21 +1691,17 @@ impl App {
                             s.refresh_weather();
                         }
                     }
-                    SettingsAction::ConnectCalendar(link) => {
-                        // Chỉ lưu bản đã khóa. Không khóa được thì thôi, không lưu dạng trần.
-                        let sealed = match &link {
-                            Some(l) => crate::platform::secret::seal(&l.0),
-                            None => Some(String::new()),
-                        };
-                        match sealed {
-                            Some(sealed) => {
-                                let mut new = self.st.settings.clone();
-                                new.google_calendar = sealed;
-                                self.apply_settings(new);
+                    SettingsAction::DisconnectCalendar => self.connect_calendar(None),
+                    SettingsAction::PasteCalendar => {
+                        let link = services::clipboard::read_text(self.helper).and_then(|t| notchneik_core::gcal::check_link(&t));
+                        match link {
+                            Some(link) => self.connect_calendar(Some(&link)),
+                            None => {
+                                if let Some(w) = &mut self.settings_win {
+                                    w.calendar_refused_paste();
+                                }
                             }
-                            None => pwarn!("calendar: the address could not be sealed; not saved"),
                         }
-                        self.refresh_settings_window();
                     }
                     SettingsAction::RefreshCalendar => {
                         if let Some(s) = &self.services {
@@ -1680,6 +1709,8 @@ impl App {
                         }
                     }
                     SettingsAction::OpenCalendarSettings => {
+                        self.calendar_wait = Some(clock::mono() + CALENDAR_WAIT_S);
+                        self.sync_clip_listener();
                         crate::shell::open_url("https://calendar.google.com/calendar/r/settings");
                     }
                     SettingsAction::RefreshDevices => {

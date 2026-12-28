@@ -184,28 +184,20 @@ pub enum SettingsAction {
     PickRecordFolder,
     RefreshWeather,
     RefreshDevices,
-    /// Nối Google Calendar bằng liên kết này; `None` là ngắt.
-    ConnectCalendar(Option<CalendarLink>),
+    /// Ngắt Google Calendar.
+    DisconnectCalendar,
+    /// Nối bằng địa chỉ đang nằm trong bộ nhớ tạm.
+    PasteCalendar,
     RefreshCalendar,
     OpenCalendarSettings,
-}
-
-/// Liên kết iCal riêng: không hiện ra khi in để gỡ lỗi.
-#[derive(Clone)]
-pub struct CalendarLink(pub String);
-
-impl std::fmt::Debug for CalendarLink {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("CalendarLink(..)")
-    }
 }
 
 /// Mục Google Calendar trong Cài đặt.
 #[derive(Default)]
 pub struct CalendarPanel {
     pub status: crate::state::CalStatus,
-    /// Chữ đang có trong ô dán liên kết.
-    pub typed: String,
+    /// Lần bấm Dán gần nhất không có địa chỉ lịch nào.
+    pub wrong: bool,
 }
 
 pub struct SettingsWindow {
@@ -651,8 +643,14 @@ impl SettingsWindow {
         self.preview.take()
     }
 
+    pub fn calendar_refused_paste(&mut self) {
+        self.calendar.wrong = true;
+        self.invalidate();
+    }
+
     pub fn set_calendar_status(&mut self, status: crate::state::CalStatus) {
         self.calendar.status = status;
+        self.calendar.wrong &= status == crate::state::CalStatus::Off;
     }
 
     pub fn set_update_status(&mut self, status: notchneik_core::updater::UpdateStatus) {

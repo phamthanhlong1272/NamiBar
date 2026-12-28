@@ -42,6 +42,26 @@ fn desktop_cli() -> Option<PathBuf> {
     None
 }
 
+/// A sign-in that ended is something the user can mend, so it is told apart.
+fn refusal(error: &Value) -> Failure {
+    let text = error["message"].as_str().unwrap_or("").to_lowercase();
+    if text.contains("chatgpt authentication required") {
+        return Failure::OwnService;
+    }
+    let signed_out = [
+        "401 unauthorized",
+        "token_revoked",
+        "sign in again",
+        "authentication required",
+        "not logged in",
+    ];
+    if signed_out.iter().any(|s| text.contains(s)) {
+        Failure::SignedOut
+    } else {
+        Failure::Unavailable
+    }
+}
+
 struct Client {
     pipe: Pipe,
     seq: u64,
@@ -73,7 +93,10 @@ impl Client {
         loop {
             let mut v = self.pipe.read()?;
             if v["id"].as_u64() == Some(self.seq) && v.get("method").is_none() {
-                if v.get("error").is_some() || v.get("result").is_none() {
+                if let Some(e) = v.get("error") {
+                    return Err(refusal(e));
+                }
+                if v.get("result").is_none() {
                     return Err(Failure::Unavailable);
                 }
                 return Ok(v["result"].take());
@@ -84,7 +107,7 @@ impl Client {
     fn list(&mut self) -> Result<Vec<Session>> {
         let v = self.ask(
             "thread/list",
-            json!({"limit":100,"archived":false,"sortKey":"updated_at",
+            json!({"limit":100,"archived":false,"modelProviders":[],"sortKey":"updated_at",
             "sourceKinds":["cli","vscode","appServer"],"useStateDbOnly":true}),
         )?;
         Ok(v["data"]
@@ -140,10 +163,37 @@ pub(super) fn list() -> Result<Vec<Session>> {
 }
 
 pub(super) fn rate_limits() -> Result<Value> {
+    let config = data_dir().and_then(|d| std::fs::read_to_string(d.join("config.toml")).ok());
+    if config.is_some_and(|c| notchneik_core::agents::codex_own_service(&c)) {
+        return Err(Failure::OwnService);
+    }
     let mut client = Client::start(None)?;
     let v = client.ask("account/rateLimits/read", Value::Null)?;
     client.pipe.close();
     Ok(v)
+}
+
+fn data_dir() -> Option<PathBuf> {
+    std::env::var_os("CODEX_HOME")
+        .map(PathBuf::from)
+        .or_else(|| Some(home().ok()?.join(".codex")))
+}
+
+/// Limits noted in the session logs of the last days, newest log first.
+pub(super) fn logged_limits() -> Option<Vec<notchneik_core::agents::Limit>> {
+    let mut logs: Vec<(SystemTime, u64, PathBuf)> = recent_days(&data_dir()?.join("sessions"))
+        .iter()
+        .flat_map(|d| children(d))
+        .filter(|p| p.extension().is_some_and(|e| e == "jsonl"))
+        .filter_map(|p| {
+            let meta = p.metadata().ok()?;
+            Some((meta.modified().ok()?, meta.len(), p))
+        })
+        .collect();
+    logs.sort_unstable_by(|a, b| b.cmp(a));
+    logs.iter()
+        .take(4)
+        .find_map(|(_, len, p)| notchneik_core::agents::codex_log_limits(&tail(p, *len)?))
 }
 
 /// Sessions read from the logs Codex writes: `sessions/YYYY/MM/DD/rollout-*.jsonl`.
@@ -164,10 +214,7 @@ struct Rollout {
 impl Log {
     /// Sessions written to in the last half hour.
     pub(super) fn running(&mut self, now_ms: i64) -> Vec<Agent> {
-        let dir = std::env::var_os("CODEX_HOME")
-            .map(PathBuf::from)
-            .or_else(|| Some(home().ok()?.join(".codex")));
-        dir.map(|d| self.running_in(&d, now_ms)).unwrap_or_default()
+        data_dir().map(|d| self.running_in(&d, now_ms)).unwrap_or_default()
     }
 
     fn running_in(&mut self, root: &Path, now_ms: i64) -> Vec<Agent> {
@@ -301,6 +348,18 @@ pub(super) fn send(dest: &Session, text: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn an_ended_sign_in_is_told_apart() {
+        let e = |m: &str| refusal(&json!({"code":-32603,"message":m}));
+        let revoked = "Your access token could not be refreshed because your refresh token was revoked. Please log out and sign in again.";
+        assert_eq!(e(revoked), Failure::SignedOut);
+        assert_eq!(
+            e("failed to fetch codex rate limits: GET failed: 401 Unauthorized"),
+            Failure::SignedOut
+        );
+        assert_eq!(e("chatgpt authentication required to read rate limits"), Failure::OwnService);
+        assert_eq!(e("network unreachable"), Failure::Unavailable);
+    }
     #[test]
     fn list_excludes_children_temporary_and_invalid_targets() {
         let mut t = json!({"id":"01912766-2636-7123-abcd-50604775f920","name":"A","cwd":"O:\\demo","status":{"type":"active"}});

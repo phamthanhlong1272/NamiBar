@@ -48,10 +48,13 @@ impl App {
                 pinfo!("agents: no limits for {} ({e:?})", app.name());
                 let slot = self.st.agents.limits(app);
                 // Keep the last good reading: its reset time tells how old it is.
-                if e == Failure::Missing {
-                    *slot = LimitReading::Missing;
-                } else if !matches!(slot, LimitReading::Read(..)) {
-                    *slot = LimitReading::Failed;
+                match e {
+                    Failure::Missing => *slot = LimitReading::Missing,
+                    Failure::AppOnly => *slot = LimitReading::AppOnly,
+                    Failure::SignedOut => *slot = LimitReading::SignedOut,
+                    Failure::OwnService => *slot = LimitReading::OwnService,
+                    _ if matches!(slot, LimitReading::Read(..)) => {}
+                    _ => *slot = LimitReading::Failed,
                 }
             }
             Reply::Shown(notchneik_core::agents::AgentApp::Codex, false) => self.open_ai(AiTarget::Codex),
@@ -112,6 +115,17 @@ impl App {
                 if let Some(s) = service {
                     s.refresh_limits();
                 }
+            }
+            AgentCmd::SignIn => {
+                if let Some(s) = service {
+                    pinfo!("agents: opening the Claude Code sign-in");
+                    s.sign_in();
+                    self.collapse();
+                }
+            }
+            AgentCmd::GetClaude => {
+                shell::open_url("https://claude.com/download");
+                self.collapse();
             }
             AgentCmd::Show(app, id) => {
                 let agent = self.st.agents.now.agents.iter().find(|a| a.app == app && a.id == id).cloned();
