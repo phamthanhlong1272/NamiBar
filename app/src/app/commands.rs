@@ -931,6 +931,13 @@ impl App {
                     crate::shell::open_url(&notchneik_core::gcal::day_url(day));
                     self.collapse();
                 }
+                Command::SetUpCalendar => {
+                    self.collapse();
+                    self.open_settings();
+                    if let Some(w) = &mut self.settings_win {
+                        w.select_section(crate::settings_window::Section::Todo);
+                    }
+                }
                 Command::OpenSettings => {
                     // Từ biểu tượng bánh răng: đóng notch và mở cửa sổ cài đặt.
                     self.collapse();

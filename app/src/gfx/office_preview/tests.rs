@@ -822,6 +822,11 @@ fn ai_panel_shows_sessions_and_stops_only_on_a_second_click() {
     let mut input = Input::default();
     render(&mut st, &mut input, false, 2, "ai-empty");
     assert_eq!(std::mem::take(&mut st.cmds), [Command::Agents(AgentCmd::Watching)]);
+    st.agents.claude = LimitReading::SignedOut;
+    st.agents.codex = LimitReading::OwnService;
+    input.clicked = Some((wid_n("agents.setup", 0), MouseButton::Left));
+    render(&mut st, &mut input, false, 2, "ai-setup");
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Agents(AgentCmd::SignIn)]);
     let limit = |window, used, left: i64| Limit {
         window,
         used,
@@ -1321,33 +1326,31 @@ fn calendar_events_sit_among_the_tasks() {
         });
     }
 
-    let link = "https://calendar.google.com/calendar/ical/a/private-b/basic.ics";
     let base = st.settings.clone();
-    let shoot = |name: &str, saved: &str, status, typed: &str| {
+    let shoot = |name: &str, saved: &str, status, click: Option<&str>| {
         let mut settings = base.clone();
         settings.google_calendar = saved.into();
-        let mut panel = CalendarPanel {
-            status,
-            typed: typed.into(),
-        };
+        let mut panel = CalendarPanel { status, wrong: false };
         let mut action = None;
-        offscreen(560, 760, name, &mut Input::default(), |ui| {
+        let mut input = Input {
+            clicked: click.map(|key| (wid(key), MouseButton::Left)),
+            ..Default::default()
+        };
+        offscreen(560, 760, name, &mut input, |ui| {
             let area = Rect::new(0.0, 0.0, 560.0, 760.0);
             ui.c.fill_rect(area, Color::hex(0xf2f2f7));
             action = crate::settings_window::draw_section(ui, Section::Todo, &settings, area, 100.0, &mut panel);
         });
-        (action, panel.typed)
+        action
     };
-    assert!(shoot("cal-settings-new", "", CalStatus::Off, "").0.is_none());
-    let (action, typed) = shoot("", "", CalStatus::Off, link);
-    assert!(matches!(&action, Some(SettingsAction::ConnectCalendar(Some(l))) if l.0 == link));
-    assert!(typed.is_empty(), "the address does not stay on screen");
-    assert!(!format!("{action:?}").contains("private"));
-    let (action, typed) = shoot("", "", CalStatus::Off, "https://calendar.google.com/calendar/u/0/r");
-    assert!(action.is_none() && !typed.is_empty());
+    assert!(shoot("cal-settings-new", "", CalStatus::Off, None).is_none());
+    let paste = shoot("", "", CalStatus::Off, Some("set.gcal.paste"));
+    assert!(matches!(paste, Some(SettingsAction::PasteCalendar)));
+    let get = shoot("", "", CalStatus::Off, Some("set.gcal.get"));
+    assert!(matches!(get, Some(SettingsAction::OpenCalendarSettings)));
     let read = CalStatus::Read(fixture().local);
-    assert!(shoot("cal-settings-on", "00ff", read, "").0.is_none());
-    shoot("cal-settings-bad", "00ff", CalStatus::Refused, "");
+    assert!(shoot("cal-settings-on", "00ff", read, None).is_none());
+    shoot("cal-settings-bad", "00ff", CalStatus::Refused, None);
 }
 
 /// Tai nghe Sony: pin từng bên và nút chống ồn, cho cả đời máy mới (WF) và cũ (WH-1000XM4).

@@ -42,6 +42,7 @@ enum Ask {
     Show(Agent),
     Stop(ProcId),
     Limits,
+    SignIn,
 }
 
 pub struct AgentService {
@@ -82,6 +83,10 @@ impl AgentService {
     pub fn stop(&self, root: ProcId) {
         let _ = self.tx.send(Ask::Stop(root));
     }
+    /// Opens the sign-in of Claude Code, then reads the limits again.
+    pub fn sign_in(&self) {
+        let _ = self.tx.send(Ask::SignIn);
+    }
     pub fn refresh_limits(&self) {
         let _ = self.tx.send(Ask::Limits);
     }
@@ -101,6 +106,7 @@ struct Worker {
     ticks: u32,
     limits_at: Option<Instant>,
     limits_busy: Arc<AtomicBool>,
+    signing_in: Arc<AtomicBool>,
 }
 
 impl Worker {
@@ -117,6 +123,7 @@ impl Worker {
             ticks: 0,
             limits_at: None,
             limits_busy: Arc::default(),
+            signing_in: Arc::default(),
         }
     }
 
@@ -247,6 +254,21 @@ impl Worker {
             Ask::Limits => {
                 if self.limits_at.is_none_or(|t| t.elapsed() >= LIMITS_AGAIN) {
                     self.read_limits();
+                }
+            }
+            Ask::SignIn => {
+                if self.signing_in.swap(true, Ordering::SeqCst) {
+                    return;
+                }
+                let (sink, busy) = (self.sink.clone(), self.signing_in.clone());
+                let spawned = std::thread::Builder::new().name("namibar-signin".into()).spawn(move || {
+                    let done = claude::sign_in();
+                    busy.store(false, Ordering::SeqCst);
+                    let limits = done.and_then(|_| limits::read(AgentApp::Claude));
+                    sink.send(AppEvent::Agents(Reply::Limits(AgentApp::Claude, limits)));
+                });
+                if spawned.is_err() {
+                    self.signing_in.store(false, Ordering::SeqCst);
                 }
             }
             Ask::Show(agent) => {

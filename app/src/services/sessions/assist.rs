@@ -24,7 +24,8 @@ pub enum AssistError {
 impl From<Failure> for AssistError {
     fn from(f: Failure) -> Self {
         match f {
-            Failure::Missing => Self::Missing,
+            Failure::Missing | Failure::AppOnly => Self::Missing,
+            Failure::SignedOut => Self::SignedOut,
             Failure::Timeout => Self::Timeout,
             _ => Self::Unavailable,
         }
@@ -104,8 +105,7 @@ fn command(exe: &Path, instructions: &str) -> Command {
         "--json-schema",
         SCHEMA,
     ]);
-    // Use the signed-in Claude plan. An API key left in the environment would be billed per call.
-    cmd.env_remove("ANTHROPIC_API_KEY").env_remove("ANTHROPIC_AUTH_TOKEN");
+    claude::plan_only(&mut cmd);
     cmd
 }
 

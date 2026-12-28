@@ -8,16 +8,94 @@ use std::time::SystemTime;
 use notchneik_core::agents::{claude_agent, Agent};
 use notchneik_core::assist::Work;
 
+/// The Claude desktop app, as Windows names its package.
+const DESKTOP_FAMILY: &str = "Claude_pzs8sxrjxfjjc";
+
 pub(super) fn cli() -> Result<PathBuf> {
     let mut paths = vec![home()?.join(r".local\bin\claude.exe")];
     if let Some(dir) = std::env::var_os("APPDATA") {
         paths.push(PathBuf::from(dir).join(r"npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe"));
     }
-    paths
+    if let Some(exe) = paths.into_iter().find(|p| p.is_file()).or_else(|| on_path("claude.exe")) {
+        return Ok(exe);
+    }
+    if let Some(exe) = desktop_roots().iter().find_map(|r| newest_bundled(r)) {
+        return Ok(exe);
+    }
+    Err(if crate::platform::shell::packaged_app(DESKTOP_FAMILY).is_some() {
+        Failure::AppOnly
+    } else {
+        Failure::Missing
+    })
+}
+
+/// Where the desktop app keeps the Claude Code it downloads for its Code tab.
+fn desktop_roots() -> Vec<PathBuf> {
+    let var = |name| std::env::var_os(name).map(PathBuf::from);
+    let mut roots = Vec::new();
+    if let Some(local) = var("LOCALAPPDATA") {
+        roots.push(local.join("Claude-Data").join(DESKTOP_FAMILY.to_lowercase()).join("claude-code"));
+        roots.push(
+            local
+                .join("Packages")
+                .join(DESKTOP_FAMILY)
+                .join(r"LocalCache\Roaming\Claude\claude-code"),
+        );
+    }
+    roots.extend(var("APPDATA").map(|d| d.join(r"Claude\claude-code")));
+    roots
+}
+
+/// `<root>\<version>\claude.exe` or `<root>\<version>\<build>\claude.exe`, highest version first.
+fn newest_bundled(root: &Path) -> Option<PathBuf> {
+    let dirs = |p: &Path| -> Vec<PathBuf> {
+        fs::read_dir(p)
+            .map(|d| d.flatten().map(|e| e.path()).filter(|p| p.is_dir()).take(64).collect())
+            .unwrap_or_default()
+    };
+    let mut versions: Vec<(Vec<u32>, PathBuf)> = dirs(root)
         .into_iter()
-        .find(|p| p.is_file())
-        .or_else(|| on_path("claude.exe"))
-        .ok_or(Failure::Missing)
+        .filter_map(|p| {
+            let v = p.file_name()?.to_str()?.split('.').map(|n| n.parse().ok()).collect::<Option<_>>()?;
+            Some((v, p))
+        })
+        .collect();
+    versions.sort_unstable_by(|a, b| b.cmp(a));
+    versions.iter().find_map(|(_, dir)| {
+        let mut builds: Vec<PathBuf> = std::iter::once(dir.clone())
+            .chain(dirs(dir))
+            .map(|d| d.join("claude.exe"))
+            .filter(|p| p.is_file())
+            .collect();
+        builds.sort_by_key(|p| p.metadata().and_then(|m| m.modified()).ok());
+        builds.pop()
+    })
+}
+
+/// Asks the tool itself; `None` when it gives no clear answer. No account detail is kept.
+pub(super) fn signed_in(exe: &Path) -> Option<bool> {
+    let mut cmd = Command::new(exe);
+    cmd.args(["auth", "status"]);
+    plan_only(&mut cmd);
+    let v: Value = serde_json::from_str(&output(&mut cmd, 15)?).ok()?;
+    v["loggedIn"].as_bool()
+}
+
+/// Opens the tool's own sign-in: a console window that sends the user to the browser.
+/// Returns once that window is closed.
+pub(super) fn sign_in() -> Result<()> {
+    const CREATE_NEW_CONSOLE: u32 = 0x10;
+    let mut cmd = Command::new(cli()?);
+    cmd.args(["auth", "login"]).current_dir(home()?).creation_flags(CREATE_NEW_CONSOLE);
+    plan_only(&mut cmd);
+    let mut child = cmd.spawn().map_err(|_| Failure::Unavailable)?;
+    child.wait().map_err(|_| Failure::Unavailable)?;
+    Ok(())
+}
+
+/// Use the signed-in Claude plan. An API key left in the environment would be billed per call.
+pub(super) fn plan_only(cmd: &mut Command) {
+    cmd.env_remove("ANTHROPIC_API_KEY").env_remove("ANTHROPIC_AUTH_TOKEN");
 }
 
 fn config_dir() -> Result<PathBuf> {
@@ -283,6 +361,20 @@ pub(super) fn send(dest: &Session, text: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_newest_claude_code_of_the_desktop_app_is_found() {
+        let root = std::env::temp_dir().join(format!("namibar-cli-{}", std::process::id()));
+        assert_eq!(newest_bundled(&root), None);
+        for dir in [r"2.1.99\claude.exe", r"2.1.358\30b9\claude.exe", r"2.2.0\half", r"notes\claude.exe"] {
+            let file = root.join(dir);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "x").unwrap();
+        }
+        let found = newest_bundled(&root);
+        let want = root.join("2.1.358").join("30b9").join("claude.exe");
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(found, Some(want), "a version still being downloaded is skipped");
+    }
     #[test]
     fn claude_resume_requires_correct_session_and_no_tool_use() {
         let id = "0188f111-abcd-1234-aabc-aabc00000001";

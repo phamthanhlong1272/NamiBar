@@ -257,16 +257,45 @@ pub fn claude_text_limits(text: &str) -> Vec<Limit> {
 
 /// The result of Codex's `account/rateLimits/read`.
 pub fn codex_limits(v: &Value) -> Vec<Limit> {
+    codex_windows(&v["rateLimits"], ["windowDurationMins", "usedPercent", "resetsAt"])
+}
+
+/// The last limits Codex noted in a session log, for when the tool itself does not answer.
+pub fn codex_log_limits(tail: &str) -> Option<Vec<Limit>> {
+    tail.lines().rev().find_map(|line| {
+        if !line.contains("\"rate_limits\"") {
+            return None;
+        }
+        let v: Value = serde_json::from_str(line).ok()?;
+        let limits = codex_windows(&v["payload"]["rate_limits"], ["window_minutes", "used_percent", "resets_at"]);
+        // Without the reset time an old share cannot be told from a current one.
+        (!limits.is_empty() && limits.iter().all(|l| l.resets_at > 0)).then_some(limits)
+    })
+}
+
+/// Whether `config.toml` sends Codex to a service other than OpenAI's own. Only the top-level
+/// provider name is looked at: the tables below it can hold keys.
+pub fn codex_own_service(config: &str) -> bool {
+    config
+        .lines()
+        .map(str::trim)
+        .take_while(|l| !l.starts_with('['))
+        .filter_map(|l| l.strip_prefix("model_provider")?.trim_start().strip_prefix('='))
+        .filter_map(|v| v.trim_start().split(['"', '\'']).nth(1))
+        .any(|name| name != "openai")
+}
+
+fn codex_windows(v: &Value, [minutes, used, resets]: [&str; 3]) -> Vec<Limit> {
     ["primary", "secondary"]
         .into_iter()
         .filter_map(|key| {
-            let w = &v["rateLimits"][key];
-            let window = match w["windowDurationMins"].as_u64() {
+            let w = &v[key];
+            let window = match w[minutes].as_u64() {
                 Some(300) => Window::FiveHours,
                 Some(10_080) => Window::Week,
                 n => Window::Minutes(n.and_then(|n| u32::try_from(n).ok()).unwrap_or(0)),
             };
-            limit(window, w["usedPercent"].as_f64(), w["resetsAt"].as_i64())
+            limit(window, w[used].as_f64(), w[resets].as_i64())
         })
         .collect()
 }
@@ -640,6 +669,25 @@ mod tests {
             "secondary":{"usedPercent":58,"windowDurationMins":10080,"resetsAt":1798531200}}});
         assert_eq!(codex_limits(&codex), want);
         assert!(codex_limits(&json!({"rateLimits":{"primary":null}})).is_empty());
+        let line = json!({"type":"event_msg","payload":{"type":"token_count","rate_limits":{
+            "primary":{"used_percent":12.5,"window_minutes":300,"resets_at":1_800_000_000},"secondary":null}}});
+        let empty = json!({"type":"event_msg","payload":{"type":"token_count","rate_limits":null}});
+        let got = codex_log_limits(&format!("cut\"rate_limits\"\n{line}\n{empty}\n")).unwrap();
+        assert_eq!((got.len(), got[0].window, got[0].used), (1, Window::FiveHours, 12.5));
+        assert_eq!(codex_log_limits(&empty.to_string()), None);
+    }
+
+    #[test]
+    fn codex_through_another_service_is_told_from_openai() {
+        assert!(codex_own_service(
+            "model = \"x\"\nmodel_provider = \"codex_local_access\" # local\n[model_providers.a]\n"
+        ));
+        assert!(codex_own_service("\u{feff}\nmodel_provider='proxy'"));
+        assert!(!codex_own_service("model_provider = \"openai\"\n"));
+        assert!(!codex_own_service(
+            "model_providers = \"x\"\n[profiles.a]\nmodel_provider = \"other\"\n"
+        ));
+        assert!(!codex_own_service(""));
     }
 
     #[test]

@@ -723,6 +723,8 @@ pub enum AiTarget {
     Codex,
     /// Chỉ có bản web trên Windows.
     Duet,
+    /// Mở trang web.
+    Gemini,
 }
 
 /// Phím tắt AI mặc định.

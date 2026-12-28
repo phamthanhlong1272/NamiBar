@@ -141,6 +141,8 @@ const SLIM_OPEN_EXTRA_S: f64 = 0.35;
 const TRIM_MS: u32 = 5 * 60 * 1000;
 /// Thời lượng hiển thị một HUD; HUD cùng loại sẽ đặt lại thời gian (D92).
 const HUD_S: f64 = 1.5;
+/// Sau khi mở trang của Google, chờ địa chỉ lịch được chép trong ngần này giây.
+const CALENDAR_WAIT_S: f64 = 600.0;
 /// Thời lượng một thông báo (uống nước hoặc "Time's up") nếu không chạm vào.
 const PEEK_S: f64 = 20.0;
 /// Thời lượng một thông báo hệ thống (spec thông báo và HUD, 5.1; D91).
@@ -596,6 +598,9 @@ pub struct App {
     /// Cửa sổ phụ có đang lắng nghe `WM_CLIPBOARDUPDATE` hay không (D142).
     clip_listening: bool,
     queue_clip: extras::QueueClip,
+    /// Tới lúc này (đồng hồ đơn điệu), một địa chỉ lịch vừa chép sẽ được nối ngay:
+    /// người dùng vừa bấm mở trang của Google từ Cài đặt.
+    calendar_wait: Option<f64>,
     /// Hook bàn phím của gõ tắt và dán lần lượt, chỉ khi một trong hai đang bật.
     typing: Option<services::typing::Typing>,
     /// Lượt chụp màn hình sắp tới là để lấy mã màu.
@@ -814,6 +819,7 @@ impl App {
             saver: Saver::default(),
             clip_listening: false,
             queue_clip: Default::default(),
+            calendar_wait: None,
             typing: None,
             capture_pick: false,
             big_store_logged: false,

@@ -28,6 +28,11 @@ pub enum LimitReading {
     Read(Vec<Limit>, f64),
     /// The tool is not installed.
     Missing,
+    /// The desktop app is there, but its Code tab was never opened.
+    AppOnly,
+    SignedOut,
+    /// Codex runs on an API key or another service: there is no plan to show.
+    OwnService,
     Failed,
 }
 
@@ -162,12 +167,115 @@ fn limit_card(ui: &mut Ui, app: AgentApp, reading: &LimitReading, wall: f64, r: 
         }
         LimitReading::Unknown => t!("Reading limits…", "Đang đọc hạn mức…"),
         LimitReading::Missing => t!("Not installed on this PC", "Máy này chưa cài"),
+        LimitReading::AppOnly => t!("Open the Code tab in the Claude app once", "Mở thẻ Code trong app Claude một lần"),
+        LimitReading::SignedOut => t!("Sign in to see the limits", "Đăng nhập để xem hạn mức"),
+        LimitReading::OwnService => t!(
+            "Runs on your own API: no limits noted yet",
+            "Dùng qua API riêng, chưa có số hạn mức"
+        ),
         _ => t!(
-            "No limits yet. Open the tool and check the sign-in.",
-            "Chưa đọc được hạn mức. Mở công cụ và kiểm tra đăng nhập."
+            "No limits yet. Try reading them again later.",
+            "Chưa đọc được hạn mức. Lát nữa thử đọc lại."
         ),
     };
     ui.c.text(msg, Rect::new(r.x + 11.0, r.y + 23.0, r.w - 22.0, 32.0), &dim.wrap().top());
+}
+
+/// What one tool still needs, and the button that does it.
+fn setup_step(app: AgentApp, reading: &LimitReading) -> (Color, &'static str, Option<(&'static str, AgentCmd)>) {
+    let open = |target| Some((t!("Open", "Mở"), AgentCmd::Open(target)));
+    let grey = Color::white(0.32);
+    match (app, reading) {
+        (_, LimitReading::Unknown) => (grey, t!("Checking this PC…", "Đang kiểm tra trên máy…"), None),
+        (_, LimitReading::Read(..)) => (
+            palette::GREEN,
+            t!("Ready. Open sessions show up here", "Đã sẵn sàng. Phiên đang mở sẽ hiện ở đây"),
+            None,
+        ),
+        (_, LimitReading::OwnService) => (
+            palette::GREEN,
+            t!(
+                "On your own API. Sessions show up here",
+                "Dùng API riêng. Phiên đang mở sẽ hiện ở đây"
+            ),
+            None,
+        ),
+        (_, LimitReading::Failed) => (
+            palette::ORANGE,
+            t!("Installed, but it did not answer", "Đã cài nhưng chưa trả lời"),
+            Some((t!("Try again", "Thử lại"), AgentCmd::Limits)),
+        ),
+        (AgentApp::Claude, LimitReading::Missing) => (
+            grey,
+            t!("Install the Claude app and sign in", "Cài app Claude rồi đăng nhập"),
+            Some((t!("Get it", "Tải về"), AgentCmd::GetClaude)),
+        ),
+        (AgentApp::Claude, LimitReading::AppOnly) => (
+            palette::ORANGE,
+            t!(
+                "Open the Claude app, click the Code tab once",
+                "Mở app Claude, bấm thẻ Code một lần"
+            ),
+            open(AiTarget::Claude),
+        ),
+        (AgentApp::Claude, LimitReading::SignedOut) => (
+            palette::ORANGE,
+            t!("Sign in once, in the browser", "Cần đăng nhập một lần trên trình duyệt"),
+            Some((t!("Sign in", "Đăng nhập"), AgentCmd::SignIn)),
+        ),
+        (AgentApp::Codex, LimitReading::SignedOut) => (
+            palette::ORANGE,
+            t!(
+                "In the Codex app: sign out, then sign in again",
+                "Trong app Codex: đăng xuất rồi đăng nhập lại"
+            ),
+            open(AiTarget::Codex),
+        ),
+        (AgentApp::Codex, _) => (
+            grey,
+            t!("Install the Codex app and sign in", "Cài app Codex rồi đăng nhập"),
+            open(AiTarget::Codex),
+        ),
+    }
+}
+
+/// Shown while no session is open: every tool with its state and the next step.
+fn setup(ui: &mut Ui, claude: &LimitReading, codex: &LimitReading, area: Rect) -> Option<AgentCmd> {
+    let mut cmd = None;
+    let gemini = (
+        Color::white(0.32),
+        t!("Its sessions and limits can't be read yet", "Chưa đọc được phiên và hạn mức"),
+        Some((t!("Open", "Mở"), AgentCmd::Open(AiTarget::Gemini))),
+    );
+    let rows = [
+        (AgentApp::Claude.name(), setup_step(AgentApp::Claude, claude)),
+        (AgentApp::Codex.name(), setup_step(AgentApp::Codex, codex)),
+        ("Gemini", gemini),
+    ];
+    for (i, (name, (dot, text, button))) in rows.into_iter().enumerate() {
+        let r = Rect::new(area.x, area.y + i as f32 * ROW_H, area.w - 6.0, ROW_H);
+        row_base(ui, r, false, dot, name, text, 104.0);
+        if let Some((label, action)) = button {
+            let style = if matches!(action, AgentCmd::SignIn) {
+                PillStyle::Primary(accent(ui))
+            } else {
+                PillStyle::Neutral
+            };
+            let b = Rect::new(r.right() - 98.0, r.y + 4.0, 92.0, 28.0);
+            if ui.pill(wid_n("agents.setup", i as u64), b, label, None, style).clicked {
+                cmd = Some(action);
+            }
+        }
+    }
+    ui.c.text(
+        t!(
+            "Chats on the claude.ai, ChatGPT and Gemini websites can't be read.",
+            "Không đọc được trò chuyện trên web claude.ai, ChatGPT, Gemini."
+        ),
+        Rect::new(area.x, area.y + 3.0 * ROW_H, area.w, area.h - 3.0 * ROW_H),
+        &TextStyle::new(11.5).color(palette::TEXT_DIM).center(),
+    );
+    cmd
 }
 
 fn limit_line(ui: &mut Ui, l: &Limit, wall: f64, r: Rect) {
@@ -387,15 +495,7 @@ fn list(ui: &mut Ui, st: &mut AppState, area: Rect) -> Option<AgentCmd> {
     let all = &st.agents.now;
     let n = all.agents.len() + all.jobs.len();
     if n == 0 {
-        ui.c.text(
-            t!(
-                "No Claude Code or Codex session is open.",
-                "Chưa có phiên Claude Code hay Codex nào đang mở."
-            ),
-            area,
-            &TextStyle::new(13.0).center().color(palette::TEXT_DIM),
-        );
-        return None;
+        return setup(ui, &st.agents.claude, &st.agents.codex, area);
     }
     let max = n.saturating_sub(visible);
     let wheel = if max > 0 { ui.wheel_in(area) } else { 0.0 };
