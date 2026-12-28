@@ -1,12 +1,14 @@
-# NamiBar 0.5.1 · Windows x64
+# NamiBar 0.6.0 · Windows x64
 
-[Tải NamiBar cho Windows x64](https://github.com/phamthanhlong1272/NamiBar/releases/latest) · [Hướng dẫn sử dụng](NAMIBAR.md) · [Kết quả kiểm tra](docs/namibar/AUDIT.md)
+[Tải NamiBar cho Windows x64](https://github.com/phamthanhlong1272/NamiBar/releases/latest) · [Hướng dẫn sử dụng](NAMIBAR.md) · [Cập nhật và kiểm thử 0.6.0](docs/namibar/CAP-NHAT-2026-12-29.md)
 
 Giải nén rồi mở **NamiBar.exe**. Nếu thanh che tab trình duyệt, chọn **Thiết lập nhanh → Giữa trái** hoặc **Giữa phải**. Kéo cụm logo và sáu chấm để đặt vị trí tùy ý.
 
 Đây là nhánh độc lập phát triển từ NotchNeik v2.2.3 theo [giấy phép MIT](LICENSE). NamiBar dùng hồ sơ riêng và không cài bản cập nhật từ kho gốc.
 
 Trên Trang chủ, bấm **Xem thêm** rồi **Bảng điều khiển** để điều chỉnh loa, mic, độ sáng, âm lượng từng ứng dụng và thông báo. Chọn **Ghi chú AI** để tìm phiên Codex hoặc Claude Code và xem trước ghi chú.
+
+**Bản 0.6.0** cải thiện phản hồi của Bảng điều khiển và Thiết lập nhanh, sửa cửa sổ Cài đặt bị ẩn, thêm tùy chọn hiện khi chụp màn hình và lịch sử tối đa 20 ảnh. Bản này cũng thêm chủ đề taskbar, tìm cửa sổ, công cụ Dev, Hỏi AI và bảo vệ văn bản ghim bằng Windows DPAPI khi bật lưu lịch sử.
 
 Bản 0.5.1 làm gọn Trang chủ: chỉ còn các mục hay dùng, bấm **Xem thêm** để hiện đủ.
 
