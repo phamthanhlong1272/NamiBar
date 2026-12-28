@@ -26,6 +26,7 @@ pub enum OptionKey {
     FullScreen,
     /// Trang chủ đầy đủ hoặc gọn.
     HomeFull,
+    Capture,
 }
 
 impl OptionKey {
@@ -79,6 +80,7 @@ impl OptionKey {
             Self::Mic => s.notices.mic = !s.notices.mic,
             Self::Power => s.notices.charger = !s.notices.charger,
             Self::FullScreen => s.hide_fullscreen = !s.hide_fullscreen,
+            Self::Capture => s.hide_in_capture = !s.hide_in_capture,
             Self::HomeFull => s.home_full = !s.home_full,
         }
     }
@@ -131,7 +133,7 @@ pub(super) fn draw(ui: &mut Ui, st: &mut AppState, x: f32, mut y: f32, w: f32) -
         card(ui, Rect::new(x, top, w, 44.0 + n as f32 * 36.0));
         caption(ui, Rect::new(x + 17.0, top + 6.0, w - 34.0, 26.0), title);
     };
-    group(ui, y, 5, t!("Bar position & size", "Vị trí và cỡ NamiBar"));
+    group(ui, y, 6, t!("Bar position & size", "Vị trí và cỡ NamiBar"));
     let cell_w = (w - 32.0) / 3.0;
     for (i, anchor) in notchneik_core::settings::NotchAnchor::ALL.into_iter().enumerate() {
         let item = Rect::new(
@@ -169,7 +171,17 @@ pub(super) fn draw(ui: &mut Ui, st: &mut AppState, x: f32, mut y: f32, w: f32) -
     if let Some(step) = stepper(ui, "prefs.size", r, Icon::Sliders, t!("Text & bar size", "Cỡ chữ và thanh"), &size) {
         st.cmd(Command::QuickOption(OptionKey::Size(step)));
     }
-    y += 234.0;
+    if toggle(
+        ui,
+        "prefs.capture",
+        row(y + 218.0),
+        Icon::Monitor,
+        t!("Show in screenshots & sharing", "Hiện khi chụp và chia sẻ màn hình"),
+        !st.settings.hide_in_capture,
+    ) {
+        st.cmd(Command::QuickOption(OptionKey::Capture));
+    }
+    y += 270.0;
     goto(st, Section::Music, y - start);
     group(ui, y, 7, t!("Music & lyrics", "Nhạc và lời bài hát"));
     y += 35.0;

@@ -372,10 +372,16 @@ pub fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
 fn load_clips_with_images() -> (
     notchneik_core::cliphist::ClipHistory,
     std::collections::HashMap<u64, state::ClipImageData>,
+    bool,
 ) {
     let (mut h, out): (notchneik_core::cliphist::ClipHistory, _) = load_json(&paths::clipboard_path());
     if let Some(m) = out.message() {
         pwarn!("clipboard: {m}");
+    }
+    let writable = out.writable() && unlock_pins(&mut h);
+    if !writable {
+        pwarn!("clipboard: history could not be unlocked, leaving original files untouched");
+        return (Default::default(), Default::default(), false);
     }
     h.sanitize();
     let img_dir = paths::clip_images_dir();
@@ -395,7 +401,49 @@ fn load_clips_with_images() -> (
         images.insert(c.id, state::ClipImageData { png, thumb });
         true
     });
-    (h, images)
+    (h, images, writable)
+}
+
+fn encode_history(history: &notchneik_core::cliphist::ClipHistory) -> Option<Vec<u8>> {
+    let mut saved = history.clone();
+    for clip in saved.items.iter_mut().filter(|c| c.pinned && !c.is_image()) {
+        clip.text = crate::platform::secret::seal(&clip.text)?;
+        saved.version = 2;
+    }
+    serde_json::to_vec(&saved).ok()
+}
+
+fn unlock_pins(history: &mut notchneik_core::cliphist::ClipHistory) -> bool {
+    if history.version < 2 {
+        return true;
+    }
+    if history.version != 2 {
+        return false;
+    }
+    for clip in history.items.iter_mut().filter(|c| c.pinned && !c.is_image()) {
+        let Some(text) = crate::platform::secret::open(&clip.text) else {
+            return false;
+        };
+        clip.text = text;
+    }
+    history.version = notchneik_core::cliphist::VERSION;
+    true
+}
+
+#[test]
+fn pins_use_windows_protection_and_legacy_history_still_opens() {
+    let mut original = notchneik_core::cliphist::ClipHistory::default();
+    let id = original.add("private-test-value", 1234).unwrap();
+    original.set_pinned(id, true);
+    assert!(unlock_pins(&mut original));
+    let bytes = encode_history(&original).unwrap();
+    assert!(!String::from_utf8_lossy(&bytes).contains("private-test-value"));
+    let mut saved = serde_json::from_slice(&bytes).unwrap();
+    assert!(unlock_pins(&mut saved));
+    saved.sanitize();
+    assert_eq!(saved.get(id).unwrap().text, "private-test-value");
+    saved.version = 2;
+    assert!(!unlock_pins(&mut saved));
 }
 
 /// Ghi nhớ một thông điệp không thể xử lý lúc đó vì app đang được mượn.
@@ -600,6 +648,7 @@ pub struct App {
     /// Mã băm của lần ghi `data.json` gần nhất: lưu lại cùng byte thì không
     /// chạm vào ổ đĩa (O16).
     saved_store_hash: Option<u64>,
+    clips_writable: bool,
     /// Ghi `data.json` và `settings.json` trên một luồng ngắn (O15).
     saver: Saver,
     /// Cửa sổ phụ có đang lắng nghe `WM_CLIPBOARDUPDATE` hay không (D142).
@@ -768,8 +817,10 @@ impl App {
         let rest_after = settings.mascot_after_s as f64;
         let mut st = AppState::new(settings, store);
         st.rates = services::rates::cached();
+        let mut clips_writable = true;
         if st.settings.keep_clipboard {
-            let (clips, images) = load_clips_with_images();
+            let (clips, images, writable) = load_clips_with_images();
+            clips_writable = writable;
             st.clips = clips;
             st.clip_images = images;
         }
@@ -830,6 +881,7 @@ impl App {
             settings_writable,
             store_writable,
             saved_store_hash: None,
+            clips_writable,
             saver: Saver::default(),
             clip_listening: false,
             queue_clip: Default::default(),

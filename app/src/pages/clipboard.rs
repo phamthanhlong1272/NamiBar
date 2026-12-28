@@ -25,7 +25,7 @@ const NOTES_MANY: Text = Text::new("notes", "ghi chú");
 const COPIED: Text = Text::new("Copied", "Đã sao chép");
 const IMG_LABEL: Text = Text::new("Image", "Ảnh");
 const CLEAR: Text = Text::new("Clear unpinned", "Xóa chưa ghim");
-const SEARCH: Text = Text::new("Find text…", "Tìm nội dung…");
+const SEARCH: Text = Text::new("Find, #image…", "Tìm, #ảnh…");
 const NO_RESULTS: Text = Text::new("No matching text", "Không tìm thấy văn bản phù hợp");
 const SINGLE: Text = Text::new("1 line", "1 dòng");
 const FAILED: Text = Text::new("Copy failed", "Lỗi sao chép");
@@ -323,11 +323,27 @@ fn draw_history(ui: &mut Ui, st: &mut AppState, body: Rect, row: Rect, after_tab
             let text_r = Rect::new(text_x, r.y, (age_r.x - 6.0 - text_x).max(0.0), r.h);
             ui.c.text(&clip.line, text_r, &TextStyle::new(TEXT_SIZE).color(palette::TEXT));
         }
-        ui.c.text(
-            &age_label(wall, clip.at),
-            age_r,
-            &TextStyle::new(AGE_SIZE).color(palette::TEXT_FAINT).right(),
-        );
+        if over && st.settings.pages.search && !clip.is_image() {
+            if ui
+                .pill(
+                    wid_n("clip.edit", id),
+                    age_r,
+                    notchneik_core::t!("Edit", "Sửa"),
+                    None,
+                    PillStyle::Neutral,
+                )
+                .clicked
+            {
+                st.ui.search.edit_text(clip.text.clone());
+                cmds.push(Command::SetPage(super::PageKind::Search));
+            }
+        } else {
+            ui.c.text(
+                &age_label(wall, clip.at),
+                age_r,
+                &TextStyle::new(AGE_SIZE).color(palette::TEXT_FAINT).right(),
+            );
+        }
         if let Some((dx, dy)) = resp.drag {
             if dx * dx + dy * dy >= DRAG_START * DRAG_START {
                 cmds.push(Command::Clip(ClipCmd::DragOut(id)));

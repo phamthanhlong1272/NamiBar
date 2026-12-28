@@ -310,14 +310,25 @@ pub fn default_filename() -> String {
 
 /// Mở hộp thoại lưu tệp PNG của Windows (`IFileSaveDialog`).
 pub fn save_png_dialog(owner: HWND, default_name: &str) -> Option<PathBuf> {
+    image_dialog(owner, default_name, false)
+}
+
+fn image_dialog(owner: HWND, default_name: &str, jpeg: bool) -> Option<PathBuf> {
     unsafe {
         let dialog: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?;
-        let filter = [COMDLG_FILTERSPEC {
-            pszName: w!("PNG Image (*.png)"),
-            pszSpec: w!("*.png"),
-        }];
+        let filter = if jpeg {
+            [COMDLG_FILTERSPEC {
+                pszName: w!("JPEG (*.jpg)"),
+                pszSpec: w!("*.jpg;*.jpeg"),
+            }]
+        } else {
+            [COMDLG_FILTERSPEC {
+                pszName: w!("PNG Image (*.png)"),
+                pszSpec: w!("*.png"),
+            }]
+        };
         let _ = dialog.SetFileTypes(&filter);
-        let _ = dialog.SetDefaultExtension(w!("png"));
+        let _ = dialog.SetDefaultExtension(if jpeg { w!("jpg") } else { w!("png") });
         let _ = dialog.SetFileName(&HSTRING::from(default_name));
         if let Ok(opts) = dialog.GetOptions() {
             let _ = dialog.SetOptions(opts | FOS_OVERWRITEPROMPT | FOS_FORCEFILESYSTEM);
@@ -331,4 +342,103 @@ pub fn save_png_dialog(owner: HWND, default_name: &str) -> Option<PathBuf> {
         windows::Win32::System::Com::CoTaskMemFree(Some(pwstr.0.cast()));
         path
     }
+}
+use crate::events::{AppEvent, EventSink};
+use std::sync::atomic::{AtomicU64, Ordering};
+static LAST: AtomicU64 = AtomicU64::new(0);
+pub fn last_id() -> u64 {
+    LAST.load(Ordering::Relaxed)
+}
+
+#[derive(Clone, Debug)]
+pub struct Shot {
+    pub id: u64,
+    pub png: std::sync::Arc<[u8]>,
+    pub width: u32,
+    pub height: u32,
+    pub preview: Image,
+}
+
+pub fn remember(rgba: image::RgbaImage, sink: EventSink) {
+    let id = LAST.fetch_add(1, Ordering::Relaxed) + 1;
+    let _ = std::thread::Builder::new().name("namibar-shot".into()).spawn(move || {
+        if let Ok(png) = encode_png(&rgba) {
+            if png.len() > 48 * 1024 * 1024 {
+                return;
+            }
+            let preview = super::clipboard::scaled_image(&rgba, 720, 440);
+            sink.send(AppEvent::Shot(Shot {
+                id,
+                png: png.into(),
+                width: rgba.width(),
+                height: rgba.height(),
+                preview,
+            }));
+        }
+    });
+}
+
+fn resized(png: &[u8], jpeg: bool, percent: u32) -> Option<Vec<u8>> {
+    if !matches!(percent, 25 | 50 | 75 | 100) {
+        return None;
+    }
+    let mut img = image::load_from_memory_with_format(png, image::ImageFormat::Png).ok()?;
+    if percent != 100 {
+        img = img.resize_exact(
+            (img.width() * percent / 100).max(1),
+            (img.height() * percent / 100).max(1),
+            image::imageops::FilterType::Triangle,
+        );
+    }
+    let mut bytes = Cursor::new(Vec::new());
+    if jpeg {
+        img.to_rgb8().write_to(&mut bytes, image::ImageFormat::Jpeg).ok()?;
+    } else {
+        img.write_to(&mut bytes, image::ImageFormat::Png).ok()?;
+    }
+    Some(bytes.into_inner())
+}
+
+pub fn export(owner: HWND, shot: Shot, jpeg: bool, percent: u32, sink: EventSink) {
+    let name = if jpeg {
+        default_filename().replace(".png", ".jpg")
+    } else {
+        default_filename()
+    };
+    let Some(path) = image_dialog(owner, &name, jpeg) else { return };
+    let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
+    if !(if jpeg {
+        matches!(ext.as_str(), "jpg" | "jpeg")
+    } else {
+        ext == "png"
+    }) {
+        sink.send(AppEvent::ShotSaved(false));
+        return;
+    }
+    let target = sink.clone();
+    if std::thread::Builder::new()
+        .name("namibar-export".into())
+        .spawn(move || {
+            let ok = resized(&shot.png, jpeg, percent).is_some_and(|bytes| std::fs::write(path, bytes).is_ok());
+            target.send(AppEvent::ShotSaved(ok));
+        })
+        .is_err()
+    {
+        sink.send(AppEvent::ShotSaved(false));
+    }
+}
+
+#[test]
+fn export_scales_pixels_and_keeps_the_selected_format() {
+    let png = encode_png(&image::RgbaImage::new(320, 160)).unwrap();
+    for (jpg, format) in [(true, image::ImageFormat::Jpeg), (false, image::ImageFormat::Png)] {
+        for scale in [100, 75, 50, 25] {
+            let b = resized(&png, jpg, scale).unwrap();
+            assert_eq!(image::guess_format(&b).unwrap(), format);
+            let img = image::load_from_memory(&b).unwrap();
+            assert_eq!((img.width(), img.height()), (320 * scale / 100, 160 * scale / 100));
+        }
+    }
+    assert!(resized(&png, true, 0).is_none());
+    assert!(resized(&[], false, 50).is_none());
 }

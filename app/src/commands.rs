@@ -83,6 +83,7 @@ pub enum AssistCmd {
 /// Bảng AI: các phiên Claude Code và Codex trên máy.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AgentCmd {
+    Ask(crate::services::sessions::Provider, String),
     /// Bảng đang hiển thị: đọc dày hơn.
     Watching,
     /// Đọc lại hạn mức.
@@ -177,6 +178,7 @@ pub enum Command {
     SettingsSection(crate::settings_window::Section),
     QuickOption(crate::pages::controls::OptionKey),
     ViewClip(u64),
+    ExportShot(u64, bool, u32),
     OpenCapture,
     DismissCapture,
     ShowConfig,
@@ -218,14 +220,21 @@ pub enum Command {
 /// Các lệnh của trang Tìm kiếm.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SearchCmd {
+    SwitchWindow(isize, u32),
     /// Bật tìm kiếm và bắt đầu lập danh sách tệp.
     Enable,
     /// Tìm chữ này trong nhóm này.
     Query(crate::services::search::Query),
     /// Mở tệp, thư mục hoặc ứng dụng.
-    Open { id: u64, path: String },
+    Open {
+        id: u64,
+        path: String,
+    },
     /// Mở thư mục chứa và chọn sẵn tệp.
-    Reveal { id: u64, path: String },
+    Reveal {
+        id: u64,
+        path: String,
+    },
     /// Đưa tệp lên Kệ tệp.
     ToShelf(String),
 }

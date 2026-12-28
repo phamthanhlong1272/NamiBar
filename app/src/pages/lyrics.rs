@@ -46,6 +46,7 @@ struct LineMetrics {
 #[derive(Clone, Debug, Default)]
 pub struct LyricsUi {
     clock: LyricClock,
+    manual: Option<usize>,
     /// Vị trí cuộn của lời thường (dp).
     scroll: f32,
     /// Để đặt lại đồng hồ và vị trí cuộn khi đổi bài hát.
@@ -230,6 +231,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
     if lu.track_key != m.track_key {
         lu.track_key = m.track_key.clone();
         lu.clock.reset();
+        lu.manual = None;
         lu.scroll = 0.0;
     }
     let msg_style = TextStyle::footnote().color(palette::TEXT_DIM).center();
@@ -280,8 +282,18 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
         );
         let current = lyrics.line_index_at(t);
         let progress = current.map_or(0.0, |i| lyrics.line_progress(i, t));
+        let wheel = ui.wheel_in(area);
+        if wheel != 0. {
+            let index = lu.manual.or(current).unwrap_or(0);
+            lu.manual = Some(
+                index
+                    .saturating_add_signed(if wheel > 0. { -1 } else { 1 })
+                    .min(lyrics.lines.len() - 1),
+            );
+        }
+        let (center, progress) = lu.manual.map_or((current, progress), |i| (Some(i.min(lyrics.lines.len() - 1)), 0.));
         let prev_snap = ui.c.set_text_snap(false);
-        for row in rows(&lu.heights, current, progress, area.h, SYNCED_GAP) {
+        for row in rows(&lu.heights, center, progress, area.h, SYNCED_GAP) {
             let line = &lyrics.lines[row.index];
             let cy = area.y + row.y;
             let r = Rect::new(area.x, cy - row.h / 2.0, area.w, row.h);
@@ -321,10 +333,27 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
             let (y0, y1) = (r.y.max(area.y), r.bottom().min(area.bottom()));
             let hit = Rect::new(r.x, y0, r.w, y1 - y0);
             if hit.h > 4.0 && ui.button(wid_n("lyrics.row", row.index as u64), hit).clicked {
+                lu.manual = None;
                 cmds.push(Command::Media(MediaCmd::Seek(line.time_s)));
             }
         }
         ui.c.set_text_snap(prev_snap);
+        if lu.manual.is_some() {
+            let follow = Rect::new(area.right() - 111., area.bottom() - 30., 108., 28.);
+            ui.c.fill_rrect(follow, 14., palette::ISLAND);
+            if ui
+                .pill(
+                    crate::ui::wid("lyrics.follow"),
+                    follow,
+                    notchneik_core::t!("Follow", "Theo bài hát"),
+                    None,
+                    crate::ui::PillStyle::Neutral,
+                )
+                .clicked
+            {
+                lu.manual = None;
+            }
+        }
         if m.is_playing() {
             ui.request_live_fps(60.0);
         }

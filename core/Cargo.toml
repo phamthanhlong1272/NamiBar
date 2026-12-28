@@ -10,6 +10,7 @@ description = "Lógica pura del notch, sin llamadas al sistema (testeable en cua
 name = "notchneik_core"
 
 [dependencies]
+base64 = "0.23"
 serde.workspace = true
 serde_json.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }

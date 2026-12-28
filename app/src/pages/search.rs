@@ -5,6 +5,7 @@
 //! sẵn trong NamiBar do `local` tìm và đứng đầu danh sách.
 
 mod local;
+mod shortcuts;
 
 use crate::commands::{Command, SearchCmd};
 use crate::gfx::{TextStyle, Weight};
@@ -43,6 +44,7 @@ enum Note {
 /// Trạng thái tạm thời của trang.
 #[derive(Debug, Default)]
 pub struct SearchUi {
+    extra: shortcuts::Extra,
     pub query: String,
     kind: Kind,
     /// Đang ở nhãn "NamiBar": chỉ hiện những gì có trong NamiBar.
@@ -180,6 +182,9 @@ fn row_icon(s: Shape) -> (Icon, Color) {
 
 pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     let at = |r: Rect| Rect::new(body.x + r.x, body.y + r.y, r.w, r.h);
+    if shortcuts::draw(ui, st, body) {
+        return;
+    }
     let files_on = st.settings.search.enabled;
     let mut cmds = Vec::new();
     let now = ui.now;
@@ -202,11 +207,8 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
             }
         }
     }
-    let hint = t!(
-        "Files, notes, tasks, settings, or 250 km in miles…",
-        "Tệp, ghi chú, công việc, cài đặt, hoặc phép tính…"
-    );
-    let field = ui.text_field(field_id, at(FIELD), &mut su.query, hint, MAX_CHARS);
+    let hint = t!("Files, tasks, settings…", "Tệp, việc, cài đặt…");
+    let field = ui.text_field(field_id, at(Rect { w: 264.0, ..FIELD }), &mut su.query, hint, MAX_CHARS);
     if files_on {
         chips(ui, su, body);
     }

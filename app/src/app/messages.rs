@@ -1022,6 +1022,18 @@ impl App {
                 }
             }
             AppEvent::OpenSearch => self.toggle_search(),
+            AppEvent::Shot(shot) => {
+                self.st.ui.controls.gallery.add(shot);
+                self.request_frame();
+            }
+            AppEvent::ShotSaved(ok) => {
+                self.st.ui.controls.gallery.saved = Some(ok);
+                self.request_frame();
+            }
+            AppEvent::Question(result) => {
+                self.st.ui.agents.question.finish(result);
+                self.request_frame();
+            }
             AppEvent::Assist(reply) => self.assist_reply(reply),
             AppEvent::Agents(reply) => self.agents_reply(reply),
             AppEvent::Update(status) => {

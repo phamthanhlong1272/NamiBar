@@ -301,8 +301,9 @@ impl SettingsWindow {
         win.apply_title_bar();
         unsafe {
             let _ = ShowWindow(hwnd, SW_SHOW);
-            let _ = SetForegroundWindow(hwnd);
         }
+        // A launcher can override the first ShowWindow with STARTF_USESHOWWINDOW.
+        win.bring_to_front();
         Ok(win)
     }
 
@@ -319,6 +320,8 @@ impl SettingsWindow {
         unsafe {
             if IsIconic(self.hwnd).as_bool() {
                 let _ = ShowWindow(self.hwnd, SW_RESTORE);
+            } else if !IsWindowVisible(self.hwnd).as_bool() {
+                let _ = ShowWindow(self.hwnd, SW_SHOW);
             }
             let _ = SetForegroundWindow(self.hwnd);
         }
@@ -1063,7 +1066,7 @@ const SEARCH_INDEX: &[SearchEntry] = &[
             "Shape, style, glass, monitor, scale, position, clock & hide rules",
             "Hình dáng, kiểu dáng, kính mờ, màn hình, tỷ lệ, vị trí, đồng hồ & ẩn notch",
         ),
-        keywords: "appearance display monitor screen scale size zoom dpi anchor position offset drag style theme shape pill floating classic smoke frost liquid light glass blur opacity minimal clock date time hide capture fullscreen",
+        keywords: "appearance display monitor screen scale size zoom dpi anchor position offset drag style theme shape pill floating classic smoke frost liquid light glass blur opacity minimal clock date time hide bar an thanh an namibar hide capture fullscreen hien khi chup an khi chup chia se man hinh show in screenshots hide in screenshots",
     },
     SearchEntry {
         section: Section::Widgets,
@@ -1079,7 +1082,7 @@ const SEARCH_INDEX: &[SearchEntry] = &[
             "Charger, headphones, internet, Windows alerts, copy confirmation & HUD",
             "Sạc, tai nghe, mạng, thông báo Windows, báo sao chép và HUD",
         ),
-        keywords: "taskbar thanh tac vu notifications notice toast banner apps hud copy clipboard sao chep volume brightness caps lock keyboard language charger wifi bluetooth",
+        keywords: "taskbar thanh tac vu chu de taskbar mau dai taskbar theo mua giang sinh tet nord mocha tokyo night christmas seasonal notifications notice toast banner apps hud copy clipboard sao chep volume brightness caps lock keyboard language charger wifi bluetooth",
     },
     SearchEntry {
         section: Section::Devices,
@@ -1156,15 +1159,20 @@ pub fn search_entries() -> impl Iterator<Item = (Section, &'static str, String)>
         .map(|e| (e.section, e.desc.get(), format!("{} {} {}", e.desc.vi, e.desc.en, e.keywords)))
 }
 
-fn draw_search_results(ui: &mut Ui, c: &SettingsColors, area: Rect, scroll: f32, query: &str) -> (Option<Section>, f32) {
-    let q = query.trim().to_lowercase();
-    let matches: Vec<&SearchEntry> = SEARCH_INDEX
+fn matching_sections(query: &str) -> Vec<&'static SearchEntry> {
+    use notchneik_core::finder::fold;
+    let q = fold(query);
+    SEARCH_INDEX
         .iter()
         .filter(|e| {
-            let t_sec = e.section.title().to_lowercase();
-            e.desc.en.to_lowercase().contains(&q) || e.desc.vi.to_lowercase().contains(&q) || e.keywords.contains(&q) || t_sec.contains(&q)
+            !q.is_empty()
+                && (e.keywords.contains(&q) || [e.section.title(), e.desc.vi, e.desc.en].iter().any(|text| fold(text).contains(&q)))
         })
-        .collect();
+        .collect()
+}
+
+fn draw_search_results(ui: &mut Ui, c: &SettingsColors, area: Rect, scroll: f32, query: &str) -> (Option<Section>, f32) {
+    let matches = matching_sections(query);
     let mut y = area.y + 14.0 - scroll;
     let x = area.x + 16.0;
     let w = (area.w - 32.0).max(80.0);
@@ -1214,9 +1222,21 @@ pub fn draw_section(
     now: f64,
     calendar: &mut CalendarPanel,
 ) -> Option<SettingsAction> {
+    preview_section(ui, section, settings, area, now, calendar).0
+}
+
+#[cfg(test)]
+pub fn preview_section(
+    ui: &mut Ui,
+    section: Section,
+    settings: &Settings,
+    area: Rect,
+    now: f64,
+    calendar: &mut CalendarPanel,
+) -> (Option<SettingsAction>, Option<Settings>) {
     let mut ctl = controls::Ctl::default();
     ctl.begin(&notchneik_core::settings_theme::LIGHT, now, (area.right(), area.bottom()));
-    sections::draw(
+    let (changed, _) = sections::draw(
         ui,
         &mut ctl,
         area,
@@ -1231,12 +1251,26 @@ pub fn draw_section(
         &mut None,
         calendar,
     );
-    ctl.action
+    (ctl.action, changed)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_search_accepts_vietnamese_with_or_without_accents() {
+        for (q, section) in [
+            ("chup man hinh", Section::Capture),
+            ("HIỆN KHI CHỤP", Section::Appearance),
+            ("chủ đề taskbar", Section::Notices),
+            ("Tokyo Night", Section::Notices),
+            ("giang sinh", Section::Notices),
+        ] {
+            assert!(matching_sections(q).iter().any(|entry| entry.section == section), "{q}");
+        }
+        assert!(matching_sections("!!!").is_empty());
+    }
 
     #[test]
     fn a_move_repaints_only_when_what_is_under_the_pointer_changes() {

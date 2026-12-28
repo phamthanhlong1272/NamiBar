@@ -740,6 +740,14 @@ impl FrameClock {
 
     /// Bắt đầu (true) hoặc dừng (false) đồng hồ.
     pub fn set_active(&self, on: bool) {
+        if on {
+            // An explicit frame request must interrupt even an already active 2 Hz clock.
+            self.set_divisor(1);
+        }
+        self.set_running(on);
+    }
+
+    pub fn set_running(&self, on: bool) {
         let mut a = self.shared.active.lock().unwrap();
         if *a != on {
             *a = on;
@@ -942,6 +950,20 @@ mod tests {
     fn window_classes_carry_the_product_name() {
         for class in [ISLAND_CLASS, HELPER_CLASS, VISUAL_CLASS, SETTINGS_CLASS] {
             assert!(unsafe { class.to_string() }.unwrap().starts_with("NamiBar."));
+        }
+    }
+
+    #[test]
+    fn interactive_frame_interrupts_background_rate() {
+        let clock = FrameClock {
+            shared: Arc::new(ClockShared::new(60, 0)),
+        };
+        for active in [false, true] {
+            clock.set_active(active);
+            clock.set_divisor(30);
+            clock.set_active(true);
+            assert_eq!(clock.shared.divisor.load(Ordering::Relaxed), 1);
+            assert!(*clock.shared.active.lock().unwrap());
         }
     }
 

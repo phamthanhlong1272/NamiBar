@@ -13,6 +13,7 @@ mod claude;
 mod codex;
 mod limits;
 mod native;
+pub mod question;
 pub mod watch;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

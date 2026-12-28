@@ -13,12 +13,14 @@ use notchneik_core::geom::{palette, Color, Point, Rect};
 use notchneik_core::settings::Settings;
 use notchneik_core::t;
 
+mod gallery;
 mod preferences;
 pub use preferences::{notice, OptionKey};
 
 #[derive(Debug)]
 pub struct Controls {
     pub open: bool,
+    pub gallery: gallery::Gallery,
     pub wide: bool,
     pub height: f32,
     pub audio: Snapshot,
@@ -39,6 +41,7 @@ impl Default for Controls {
     fn default() -> Self {
         Self {
             open: false,
+            gallery: Default::default(),
             wide: true,
             height: CONTROLS_H,
             audio: Snapshot::default(),
@@ -70,6 +73,7 @@ impl Controls {
     }
     pub fn close(&mut self) {
         self.open = false;
+        self.gallery.close();
         self.preview = None;
         self.sample = None;
         self.right = false;
@@ -195,6 +199,10 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     {
         st.ui.controls.close();
         st.ui.dashboard.widgets = false;
+        return;
+    }
+    if st.ui.controls.gallery.open {
+        gallery::draw(ui, st, body);
         return;
     }
     if st.ui.controls.preview.is_some() {
@@ -479,25 +487,49 @@ fn left(ui: &mut Ui, st: &mut AppState, x: f32, mut y: f32, w: f32) -> f32 {
     card(ui, Rect::new(x, y, w, 76.0));
     let a = blue(ui);
     for (i, (title, glyph, sec)) in [
-        (t!("Lyrics", "Lời nhạc"), Icon::Music, Section::Music),
-        (t!("Notices", "Thông báo"), Icon::Bell, Section::Notices),
-        (t!("Headsets", "Tai nghe"), Icon::Headphones, Section::Devices),
+        (t!("Lyrics", "Lời nhạc"), Icon::Music, Some(Section::Music)),
+        (t!("Notices", "Thông báo"), Icon::Bell, Some(Section::Notices)),
+        (t!("Headsets", "Tai nghe"), Icon::Headphones, Some(Section::Devices)),
+        (t!("Screenshot", "Chụp ảnh"), Icon::Camera, None),
     ]
     .into_iter()
     .enumerate()
     {
-        let r = Rect::new(x + i as f32 * w / 3.0, y, w / 3.0, 76.0);
-        let hit = ui.button(wid_n("panel.jump", i as u64), r);
+        let r = Rect::new(x + i as f32 * w / 4.0, y, w / 4.0, 76.0);
+        let id = if sec.is_some() {
+            wid_n("panel.jump", i as u64)
+        } else {
+            wid("panel.capture")
+        };
+        let hit = ui.button(id, r);
         let c = Point::new(r.center().x, y + 26.0);
         ui.c.fill_circle(c, 19.0, Color::hex(if hit.hovered { 0x438AFF } else { 0x246FE5 }));
         icon(ui, glyph, c.x, c.y, 18.0, palette::ON_ACCENT);
         ui.c.text(title, Rect::new(r.x, y + 47.0, r.w, 21.0), &font(12.5).center());
         if hit.clicked {
-            st.ui.controls.right = true;
-            st.ui.controls.go_to = Some(sec);
+            if let Some(section) = sec {
+                st.ui.controls.right = true;
+                st.ui.controls.go_to = Some(section);
+            } else {
+                st.cmd(Command::StartCapture);
+            }
         }
     }
     y += 85.0;
+    if !st.ui.controls.gallery.items.is_empty() {
+        let line = Rect::new(x, y, w, 37.);
+        card(ui, line);
+        if link(
+            ui,
+            "panel.gallery",
+            line,
+            Icon::Camera,
+            t!("Recent screenshots", "Ảnh chụp gần đây"),
+        ) {
+            st.ui.controls.gallery.open = true;
+        }
+        y += 46.;
+    }
     let rows = st.ui.controls.audio.apps.len().max(1);
     let mixer_h = 146.0 + rows as f32 * 34.0;
     card(ui, Rect::new(x, y, w, mixer_h));

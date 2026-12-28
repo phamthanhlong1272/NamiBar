@@ -72,8 +72,11 @@ pub enum AppEvent {
     Search(crate::services::search::Update),
     /// Phím tắt mở trang Tìm kiếm.
     OpenSearch,
+    Shot(crate::services::screenshot::Shot),
+    ShotSaved(bool),
     /// Câu trả lời của Claude cho một lần gợi ý việc.
     Assist(crate::services::sessions::assist::AssistReply),
+    Question(Result<String, crate::services::sessions::Failure>),
     Agents(crate::services::sessions::watch::Reply),
     Power(PowerState),
     /// Start with Windows đang bật (true) hay tắt, đọc từ khóa Run.

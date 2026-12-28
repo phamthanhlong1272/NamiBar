@@ -56,6 +56,36 @@ pub fn find(st: &AppState, query: &str) -> Vec<Found> {
     let on = &st.settings.pages;
     out.extend(pages(st, &n));
     out.extend(tools(&n));
+    use crate::shell::WindowsSettings;
+    for (i, (title, words, panel)) in [
+        (
+            t!("Task Manager", "Quản lý tác vụ"),
+            "task manager taskmgr tien trinh cpu ram",
+            WindowsSettings::TaskManager,
+        ),
+        (
+            t!("Clean up storage", "Dọn dẹp ổ đĩa"),
+            "don rac storage clean up tep tam",
+            WindowsSettings::Storage,
+        ),
+        (t!("Startup apps", "Ứng dụng khởi động"), "startup apps", WindowsSettings::Startup),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if let Some(score) = n.score(title, words) {
+            out.push(Found {
+                key: key(10, i as u64),
+                icon: Icon::Monitor,
+                tint: Color::hex(0x64E4CC),
+                title: title.to_owned(),
+                detail: t!("Open in Windows", "Mở trong Windows").to_owned(),
+                verb: Verb::Open,
+                command: Command::SystemSettings(panel),
+                score,
+            });
+        }
+    }
     out.extend(settings(&n));
     if on.todo {
         out.extend(tasks(st, &n));

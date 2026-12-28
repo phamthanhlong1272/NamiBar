@@ -1629,6 +1629,7 @@ name = "notchneik-core"
 version = "2.2.3"
 dependencies = [
  "ab_glyph",
+ "base64",
  "chrono",
  "chrono-tz",
  "image",
