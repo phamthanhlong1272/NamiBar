@@ -67,6 +67,7 @@ pub enum Note {
 
 #[derive(Debug, Default)]
 pub struct AgentsUi {
+    pub question: Question,
     pub scroll: usize,
     confirm: Option<(ProcId, f64)>,
     pinged: f64,
@@ -375,6 +376,10 @@ fn job_row(ui: &mut Ui, j: &JobRow, sure: bool, r: Rect) -> bool {
 
 pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     let at = |x: f32, y: f32, w: f32, h: f32| Rect::new(body.x + x, body.y + y, w, h);
+    if st.ui.agents.question.open {
+        draw_question(ui, st, body);
+        return;
+    }
     let (now, wall) = (st.now, st.wall);
     let tint = accent(ui);
     let mut cmd = None;
@@ -385,13 +390,14 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
 
     // The notes that go to a session live next door.
     let here = at(20.0, 38.0, 78.0, 30.0);
-    ui.c.fill_rrect(here, 15.0, tint.with_alpha(0.16));
-    ui.c.stroke_rrect(here.inset(0.5, 0.5), 14.5, tint.with_alpha(0.55), 1.0);
-    ui.c.text(
-        t!("Sessions", "Phiên AI"),
-        here,
-        &TextStyle::new(12.5).weight(Weight::Semibold).center().color(tint),
-    );
+    if ui
+        .pill(wid("agents.ask"), here, t!("Ask AI", "Hỏi AI"), None, PillStyle::Primary(tint))
+        .clicked
+    {
+        st.ui.agents.question.open = true;
+        ui.blur();
+        return;
+    }
     let notes = ui.pill(
         wid("agents.notes"),
         at(102.0, 38.0, 74.0, 30.0),
@@ -467,6 +473,145 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         }
     }
     st.cmds.extend(cmd.map(Command::Agents));
+}
+
+use crate::services::sessions::{Failure, Provider};
+
+#[derive(Default, Debug)]
+pub struct Question {
+    open: bool,
+    provider: Provider,
+    draft: String,
+    waiting: bool,
+    result: Option<Result<String, Failure>>,
+    scroll: f32,
+}
+
+impl Question {
+    pub fn finish(&mut self, result: Result<String, Failure>) {
+        self.waiting = false;
+        self.result = Some(result);
+        self.scroll = 0.;
+    }
+}
+
+fn draw_question(ui: &mut Ui, st: &mut AppState, body: Rect) {
+    let q = &mut st.ui.agents.question;
+    let a = accent(ui);
+    let at = |x: f32, y: f32, w: f32, h: f32| Rect::new(body.x + x, body.y + y, w, h);
+    if ui
+        .pill(
+            wid("ask.back"),
+            at(20., 38., 107., 30.),
+            t!("Sessions", "Phiên AI"),
+            Some(Icon::ChevronLeft),
+            PillStyle::Neutral,
+        )
+        .clicked
+    {
+        q.open = false;
+        ui.blur();
+        return;
+    }
+    for (id, provider, label, x) in [
+        ("ask.claude", Provider::Claude, "Claude", 143.),
+        ("ask.codex", Provider::Codex, "Codex", 238.),
+    ] {
+        let style = if q.provider == provider {
+            PillStyle::Primary(a)
+        } else {
+            PillStyle::Neutral
+        };
+        if ui.pill(wid(id), at(x, 38., 90., 30.), label, None, style).clicked && !q.waiting && q.provider != provider {
+            q.provider = provider;
+            q.result = None;
+            q.scroll = 0.;
+        }
+    }
+    if !q.waiting
+        && ui
+            .pill(
+                wid("ask.clear"),
+                at(350., 38., 90., 30.),
+                t!("Clear", "Xóa"),
+                None,
+                PillStyle::Neutral,
+            )
+            .clicked
+    {
+        ui.blur();
+        q.draft.clear();
+        q.result = None;
+        q.scroll = 0.;
+    }
+    let msg = match &q.result {
+        _ if q.waiting => t!("Waiting for a reply…", "Đang đợi trả lời…"),
+        None => t!(
+            "One question at a time. Send uses the selected CLI account and its quota. No files are attached.",
+            "Mỗi lần hỏi là một cuộc trò chuyện mới. Bấm Gửi để dùng hạn mức tài khoản đã chọn. Không đính kèm tệp."
+        ),
+        Some(Ok(text)) => text.as_str(),
+        Some(Err(Failure::Missing | Failure::AppOnly)) => {
+            t!("The selected CLI is not installed.", "Chưa tìm thấy CLI của dịch vụ đã chọn.")
+        }
+        Some(Err(Failure::Timeout)) => t!("No response after 90 seconds.", "Chưa nhận được câu trả lời sau 90 giây."),
+        Some(Err(_)) => t!(
+            "Check the CLI version, sign-in and quota.",
+            "Chưa nhận được trả lời. Kiểm tra phiên bản CLI, đăng nhập và hạn mức."
+        ),
+    };
+    let area = at(20., 78., 420., 146.);
+    ui.c.fill_rrect(area, 12., a.with_alpha(0.08));
+    let view = area.inset(10., 8.);
+    let style = TextStyle::new(13.).wrap();
+    let h = ui.c.measure(msg, &style, view.w).1.max(view.h);
+    q.scroll = (q.scroll - ui.wheel_in(area) * 38.).clamp(0., h - view.h);
+    ui.c.clip(view);
+    ui.c.text(msg, Rect::new(view.x, view.y - q.scroll, view.w, h), &style);
+    ui.c.unclip();
+    if let Some(Ok(text)) = &q.result {
+        if ui
+            .pill(
+                wid("ask.copy"),
+                at(20., 230., 142., 27.),
+                t!("Copy answer", "Chép trả lời"),
+                None,
+                PillStyle::Neutral,
+            )
+            .clicked
+        {
+            st.cmds.push(Command::CopyText(text.clone()));
+        }
+    }
+    ui.c.text(
+        t!("Only Send submits · 1,000 characters", "Chỉ gửi khi bấm Gửi · 1.000 ký tự"),
+        at(167., 230., 272., 27.),
+        &TextStyle::new(11.5).right().color(palette::TEXT_DIM),
+    );
+    ui.text_field(
+        wid("ask.input"),
+        at(20., 266., 334., 36.),
+        &mut q.draft,
+        t!("Type your question…", "Nhập câu hỏi…"),
+        1000,
+    );
+    let ready = !q.waiting && !q.draft.trim().is_empty();
+    if ui
+        .pill(
+            wid("ask.send"),
+            at(360., 266., 80., 36.),
+            t!("Send", "Gửi"),
+            None,
+            if ready { PillStyle::Primary(a) } else { PillStyle::Neutral },
+        )
+        .clicked
+        && ready
+    {
+        q.waiting = true;
+        q.result = None;
+        ui.blur();
+        st.cmds.push(Command::Agents(AgentCmd::Ask(q.provider, q.draft.trim().to_owned())));
+    }
 }
 
 fn list(ui: &mut Ui, st: &mut AppState, area: Rect) -> Option<AgentCmd> {

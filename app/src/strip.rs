@@ -11,6 +11,7 @@ use notchneik_core::datetime::Date;
 use notchneik_core::geom::{palette, Color, Point, Rect};
 use notchneik_core::notify::Level;
 use notchneik_core::pomodoro::phase_name;
+use notchneik_core::settings::{TaskbarPalette, TaskbarTheme};
 use notchneik_core::todo::{fmt_time, EntryState};
 use notchneik_core::ui::strip_layout::{Room, MAX_ALERT_W, MAX_W, TWO_LINES_H};
 use notchneik_core::{t, tf};
@@ -210,10 +211,32 @@ fn wanted_w(c: &mut Canvas<'_>, line: &Line, h: f32) -> f32 {
     (PAD + art_side(h) + TEXT_GAP + text + side + 14.0).ceil().min(max)
 }
 
-fn paint(c: &mut Canvas<'_>, line: &Line, art: Option<(&Image, Option<Color>)>, w: f32, h: f32) {
+fn paint(
+    c: &mut Canvas<'_>,
+    theme: TaskbarTheme,
+    colors: TaskbarPalette,
+    line: &Line,
+    art: Option<(&Image, Option<Color>)>,
+    w: f32,
+    h: f32,
+) {
     let body = Rect::new(0.5, 0.5, w - 1.0, h - 1.0);
     let r = (h / 2.0).min(14.0);
-    c.fill_rrect(body, r, Color::hex(0x15171E));
+    let gradient = match colors {
+        TaskbarPalette::Nord => Some((0x265362, 0x273346, 0x92DAD8)),
+        TaskbarPalette::Mocha => Some((0x593951, 0x29253F, 0xF1B9DB)),
+        TaskbarPalette::Tokyo => Some((0x3D3378, 0x112746, 0x90AEFF)),
+        TaskbarPalette::Default => match theme {
+            TaskbarTheme::Christmas => Some((0x10463F, 0x102938, 0xA5EAD9)),
+            TaskbarTheme::Tet => Some((0x932533, 0x50152C, 0xFFDC66)),
+            _ => None,
+        },
+    };
+    if let Some((left, right, _)) = gradient {
+        c.fill_rrect_gradient(body, r, Color::hex(left), Color::hex(right), true);
+    } else {
+        c.fill_rrect(body, r, Color::hex(0x15171E));
+    }
     let tint = match (&line.mark, art) {
         (Mark::Art(_), Some((_, color))) => color,
         (Mark::Icon(_, color), _) if line.alert => Some(*color),
@@ -222,7 +245,8 @@ fn paint(c: &mut Canvas<'_>, line: &Line, art: Option<(&Image, Option<Color>)>, 
     if let Some(tint) = tint {
         c.fill_rrect_gradient(body, r, tint.with_alpha(0.38), tint.with_alpha(0.06), true);
     }
-    c.stroke_rrect(body, r, Color::white(0.14), 1.0);
+    let border = gradient.map_or(Color::white(0.14), |(_, _, accent)| Color::hex(accent).with_alpha(0.52));
+    c.stroke_rrect(body, r, border, 1.0);
     let side = art_side(h);
     let mark = Rect::new(PAD, (h - side) / 2.0, side, side);
     match (&line.mark, art) {
@@ -232,6 +256,27 @@ fn paint(c: &mut Canvas<'_>, line: &Line, art: Option<(&Image, Option<Color>)>, 
             c.icon(*icon, Rect::from_center(mark.center(), side * 0.56, side * 0.56), *color);
         }
         _ => c.icon(Icon::Music, mark, Color::white(0.9)),
+    }
+    // Decorate the corner of the artwork without moving any text or hit targets.
+    let center = Point::new(mark.right() - 1.0, mark.y + 3.5);
+    if theme == TaskbarTheme::Christmas {
+        c.fill_circle(center, 5.5, Color::hex(0xBE3043));
+        for i in 0..3 {
+            let a = i as f32 * std::f32::consts::PI / 3.0;
+            let (dy, dx) = a.sin_cos();
+            c.line(
+                Point::new(center.x - dx * 4.0, center.y - dy * 4.0),
+                Point::new(center.x + dx * 4.0, center.y + dy * 4.0),
+                Color::white(1.0),
+                1.3,
+            );
+        }
+    } else if theme == TaskbarTheme::Tet {
+        for i in 0..5 {
+            let (dx, dy) = (i as f32 * std::f32::consts::TAU / 5.0).sin_cos();
+            c.fill_circle(Point::new(center.x + dx * 3.4, center.y + dy * 3.4), 2.5, Color::hex(0xFFDC66));
+        }
+        c.fill_circle(center, 2.0, Color::hex(0xEA5833));
     }
     let x = mark.right() + TEXT_GAP;
     let mut right = w - 12.0;
@@ -286,7 +331,15 @@ fn draw(gfx: &mut Gfx, room: &Room, line: &Line, st: &AppState) -> Result<(i32, 
         .filter(|_| matches!(&line.mark, Mark::Art(_)));
     {
         let mut c = gfx.begin(whole(w, h))?;
-        paint(&mut c, line, art, w as f32 / s, h as f32 / s);
+        paint(
+            &mut c,
+            st.settings.notices.taskbar_theme.resolve(Date::of(&st.local)),
+            st.settings.notices.taskbar_palette,
+            line,
+            art,
+            w as f32 / s,
+            h as f32 / s,
+        );
     }
     gfx.end()?;
     Ok((x, y))
@@ -295,7 +348,7 @@ fn draw(gfx: &mut Gfx, room: &Room, line: &Line, st: &AppState) -> Result<(i32, 
 pub struct Strip {
     hwnd: HWND,
     gfx: Gfx,
-    shown: Option<(Line, Room)>,
+    shown: Option<(Line, Room, TaskbarTheme, TaskbarPalette, Date)>,
 }
 
 const CLASS: windows::core::PCWSTR = w!("NamiBarStrip");
@@ -351,13 +404,21 @@ impl Strip {
     /// Hiện `line` tại `room`; `None` ở một trong hai thì ẩn. Không đổi gì thì
     /// không vẽ lại.
     pub fn show(&mut self, line: Option<Line>, room: Option<Room>, st: &AppState) {
-        let next = line.zip(room);
+        let next = line.zip(room).map(|(line, room)| {
+            (
+                line,
+                room,
+                st.settings.notices.taskbar_theme,
+                st.settings.notices.taskbar_palette,
+                Date::of(&st.local),
+            )
+        });
         if next == self.shown {
             return;
         }
         let was_hidden = self.shown.is_none();
         let drawn = match &next {
-            Some((line, room)) => {
+            Some((line, room, ..)) => {
                 let gfx = &mut self.gfx;
                 draw(gfx, room, line, st).and_then(|(x, y)| crate::window::keep_layered_reset(|| gfx.present(x, y)))
             }
@@ -378,7 +439,7 @@ impl Strip {
     }
 
     pub fn line(&self) -> Option<&Line> {
-        self.shown.as_ref().map(|(line, _)| line)
+        self.shown.as_ref().map(|(line, ..)| line)
     }
 
     unsafe fn to_top(&self) {

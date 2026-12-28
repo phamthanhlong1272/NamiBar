@@ -417,6 +417,55 @@ fn lower_panel_controls_timer_volume_and_quiet_independently() {
 }
 
 #[test]
+fn interactive_panel_routes_by_position() {
+    for wide in [false, true] {
+        let mut st = fixture();
+        st.settings.home_full = true;
+        st.ui.controls.wide = wide;
+        let mut input = Input::default();
+        for key in [
+            "controls.open",
+            "controls.back",
+            "controls.prefs",
+            "prefs.capture",
+            "controls.back",
+            "hdr.gear",
+        ] {
+            let hits = render(&mut st, &mut input, true, 1, "");
+            let center = hits
+                .iter()
+                .find(|h| h.id == wid(key))
+                .unwrap_or_else(|| panic!("missing {key}, wide={wide}"))
+                .rect
+                .center();
+            let target = hits.iter().rev().find(|h| h.rect.contains(center)).unwrap();
+            assert_eq!(target.id, wid(key), "{key}");
+            st.cmds.clear();
+            input.mouse = Some(center);
+            input.clicked = Some((target.id, MouseButton::Left));
+            render(&mut st, &mut input, true, 1, "");
+            assert_eq!(st.cmds.contains(&Command::OpenSettings), key == "hdr.gear");
+            match key {
+                "controls.back" => assert!(!st.ui.controls.open),
+                "controls.open" => assert!(st.ui.controls.open && !st.ui.controls.right),
+                "controls.prefs" => assert!(st.ui.controls.open && st.ui.controls.right),
+                "prefs.capture" => {
+                    let [Command::QuickOption(option)] = st.cmds.as_slice() else {
+                        panic!("expected one toggle")
+                    };
+                    let before = st.settings.hide_in_capture;
+                    option.apply(&mut st.settings);
+                    assert_ne!(before, st.settings.hide_in_capture);
+                    option.apply(&mut st.settings);
+                    assert_eq!(before, st.settings.hide_in_capture);
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+#[test]
 fn control_center_uses_real_commands_and_clips_offscreen_rows() {
     use crate::pages::controls::OptionKey;
     use crate::services::mixer::{Action, Channel, Output};
@@ -487,6 +536,7 @@ fn control_center_uses_real_commands_and_clips_offscreen_rows() {
     }
     assert!(!top.iter().any(|h| h.id == wid("panel.auto")));
     for (key, cmd) in [
+        ("panel.capture", Command::StartCapture),
         ("panel.mic", Command::Mixer(Action::Mic("demo-mic".into(), true))),
         ("prefs.title", Command::QuickOption(OptionKey::Title)),
         ("panel.focus", Command::Pomodoro(PomodoroCmd::Toggle)),
@@ -672,6 +722,122 @@ fn switch_animation_moves_in_the_middle_and_comes_to_rest() {
         gfx.end().unwrap();
     }
     assert!(intermediate);
+}
+
+#[test]
+fn direct_reply_and_clipboard_edit_use_the_foremost_button() {
+    let mut st = fixture();
+    st.settings.notices.app_notifications = true;
+    let mut input = Input::default();
+    let id = st.keep_notice(chat_notice("Teams", "Demo", "Hello", true));
+    st.ui.notices.show(None);
+    let hits = render(&mut st, &mut input, true, 1, "");
+    input.mouse = Some(hits.iter().find(|h| h.id == wid_n("notices.row", id)).unwrap().rect.center());
+    click(&mut st, &mut input, wid_n("notices.quick", id));
+    assert_eq!(input.focused, Some(wid("notices.reply")));
+    assert!(st.cmds.is_empty());
+    st.ui.notices.close();
+    st.page = PageKind::Clipboard;
+    input = Input::default();
+    let clip = st.clips.add("item b\nitem a", 123).unwrap();
+    let hits = render(&mut st, &mut input, true, 1, "");
+    input.mouse = Some(hits.iter().find(|h| h.id == wid_n("clip.row", clip)).unwrap().rect.center());
+    click(&mut st, &mut input, wid_n("clip.edit", clip));
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::SetPage(PageKind::Search)]);
+    st.page = PageKind::Search;
+    click(&mut st, &mut input, wid_n("dev.op", 7));
+    click(&mut st, &mut input, wid("dev.copy"));
+    assert_eq!(st.cmds, [Command::CopyText("item a\nitem b".to_string())]);
+}
+
+#[test]
+fn recent_screenshots_are_bounded_and_export_only_on_request() {
+    use crate::services::screenshot::Shot;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    let mut input = Input::default();
+    let rgba = image::RgbaImage::from_pixel(160, 90, image::Rgba([52, 93, 195, 255]));
+    let mut shot = Shot {
+        id: 1,
+        png: crate::services::screenshot::encode_png(&rgba).unwrap().into(),
+        width: 160,
+        height: 90,
+        preview: crate::services::clipboard::scaled_image(&rgba, 160, 90),
+    };
+    st.ui.controls.open = true;
+    for n in (1..=23).rev() {
+        shot.id = n;
+        st.ui.controls.gallery.add(shot.clone());
+    }
+    assert_eq!(st.ui.controls.gallery.items.len(), 20);
+    assert_eq!(st.ui.controls.gallery.items[0].id, 23);
+    click(&mut st, &mut input, wid("panel.gallery"));
+    assert!(st.ui.controls.gallery.open);
+    st.cmds.clear();
+    render(&mut st, &mut input, true, 1, "gallery");
+    click(&mut st, &mut input, wid("gallery.next"));
+    click(&mut st, &mut input, wid_n("gallery.action", 0));
+    assert!(st.cmds.is_empty());
+    click(&mut st, &mut input, wid_n("gallery.action", 2));
+    assert_eq!(st.cmds, [Command::ExportShot(22, true, 75)]);
+    click(&mut st, &mut input, wid_n("gallery.action", 3));
+    assert_eq!(st.ui.controls.gallery.items.len(), 20);
+    click(&mut st, &mut input, wid_n("gallery.action", 3));
+    assert!(st.ui.controls.gallery.items.is_empty());
+}
+
+#[test]
+fn new_workflows_have_separate_entry_points() {
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    st.page = PageKind::Search;
+    let mut input = Input::default();
+    let hits = render(&mut st, &mut input, true, 1, "search-actions");
+    for key in ["search.windows", "search.dev"] {
+        let p = hits.iter().find(|h| h.id == wid(key)).expect(key).rect.center();
+        assert_eq!(hits.iter().rev().find(|h| h.rect.contains(p)).unwrap().id, wid(key));
+    }
+    click(&mut st, &mut input, wid("search.dev"));
+    let hits = render(&mut st, &mut input, true, 1, "dev-panel");
+    assert!(hits.iter().any(|h| h.id == wid("dev.input")));
+    input.keys.push(crate::ui::KeyInput::Paste("z\na".into()));
+    render(&mut st, &mut input, true, 1, "");
+    click(&mut st, &mut input, wid_n("dev.op", 7));
+    click(&mut st, &mut input, wid("dev.copy"));
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::CopyText("a\nz".into())]);
+    click(&mut st, &mut input, wid("extra.back"));
+    click(&mut st, &mut input, wid("search.windows"));
+    let hits = render(&mut st, &mut input, true, 1, "window-panel");
+    assert!(hits.iter().any(|h| h.id == wid("windows.input")));
+    st.cmds.clear();
+    click(&mut st, &mut input, wid_n("windows.item", 2));
+    assert_eq!(st.cmds, [Command::Search(crate::commands::SearchCmd::SwitchWindow(2, 2))]);
+    st.page = PageKind::Clipboard;
+    st.ui.clipboard.tab = crate::pages::clipboard::ClipTab::Agents;
+    click(&mut st, &mut input, wid("agents.ask"));
+    st.cmds.clear();
+    let hits = render(&mut st, &mut input, true, 1, "ask-panel");
+    assert!(hits.iter().any(|h| h.id == wid("ask.input")));
+    click(&mut st, &mut input, wid("ask.claude"));
+    click(&mut st, &mut input, wid("ask.codex"));
+    click(&mut st, &mut input, wid("ask.send"));
+    assert!(st.cmds.is_empty());
+    input.just_pressed = true;
+    input.clicked = Some((wid("ask.input"), MouseButton::Left));
+    render(&mut st, &mut input, false, 1, "");
+    assert_eq!(input.focused, Some(wid("ask.input")));
+    input.keys.push(crate::ui::KeyInput::Paste("Hello".into()));
+    render(&mut st, &mut input, false, 1, "");
+    assert!(st.cmds.is_empty());
+    click(&mut st, &mut input, wid("ask.send"));
+    click(&mut st, &mut input, wid("ask.send"));
+    assert_eq!(
+        st.cmds,
+        [Command::Agents(crate::commands::AgentCmd::Ask(
+            crate::services::sessions::Provider::Codex,
+            "Hello".into()
+        ))]
+    );
 }
 
 #[test]
@@ -1312,6 +1478,77 @@ fn notices_show_their_buttons() {
 }
 
 /// The taskbar strip on a dark and a light taskbar: a task, music, a message, focus.
+#[test]
+fn taskbar_theme_buttons_apply_one_choice_each() {
+    use crate::settings_window::{preview_section, Section};
+    use notchneik_core::settings::TaskbarTheme;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    for (i, theme) in TaskbarTheme::ALL.into_iter().enumerate() {
+        let id = wid_n("set.seg", wid("set.n.theme") ^ i as u64);
+        let mut input = Input {
+            clicked: Some((id, MouseButton::Left)),
+            ..Default::default()
+        };
+        offscreen(560, 760, if i == 1 { "theme-buttons" } else { "" }, &mut input, |ui| {
+            let area = Rect::new(0.0, 0.0, 560.0, 760.0);
+            ui.c.fill_rect(area, Color::hex(0xf2f2f7));
+            let (_, changed) = preview_section(ui, Section::Notices, &st.settings, area, 100.0, &mut Default::default());
+            let center = ui.hits.iter().find(|h| h.id == id).unwrap().rect.center();
+            assert_eq!(ui.hits.iter().rev().find(|h| h.rect.contains(center)).unwrap().id, id);
+            st.settings.notices.taskbar_theme = theme;
+            assert!(changed.as_ref() == Some(&st.settings));
+        });
+        let room = notchneik_core::ui::strip_layout::Room {
+            left: 0,
+            right: 1200,
+            top: 0,
+            bottom: 96,
+            dpi: 192,
+        };
+        let mut gfx = Gfx::software(96.0, HWND::default()).unwrap();
+        gfx.set_surface(1, 1).unwrap();
+        crate::strip::preview(&mut gfx, &room, &crate::strip::idle(&st), &st);
+        export(&gfx, &format!("theme-{i}"));
+    }
+}
+
+#[test]
+fn taskbar_palette_buttons_keep_the_selected_decoration() {
+    use crate::settings_window::{preview_section, Section};
+    use notchneik_core::settings::{TaskbarPalette, TaskbarTheme};
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    st.settings.notices.taskbar_theme = TaskbarTheme::Tet;
+    for i in [1, 2, 3, 0] {
+        let id = wid_n("set.seg", wid("set.n.palette") ^ i as u64);
+        let mut input = Input {
+            clicked: Some((id, MouseButton::Left)),
+            ..Default::default()
+        };
+        offscreen(560, 760, if i == 2 { "theme-colors" } else { "" }, &mut input, |ui| {
+            let area = Rect::new(0.0, 0.0, 560.0, 760.0);
+            ui.c.fill_rect(area, Color::hex(0xf2f2f7));
+            let (_, changed) = preview_section(ui, Section::Notices, &st.settings, area, 100.0, &mut Default::default());
+            let center = ui.hits.iter().find(|h| h.id == id).unwrap().rect.center();
+            assert_eq!(ui.hits.iter().rev().find(|h| h.rect.contains(center)).unwrap().id, id);
+            st.settings.notices.taskbar_palette = TaskbarPalette::ALL[i];
+            assert!(changed.as_ref() == Some(&st.settings));
+        });
+        let room = notchneik_core::ui::strip_layout::Room {
+            left: 0,
+            right: 1200,
+            top: 0,
+            bottom: 96,
+            dpi: 192,
+        };
+        let mut gfx = Gfx::software(96.0, HWND::default()).unwrap();
+        gfx.set_surface(1, 1).unwrap();
+        crate::strip::preview(&mut gfx, &room, &crate::strip::idle(&st), &st);
+        export(&gfx, &format!("palette-{i}"));
+    }
+}
+
 #[test]
 fn taskbar_strip_preview() {
     use crate::state::PeekKind;

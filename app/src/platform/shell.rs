@@ -224,6 +224,9 @@ pub fn packaged_app(family: &str) -> Option<String> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowsSettings {
+    TaskManager,
+    Storage,
+    Startup,
     Sound,
     Bluetooth,
     Display,
@@ -231,6 +234,16 @@ pub enum WindowsSettings {
 
 pub fn open_windows_settings(panel: WindowsSettings) {
     launch_uri(match panel {
+        WindowsSettings::TaskManager => {
+            let mut dir = [0u16; 512];
+            let n = unsafe { windows::Win32::System::SystemInformation::GetSystemDirectoryW(Some(&mut dir)) } as usize;
+            if n > 0 && n < dir.len() {
+                open(&format!(r"{}\Taskmgr.exe", String::from_utf16_lossy(&dir[..n])));
+            }
+            return;
+        }
+        WindowsSettings::Storage => "ms-settings:storagesense",
+        WindowsSettings::Startup => "ms-settings:startupapps",
         WindowsSettings::Sound => "ms-settings:sound",
         WindowsSettings::Bluetooth => "ms-settings:bluetooth",
         WindowsSettings::Display => "ms-settings:display",
@@ -519,6 +532,40 @@ pub fn active_browser_media_source(app_id: &str, media_title: &str) -> BrowserMe
         BrowserMediaSource::NonYouTube
     } else {
         BrowserMediaSource::Unknown
+    }
+}
+
+/// Snapshot only when the picker opens. Avoid COM property reads on the UI thread.
+pub fn switchable_windows() -> Vec<(isize, u32, String)> {
+    unsafe extern "system" fn each(hwnd: HWND, out: LPARAM) -> BOOL {
+        if let Some(pid) = taskbar_pid(hwnd).filter(|_| !is_cloaked(hwnd)) {
+            let mut title = [0u16; 512];
+            let len = GetWindowTextW(hwnd, &mut title).max(0) as usize;
+            if len > 0 {
+                let rows = &mut *(out.0 as *mut Vec<(isize, u32, String)>);
+                rows.push((hwnd.0 as isize, pid, String::from_utf16_lossy(&title[..len])));
+            }
+        }
+        TRUE
+    }
+    let mut rows = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(&mut rows as *mut _ as isize));
+    }
+    rows
+}
+
+pub fn switch_window(handle: isize, pid: u32) -> bool {
+    let root = HWND(handle as *mut _);
+    unsafe {
+        if taskbar_pid(root) != Some(pid) || is_cloaked(root) {
+            return false;
+        }
+        if IsIconic(root).as_bool() {
+            let _ = ShowWindowAsync(root, SW_RESTORE);
+        }
+        let popup = GetLastActivePopup(root);
+        SetForegroundWindow(if IsWindowVisible(popup).as_bool() { popup } else { root }).as_bool()
     }
 }
 

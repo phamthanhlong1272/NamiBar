@@ -8,7 +8,7 @@ use windows::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS};
 use windows::Win32::Storage::Packaging::Appx::{GetPackagePathByFullName, GetPackagesByPackageFamily};
 
 /// Desktop updates change the MSIX directory name. Locate the registered package at runtime.
-fn desktop_cli() -> Option<PathBuf> {
+pub(super) fn desktop_cli() -> Option<PathBuf> {
     let family = w!("OpenAI.Codex_2p2nqsd0c76g0");
     let (mut count, mut len) = (0, 0);
     // The package API writes the names into our UTF-16 buffer. Keep it alive while querying each path.

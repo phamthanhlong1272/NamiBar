@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 /// Số lượng tối đa các mục chưa ghim.
 pub const MAX_ITEMS: usize = 50;
 /// Số lượng tối đa các mục đã ghim.
-pub const MAX_PINNED: usize = 20;
+pub const MAX_PINNED: usize = 50;
 /// Số ký tự tối đa mỗi mục (phần vượt quá sẽ bị cắt).
 pub const MAX_CHARS: usize = 16_000;
 /// Số ký tự tối đa trên dòng hiển thị.
@@ -123,7 +123,17 @@ pub fn search_ids(history: &ClipHistory, query: &str) -> Vec<u64> {
     let needle = query.trim().to_lowercase();
     history
         .ordered()
-        .filter(|c| needle.is_empty() || (!c.is_image() && c.text.to_lowercase().contains(&needle)))
+        .filter(|c| match needle.as_str() {
+            "#anh" | "#ảnh" | "#image" => c.is_image(),
+            "#ghim" | "#pin" => c.pinned,
+            "#link" => c.text.starts_with("https://") || c.text.starts_with("http://"),
+            "#text" | "#chu" | "#chữ" => !c.is_image(),
+            "#mau" | "#màu" | "#color" => c
+                .text
+                .strip_prefix('#')
+                .is_some_and(|s| matches!(s.len(), 3 | 6 | 8) && s.bytes().all(|b| b.is_ascii_hexdigit())),
+            _ => needle.is_empty() || (!c.is_image() && c.text.to_lowercase().contains(&needle)),
+        })
         .map(|c| c.id)
         .collect()
 }
@@ -416,12 +426,30 @@ mod tests {
     }
 
     #[test]
+    fn typed_filters_do_not_mix_images_links_and_colors() {
+        let mut h = ClipHistory::default();
+        let color = h.add("#FFAA66", 0).unwrap();
+        let link = h.add("https://example.org", 1).unwrap();
+        let image = h.add_image(40, 20, 55, 2).unwrap();
+        h.set_pinned(link, true);
+        assert_eq!(search_ids(&h, "#màu"), [color]);
+        assert_eq!(search_ids(&h, "#ghim"), [link]);
+        assert_eq!(search_ids(&h, "#link"), [link]);
+        assert_eq!(search_ids(&h, "#ảnh"), [image]);
+    }
+
+    #[test]
     fn pins_have_a_limit() {
         let mut h = ClipHistory::default();
-        let ids: Vec<u64> = (0..=MAX_PINNED).map(|i| h.add(&format!("p{i}"), i as i64).unwrap()).collect();
-        for id in &ids[..MAX_PINNED] {
-            assert!(h.set_pinned(*id, true));
+        let mut ids = Vec::new();
+        for i in 0..=MAX_PINNED {
+            let id = h.add(&format!("p{i}"), i as i64).unwrap();
+            ids.push(id);
+            if i < MAX_PINNED {
+                assert!(h.set_pinned(id, true));
+            }
         }
+        assert_eq!(h.pinned_count(), 50);
         assert!(!h.set_pinned(ids[MAX_PINNED], true), "đã đạt giới hạn MAX_PINNED");
         assert!(h.set_pinned(ids[0], false));
         assert!(h.set_pinned(ids[MAX_PINNED], true));

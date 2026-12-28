@@ -54,6 +54,65 @@ impl TextTool {
     }
 }
 
+/// The first six operations use standard encodings, the rest operate on lines.
+pub fn transform(index: usize, input: &str) -> Option<String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    if input.is_empty() || input.len() > 65536 {
+        return None;
+    }
+    Some(match index {
+        0 | 1 => {
+            let value = serde_json::from_str::<serde_json::Value>(input).ok()?;
+            if index == 0 {
+                serde_json::to_string_pretty(&value).ok()?
+            } else {
+                serde_json::to_string(&value).ok()?
+            }
+        }
+        2 => STANDARD.encode(input),
+        3 => String::from_utf8(STANDARD.decode(input.trim()).ok()?).ok()?,
+        4 => crate::urlenc::encode(input),
+        5 => {
+            let mut bytes = input.bytes();
+            let mut out = Vec::new();
+            while let Some(b) = bytes.next() {
+                out.push(if b == b'%' {
+                    let high = (bytes.next()? as char).to_digit(16)?;
+                    let low = (bytes.next()? as char).to_digit(16)?;
+                    (high * 16 + low) as u8
+                } else {
+                    b
+                });
+            }
+            String::from_utf8(out).ok()?
+        }
+        6 => input.trim().to_owned(),
+        7 => {
+            let mut lines: Vec<_> = input.lines().collect();
+            lines.sort();
+            lines.join("\n")
+        }
+        8 => TextTool::Unique.apply(input),
+        9 => TextTool::Upper.apply(input),
+        10 => TextTool::Lower.apply(input),
+        11 => TextTool::OneLine.apply(input),
+        _ => return None,
+    })
+}
+
+#[test]
+fn developer_text_tools_roundtrip_and_reject_bad_input() {
+    for op in [2, 4] {
+        let s = "Nami + 100% • 日本";
+        assert_eq!(transform(op + 1, &transform(op, s).unwrap()).as_deref(), Some(s));
+    }
+    for (op, bad) in [(0, "{"), (3, "***"), (5, "%"), (5, "%FF"), (5, "%aZ")] {
+        assert!(transform(op, bad).is_none());
+    }
+    assert_eq!(transform(7, "b\na").unwrap(), "a\nb");
+    assert_eq!(transform(1, "[1, 2]").unwrap(), "[1,2]");
+}
+
 fn is_mark(c: char) -> bool {
     ('\u{300}'..='\u{36F}').contains(&c)
 }

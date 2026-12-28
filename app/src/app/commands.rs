@@ -767,6 +767,13 @@ impl App {
             }
         };
         match c {
+            SearchCmd::SwitchWindow(handle, pid) => {
+                if shell::switch_window(handle, pid) {
+                    self.collapse();
+                } else {
+                    self.st.ui.search.window_failed();
+                }
+            }
             SearchCmd::Enable => {
                 let mut s = self.st.settings.clone();
                 s.search.enabled = true;
@@ -835,6 +842,12 @@ impl App {
                     self.apply_settings(s);
                 }
                 Command::ShowConfig => shell::open(&paths::settings_path().to_string_lossy()),
+                Command::ExportShot(id, jpeg, scale) => {
+                    if let Some(shot) = self.st.ui.controls.gallery.items.iter().find(|s| s.id == id).cloned() {
+                        self.st.ui.controls.gallery.saved = None;
+                        services::screenshot::export(self.hwnd, shot, jpeg, scale, self.sink.clone());
+                    }
+                }
                 Command::ViewClip(id) => {
                     if let Some(data) = self.st.clip_images.get(&id) {
                         if let Ok(img) = services::imaging::decode_art(&data.png, 1440) {

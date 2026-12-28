@@ -714,6 +714,18 @@ fn turned_off_reminders_go_away() {
 }
 
 #[test]
+fn quick_settings_steppers_accept_repeated_presses_but_toggles_do_not() {
+    use crate::ui::{wid, wid_n};
+    for key in ["prefs.size", "prefs.offset"] {
+        for side in 0..2 {
+            assert!(press_clicks(true, wid_n(key, side)));
+        }
+    }
+    assert!(!press_clicks(true, wid("prefs.capture")));
+    assert!(!press_clicks(true, wid("hdr.gear")));
+}
+
+#[test]
 fn quick_presses_on_the_skip_buttons_all_count() {
     use crate::ui::wid;
     assert!(press_clicks(false, wid("music.next")));

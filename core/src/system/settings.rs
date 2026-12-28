@@ -498,6 +498,52 @@ impl Default for DeviceSettings {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TaskbarTheme {
+    Seasonal,
+    Christmas,
+    Tet,
+    #[default]
+    #[serde(other)]
+    Off,
+}
+
+impl TaskbarTheme {
+    pub const ALL: [Self; 4] = [Self::Seasonal, Self::Christmas, Self::Tet, Self::Off];
+
+    pub fn resolve(self, date: crate::datetime::Date) -> Self {
+        if self != Self::Seasonal {
+            return self;
+        }
+        match date.month {
+            12 => Self::Christmas,
+            1..=2 => {
+                let lunar = crate::lunar::solar_to_lunar(date);
+                if !lunar.leap && ((lunar.month == 12 && lunar.day >= 23) || (lunar.month == 1 && lunar.day <= 7)) {
+                    Self::Tet
+                } else {
+                    Self::Off
+                }
+            }
+            _ => Self::Off,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TaskbarPalette {
+    Nord,
+    Mocha,
+    Tokyo,
+    #[default]
+    #[serde(other)]
+    Default,
+}
+
+impl TaskbarPalette {
+    pub const ALL: [Self; 4] = [Self::Default, Self::Nord, Self::Mocha, Self::Tokyo];
+}
+
 /// Các thông báo hệ thống đang bật.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -526,6 +572,8 @@ pub struct NoticeToggles {
     /// Dải thông tin và thông báo trên taskbar Windows.
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub taskbar: bool,
+    pub taskbar_theme: TaskbarTheme,
+    pub taskbar_palette: TaskbarPalette,
 }
 
 impl Default for NoticeToggles {
@@ -542,6 +590,8 @@ impl Default for NoticeToggles {
             mic: true,
             scripts: true,
             taskbar: true,
+            taskbar_theme: TaskbarTheme::Off,
+            taskbar_palette: TaskbarPalette::Default,
         }
     }
 }
@@ -1502,6 +1552,49 @@ mod tests {
         };
         s = s.sanitized();
         assert!(!s.mascot_always);
+    }
+
+    #[test]
+    fn seasonal_taskbar_respects_lunar_boundaries_and_manual_choices() {
+        use TaskbarTheme::*;
+        for (month, day, expected) in [
+            (12, 1, Christmas),
+            (1, 1, Off),
+            (2, 9, Off),
+            (2, 10, Tet),
+            (2, 17, Tet),
+            (2, 23, Tet),
+            (2, 24, Off),
+            (6, 10, Off),
+        ] {
+            let date = crate::datetime::Date { year: 2026, month, day };
+            assert_eq!(Seasonal.resolve(date), expected, "{date:?}");
+            for fixed in [Christmas, Tet, Off] {
+                assert_eq!(fixed.resolve(date), fixed);
+            }
+        }
+    }
+
+    #[test]
+    fn taskbar_palette_is_independent_of_seasonal_decorations() {
+        for name in ["Nord", "Mocha", "Tokyo", "Default"] {
+            let data = serde_json::json!({"taskbar_palette":name,"taskbar_theme":"Tet"});
+            let n: NoticeToggles = serde_json::from_value(data).unwrap();
+            let out = serde_json::to_value(n).unwrap();
+            assert_eq!(out["taskbar_palette"], name);
+            assert_eq!(out["taskbar_theme"], "Tet");
+        }
+    }
+
+    #[test]
+    fn taskbar_theme_survives_settings_roundtrip() {
+        for name in ["Seasonal", "Christmas", "Tet", "Off"] {
+            let data = serde_json::json!({"taskbar_theme": name});
+            let notices: NoticeToggles = serde_json::from_value(data).unwrap();
+            assert_eq!(serde_json::to_value(notices).unwrap()["taskbar_theme"], name);
+        }
+        let old: NoticeToggles = serde_json::from_str("{}").unwrap();
+        assert_eq!(serde_json::to_value(old).unwrap()["taskbar_theme"], "Off");
     }
 
     #[test]

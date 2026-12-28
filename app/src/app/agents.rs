@@ -98,6 +98,7 @@ impl App {
     pub(super) fn agents_cmd(&mut self, c: AgentCmd) {
         let service = self.services.as_ref().and_then(|s| s.agents());
         match c {
+            AgentCmd::Ask(provider, prompt) => services::sessions::question::start(provider, prompt, self.sink.clone()),
             AgentCmd::Watching => {
                 if let Some(s) = service {
                     s.watching();

@@ -1,6 +1,8 @@
 # NamiBar 0.5.1 · Bàn giao
 
-Viết ngày 28/12/2026, ứng với `main` tại commit `f6b47e4`. Cập nhật tệp này khi tình trạng thay đổi.
+Cập nhật ngày 29/12/2026. Đọc [bàn giao kỹ thuật và kiểm thử Windows](CAP-NHAT-2026-12-29.md) trước khi tiếp tục. [Bảng đối chiếu Pilune](DOI-CHIEU-PILUNE.html) mở trực tiếp trên trình duyệt sau khi tải kho. [Hướng dẫn sử dụng](../../NAMIBAR.md) có các nút và tổ hợp phím.
+
+Bản nền là 0.5.1 tại `f6b47e4`. PR #12 bổ sung tài liệu đã gộp tại `277b5b0`. Đợt sửa này giữ số 0.5.1 để phân biệt với một lần phát hành chính thức. Các mục bên dưới mô tả trạng thái bàn giao trước đợt sửa, trừ nơi ghi rõ cập nhật.
 
 ## Mục tiêu
 
@@ -14,7 +16,7 @@ Một thanh công cụ thay cho nhiều tiện ích rời, dành cho người l�
 | 0.4.0 | Google Calendar (chỉ đọc); tai nghe Sony; đổi tên hàng loạt, dán lần lượt, gõ tắt, lấy mã màu, đổi video và âm thanh; chữ to hơn, nhiều màn hình | 6, 7, 8 |
 | 0.5.1 | Thanh tự né cửa sổ đang dùng, dựng dọc ở cạnh bên, thu gọn mượt hơn; hiện trên mọi màn hình; trả lời thông báo; xếp tệp có hoàn tác; chặn xao nhãng; hiện thanh trên ứng dụng toàn màn hình; Trang chủ gọn; hướng dẫn nối AI và lịch | 9, 10, 11 |
 
-Không còn pull request nào mở. Cách dùng từng tính năng nằm trong [NAMIBAR.md](../../NAMIBAR.md), chi tiết giao diện trong [UI-UX.md](UI-UX.md). [AUDIT.md](AUDIT.md) là báo cáo của bản 0.2.1, chưa cập nhật cho các bản sau.
+Cách dùng từng tính năng nằm trong [NAMIBAR.md](../../NAMIBAR.md), chi tiết giao diện trong [UI-UX.md](UI-UX.md). [AUDIT.md](AUDIT.md) là báo cáo của bản 0.2.1, chưa cập nhật cho các bản sau.
 
 ## Tình trạng kiểm tra
 
@@ -22,7 +24,7 @@ Không còn pull request nào mở. Cách dùng từng tính năng nằm trong [
 - Từ 28/12/2026 GitHub Actions không khởi động được do hạn mức hoặc thanh toán của tài khoản. Dấu đỏ trên các commit gần đây đến từ việc này, không phải kết quả kiểm thử. Chủ dự án chọn chờ kỳ miễn phí tiếp theo, không trả thêm tiền.
 - 0.4.0 đến 0.5.1 mới được kiểm trên Linux và Wine, biên dịch bằng GNU thay vì MSVC. Ở 0.5.1 (theo PR 9): lõi đạt 713, hỏng 5 bài `system::addon` vì cần đường dẫn Windows; ứng dụng đạt 389, hỏng 7 bài. Bảy bài này cũng hỏng dưới Wine trước thay đổi đó, và cần xác nhận lại trên Windows thật.
 
-**Việc nên làm đầu tiên:** chạy đủ bộ kiểm tra trong `AGENTS.md` trên máy Windows này, sửa những gì hỏng, rồi mới thêm tính năng.
+Đã chạy lại trên Windows x64 với Rust MSVC 1.97.1. Xem số liệu, ngoại lệ và cách kiểm tra trong [nhật ký ngày 29/12](CAP-NHAT-2026-12-29.md).
 
 ## Chưa thử trên máy thật
 
@@ -55,7 +57,7 @@ Không còn pull request nào mở. Cách dùng từng tính năng nằm trong [
 
 ## Ý tưởng tiếp theo
 
-Chưa có mục nào được giao. Hỏi chủ dự án trước khi làm.
+Đối chiếu danh sách này với bản cập nhật ngày 29/12 trước khi chọn việc tiếp theo. Chủ dự án không sử dụng T3 Code và không muốn đưa hệ Widgets and plugins của Pilune vào NamiBar.
 
 - Nếu thu gọn vẫn giật trên máy thật: để `Windows.UI.Composition` chạy lò xo; giải phóng bộ đệm Direct2D sau khi đóng. Đo bộ nhớ riêng (private), không đo working set.
 - Đổi tên tệp ngay từ kết quả tìm kiếm; trả lời tin nhắn từ dải taskbar; danh sách thông báo bị lỡ.

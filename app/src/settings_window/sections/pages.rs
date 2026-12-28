@@ -333,6 +333,41 @@ pub(super) fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
         )),
         &mut n.taskbar,
     );
+    use notchneik_core::settings::TaskbarTheme;
+    p.header(ui, ctl, t!("Taskbar theme", "Chủ đề taskbar"));
+    let area = p.free_card(ui, ctl, 52.0);
+    let choices = TaskbarTheme::ALL;
+    let selected = choices.iter().position(|v| *v == n.taskbar_theme).unwrap_or(3);
+    if let Some(i) = segmented(
+        ui,
+        ctl,
+        wid("set.n.theme"),
+        area.inset(12.0, 0.0),
+        &[
+            t!("Seasonal", "Theo mùa"),
+            t!("Christmas", "Giáng sinh"),
+            t!("Lunar New Year", "Tết"),
+            t!("Off", "Không"),
+        ],
+        selected,
+    ) {
+        n.taskbar_theme = choices[i];
+    }
+    use notchneik_core::settings::TaskbarPalette;
+    p.header(ui, ctl, t!("Taskbar colors", "Màu dải taskbar"));
+    let area = p.free_card(ui, ctl, 52.0);
+    let colors = TaskbarPalette::ALL;
+    let selected = colors.iter().position(|v| *v == n.taskbar_palette).unwrap_or_default();
+    if let Some(i) = segmented(
+        ui,
+        ctl,
+        wid("set.n.palette"),
+        area.inset(12.0, 0.0),
+        &[t!("Default", "Mặc định"), "Nord", "Mocha", "Tokyo Night"],
+        selected,
+    ) {
+        n.taskbar_palette = colors[i];
+    }
     p.header(ui, ctl, "HUD");
     let rows = p.card(ui, ctl, &[RowKind::Plain; 5]);
     let h = &mut s.huds;

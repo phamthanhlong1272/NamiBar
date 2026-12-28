@@ -165,6 +165,15 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         ui.c.text(&sub, Rect::new(r.x + 34.0, r.y + 18.0, r.w - 116.0, 16.0), &dim(11.5));
         let end = Rect::new(r.right() - 76.0, r.y, 68.0, r.h);
         if over {
+            if note.reply.is_some() && !answered {
+                let reply = Rect::new(end.x - 6., end.y, 53., end.h);
+                if ui
+                    .pill(wid_n("notices.quick", *id), reply, t!("Reply", "Trả lời"), None, PillStyle::Neutral)
+                    .clicked
+                {
+                    pick = Some(Some(*id));
+                }
+            }
             let x = Rect::from_center(Point::new(r.right() - 17.0, r.center().y), 26.0, 26.0);
             if ui
                 .icon_button(wid_n("notices.forget", *id), x, Icon::Close, palette::TEXT_DIM, 9.0)
@@ -195,6 +204,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     } else if let Some(id) = pick {
         ui.blur();
         st.ui.notices.select(id);
+        st.ui.notices.focus = id.is_some_and(|picked| st.recent_notices.iter().any(|(k, n)| *k == picked && n.reply.is_some()));
         ui.request_repaint();
     }
 }

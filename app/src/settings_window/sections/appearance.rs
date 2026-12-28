@@ -313,6 +313,28 @@ fn display_and_position(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
     let chosen = choose_monitor(&s.monitor, &list).map(|d| d.0.clone());
     let area = p.free_card(ui, ctl, MONITORS_H);
 
+    let screen = Rect::new(area.right() - 166., area.y + 13., 146., area.h - 26.);
+    ui.c.fill_rrect(screen, 9., Color::hex(0x192637));
+    ui.c.stroke_rrect(screen, 9., c.selected, 1.5);
+    let area = Rect::new(area.x, area.y, area.w - 180., area.h);
+    {
+        let inner = screen.inset(3., 3.);
+        let (cw, ch) = (inner.w / 3., inner.h / 3.);
+        for (index, anchor) in notchneik_core::settings::NotchAnchor::ALL.into_iter().enumerate() {
+            let tile = Rect::new(inner.x + anchor.column() as f32 * cw, inner.y + anchor.row() as f32 * ch, cw, ch);
+            let hit = ui.button(wid_n("set.screen.anchor", index as u64), tile);
+            if hit.clicked {
+                crate::pages::controls::OptionKey::Anchor(anchor).apply(s);
+            }
+            if hit.hovered {
+                ui.c.fill_rrect(tile.inset(1., 1.), 4., Color::white(0.20));
+            }
+            let active = anchor == s.anchor;
+            let pill = Rect::from_center(tile.center(), if active { cw * 0.78 } else { 5. }, 5.);
+            ui.c.fill_rrect(pill, 2.5, if active { c.selected } else { Color::white(0.52) });
+        }
+    }
+
     // Ánh sáng nền dịu phía sau các màn hình
     ui.c.fill_circle_glow(area.center(), area.h * 0.85, c.selected.with_alpha(0.06));
 
@@ -344,11 +366,6 @@ fn display_and_position(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
             ui.c.fill_rrect(screen, 8.0, fill);
             ui.c.stroke_rrect(screen.inset(0.5, 0.5), 7.5, c.border, 1.2);
         }
-
-        // Viên notch NotchNeik phát sáng ở chính giữa cạnh trên màn hình đang chọn
-        let nw = (screen.w * 0.36).clamp(22.0, 44.0);
-        let notch = Rect::new(screen.center().x - nw / 2.0, screen.y + 1.0, nw, 5.5);
-        ui.c.fill_rrect(notch, 2.75, if on { c.selected } else { c.off.with_alpha(0.35) });
 
         let txt_col = if on { Color::hex(0xFFFFFF) } else { c.text };
         let num = TextStyle::new(16.0).weight(Weight::Bold).color(txt_col).center();
@@ -500,8 +517,8 @@ fn display_and_position(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
         ui,
         ctl,
         t!(
-            "Drag the logo on Home, or hold Alt and drag the bar. Release to save.",
-            "Kéo logo ở Trang chủ hoặc giữ Alt và kéo thanh. Thả chuột để lưu vị trí."
+            "Select a display on the left and a position on the right. Alt-drag to fine-tune.",
+            "Chọn màn hình bên trái, rồi bấm một trong 9 vị trí bên phải. Giữ Alt và kéo để chỉnh thêm."
         ),
     );
 }
@@ -595,7 +612,7 @@ pub(super) fn appearance(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Sett
         rows[0],
         "set.capture",
         Some((Icon::Monitor, palette::AURORA_VIOLET)),
-        t!("In screenshots and screen sharing", "Khi chụp và chia sẻ màn hình"),
+        t!("Hide in screenshots and sharing", "Ẩn khi chụp và chia sẻ màn hình"),
         Some(t!(
             "Screenshots, recordings and video calls don't show it",
             "Ảnh chụp, quay màn hình và gọi video sẽ không thấy notch"

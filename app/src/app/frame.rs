@@ -577,7 +577,7 @@ impl App {
         let ambient_fps = live_fps.unwrap_or_else(|| ambient_fps(self.expanded, self.st.mascot.is_some(), hz));
         self.clock.set_divisor(if moving { 1 } else { ambient_divisor(hz, ambient_fps) });
         self.last_motion = motion;
-        self.clock.set_active(clock_active(moving, ui_live, self.fullscreen));
+        self.clock.set_running(clock_active(moving, ui_live, self.fullscreen));
         // Có thứ chuyển động: khung hình sau quay lại GPU nếu trước đó đã nhả.
         // Đứng yên và đang đóng: GPU được nhả sau `GPU_IDLE_MS`; các khung hình
         // rời rạc (sang phút mới) hay khung hình nền không làm đặt lại mốc này.
@@ -1381,10 +1381,14 @@ impl App {
         if !self.st.settings.keep_clipboard {
             return;
         }
-        match serde_json::to_vec(&self.st.clips) {
-            Ok(bytes) => self.saver.save(paths::clipboard_path(), bytes),
-            Err(e) => pwarn!("clipboard: saving the history failed ({e})"),
+        if !self.clips_writable {
+            return;
         }
+        let Some(bytes) = encode_history(&self.st.clips) else {
+            pwarn!("clipboard: protecting history failed, keeping previous files");
+            return;
+        };
+        self.saver.save(paths::clipboard_path(), bytes);
         let img_dir = paths::clip_images_dir();
         let img_ids: std::collections::HashSet<u64> = self.st.clips.items.iter().filter(|c| c.is_image()).map(|c| c.id).collect();
         if img_ids.is_empty() {
@@ -1555,7 +1559,13 @@ impl App {
         Some(path)
     }
 
-    fn capture_notice(&mut self, rgba: &image::RgbaImage, path: Option<std::path::PathBuf>) {
+    fn capture_notice(&mut self, rgba: image::RgbaImage, path: Option<std::path::PathBuf>) {
+        let preview = if self.st.settings.huds.copied && !self.st.ui.dashboard.quiet {
+            Some(services::clipboard::scaled_image(&rgba, 1440, 1000))
+        } else {
+            None
+        };
+        services::screenshot::remember(rgba, self.sink.clone());
         if !self.st.settings.huds.copied || self.st.ui.dashboard.quiet {
             return;
         }
@@ -1564,7 +1574,7 @@ impl App {
         }
         self.offer_system(PeekKind::Capture);
         if matches!(self.peek, Some(PeekKind::Capture)) {
-            self.st.ui.controls.capture = Some((services::clipboard::scaled_image(rgba, 1440, 1000), path));
+            self.st.ui.controls.capture = preview.map(|img| (img, path));
         }
     }
 
@@ -1596,7 +1606,7 @@ impl App {
                     let copied = services::clipboard::set_image(self.hwnd, &rgba);
                     self.close_capture_window();
                     if copied {
-                        self.capture_notice(&rgba, None);
+                        self.capture_notice(rgba, None);
                     }
                 }
                 CaptureAction::Save(rgba) => {
@@ -1608,7 +1618,7 @@ impl App {
                         match services::screenshot::encode_png(&rgba).and_then(|b| std::fs::write(&path, b).map_err(|e| e.to_string())) {
                             Ok(()) => {
                                 pinfo!("capture: saved");
-                                self.capture_notice(&rgba, Some(path.clone()));
+                                self.capture_notice(rgba, Some(path.clone()));
                                 if self.st.settings.capture.add_to_shelf && self.st.settings.pages.shelf {
                                     self.st.store.shelf.add(&[path.to_string_lossy().to_string()], clock::local_now());
                                     self.refresh_shelf();
@@ -1621,7 +1631,7 @@ impl App {
                 }
                 CaptureAction::AddToShelf(rgba) => {
                     if let Some(path) = self.save_capture_to_dir(&rgba) {
-                        self.capture_notice(&rgba, Some(path.clone()));
+                        self.capture_notice(rgba, Some(path.clone()));
                         self.st.store.shelf.add(&[path.to_string_lossy().to_string()], clock::local_now());
                         self.refresh_shelf();
                         self.st.save();
