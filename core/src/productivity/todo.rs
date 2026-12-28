@@ -581,11 +581,12 @@ pub fn parse_quick_add(s: &str) -> Option<(String, bool)> {
 
 // ---------------------------------------------------------------- chế độ xem
 
-/// Nguồn tạo ra một mục trong ngày. Lịch hẹn từ các ứng dụng khác
-/// (giai đoạn 6 của lộ trình) sẽ được thêm vào như một nguồn khác.
+/// Nguồn tạo ra một mục trong ngày.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EntrySource {
     Task(u64),
+    /// Lịch hẹn của Google Calendar: vị trí trong `gcal::Calendar`.
+    Event(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -596,6 +597,8 @@ pub enum EntryState {
     Done,
     /// Một lần xuất hiện tương lai của tác vụ lặp, được suy ra (D69).
     Projected,
+    /// Lịch hẹn đã qua giờ kết thúc.
+    Ended,
 }
 
 /// Một hàng trong danh sách ngày, sẵn sàng để vẽ.
@@ -1275,6 +1278,7 @@ mod tests {
         v.iter()
             .map(|e| match e.source {
                 EntrySource::Task(id) => id,
+                EntrySource::Event(_) => unreachable!("only tasks here"),
             })
             .collect()
     }
@@ -1605,6 +1609,7 @@ mod tests {
         v.iter()
             .map(|e| match e.source {
                 EntrySource::Task(id) => (id, e.state),
+                EntrySource::Event(_) => unreachable!("only tasks here"),
             })
             .collect()
     }

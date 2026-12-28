@@ -14,3 +14,6 @@ serde.workspace = true
 serde_json.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
 ab_glyph = "0.2"
+rrule = "0.14"
+chrono = { version = "0.4", default-features = false }
+chrono-tz = { version = "0.10", default-features = false }

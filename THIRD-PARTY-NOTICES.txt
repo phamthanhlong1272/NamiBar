@@ -22,3 +22,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+NamiBar reads repeating calendar events with rrule, used under the MIT License
+(also offered under the Apache License 2.0). The MIT terms are the ones above.
+https://github.com/fmeringdal/rust-rrule
+Copyright (c) Fredrik Meringdal, Ralph Bisschops and contributors

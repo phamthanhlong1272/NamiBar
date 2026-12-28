@@ -19,6 +19,7 @@ Muốn chỉnh tự do, kéo logo hoặc sáu chấm cạnh tên NamiBar trên T
 | Tách việc từ email, tin nhắn | Chép đoạn chữ, bấm **AI** rồi **Từ đoạn vừa chép**, xem lại và bấm **Gửi Claude tách việc**. |
 | Giao việc hôm nay cho Claude Duet | Bấm **AI** rồi **Giao Duet**, xem lại và bấm **Chép và mở Duet**. Trong Duet, bấm Ctrl+V rồi gửi. |
 | Xem phiên AI và hạn mức | Bấm ô **AI** trên Trang chủ hoặc phím Ctrl+Alt+I. |
+| Xem lịch hẹn Google Calendar | Vào **Cài đặt → Công việc & AI → Google Calendar**, bấm **Mở trang** để lấy địa chỉ iCal bí mật rồi dán vào ô. Lịch hẹn hiện cạnh việc trong **Hôm nay** và **Lịch**. |
 | Bắt đầu phiên tập trung | Bấm nút phát trên thẻ **Tập trung**. Bấm lần nữa để tạm dừng. Bấm vào số phút để mở trang Pomodoro. |
 | Tìm lại đoạn đã chép | Chọn **Nhớ tạm** và gõ một phần nội dung. Tìm kiếm phân biệt dấu tiếng Việt, bỏ qua hoa thường và tìm cả phần nằm ngoài dòng xem trước. |
 | Chuyển bảng sang Excel | Chọn chính dòng văn bản để chép lại các dấu tab và xuống dòng, rồi nhấn Ctrl+V trong Excel. NamiBar lưu văn bản thuần, không giữ định dạng, công thức hay kiểu ô của bảng gốc. |
@@ -79,6 +80,14 @@ NamiBar hỏi [Claude Code](https://code.claude.com/docs/en/cli-reference) đã 
 - Máy chủ thử và trình chạy kiểm thử do phiên AI mở nằm cuối danh sách, kể cả khi phiên đã đóng. Bấm **Dừng** hai lần để tắt. Mục này chỉ thấy những gì được mở khi NamiBar đang chạy.
 - Các nút **Claude**, **Duet**, **ChatGPT**, **Codex** mở ứng dụng đã cài, nếu chưa có thì mở trang web. Duet trên Windows chỉ có bản web.
 - Đổi phím tắt, thứ phím tắt mở ra và tắt theo dõi trong **Cài đặt → Công việc & AI**.
+
+## Google Calendar
+
+- Lấy địa chỉ trên máy tính: mở Google Calendar, vào **Cài đặt**, chọn lịch ở cột trái, tới **Tích hợp lịch** và chép **Địa chỉ bí mật ở định dạng iCal**.
+- Ai có địa chỉ này đều xem được lịch, nên chỉ dán vào NamiBar. NamiBar khóa địa chỉ bằng tài khoản Windows trước khi lưu, không hiện lại và không đưa vào mục **Nhớ tạm**. Nếu lỡ để lộ, bấm **Đặt lại** cạnh địa chỉ trong Google Calendar rồi dán địa chỉ mới.
+- NamiBar chỉ đọc lịch, không sửa hay xóa. Bấm vào một lịch hẹn để mở ngày đó trong Google Calendar.
+- Lịch được đọc lại 10 phút một lần. Google có thể đưa lịch hẹn mới ra địa chỉ này chậm hơn.
+- Lịch hẹn không có thông báo nhắc và không được gửi cho Claude khi gợi ý việc.
 
 ## Công cụ
 

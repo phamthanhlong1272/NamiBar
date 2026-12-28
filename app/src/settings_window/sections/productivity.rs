@@ -1,7 +1,10 @@
 //! Các mục Nhạc, Pomodoro, Nước và Công việc.
 
 use super::*;
+use crate::settings_window::{CalendarLink, CalendarPanel, SettingsAction};
+use crate::state::CalStatus;
 use crate::ui::PillStyle;
+use notchneik_core::todo::fmt_time;
 
 pub(super) fn music(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     let rows = p.card(ui, ctl, &[RowKind::TwoLine, RowKind::TwoLine, RowKind::TwoLine, RowKind::TwoLine]);
@@ -507,7 +510,109 @@ pub(super) fn water(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings)
     );
 }
 
-pub(super) fn todo(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, recording: &mut Option<u8>) {
+/// Nối, xem tình trạng và ngắt Google Calendar. Liên kết được nhận ngay khi dán đúng và
+/// không bao giờ hiện lại.
+fn google_calendar(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, connected: bool, cal: &mut CalendarPanel) {
+    p.header(ui, ctl, "Google Calendar");
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
+    if connected {
+        let sub = match cal.status {
+            CalStatus::Off | CalStatus::Reading => t!("Reading your calendar…", "Đang đọc lịch…").to_string(),
+            CalStatus::Read(at) => {
+                let at = fmt_time(at.minute_of_day() as u16);
+                notchneik_core::tf!("Updated at {at}, then every 10 minutes", "Đã đọc lúc {at}, 10 phút đọc lại một lần")
+            }
+            CalStatus::Offline => t!("Google can't be reached, trying again", "Chưa nối được với Google, sẽ thử lại").to_string(),
+            CalStatus::Refused => t!(
+                "Address expired: disconnect, then paste it again",
+                "Địa chỉ hết hiệu lực, hãy ngắt rồi dán lại"
+            )
+            .to_string(),
+        };
+        let bad = cal.status == CalStatus::Refused;
+        let mark = if bad {
+            (Icon::Close, palette::RED)
+        } else {
+            (Icon::Calendar, palette::AURORA_SKY)
+        };
+        let title = if bad {
+            t!("Not connected", "Chưa nối được")
+        } else {
+            t!("Connected", "Đã kết nối")
+        };
+        let slot = row(ui, rows[0], Some(mark), title, Some(&sub), 110.0, ctl.c());
+        if link_button(ui, ctl, wid("set.gcal.refresh"), slot, t!("Read now", "Đọc lại")) {
+            ctl.action = Some(SettingsAction::RefreshCalendar);
+        }
+        let slot = row(
+            ui,
+            rows[1],
+            None,
+            t!("Disconnect", "Ngắt kết nối"),
+            Some(t!(
+                "Forgets the address and hides the events",
+                "Quên địa chỉ và ẩn lịch hẹn khỏi thanh"
+            )),
+            110.0,
+            ctl.c(),
+        );
+        if link_button(ui, ctl, wid("set.gcal.off"), slot, t!("Disconnect", "Ngắt")) {
+            ctl.action = Some(SettingsAction::ConnectCalendar(None));
+        }
+        return;
+    }
+    let slot = row(
+        ui,
+        rows[0],
+        Some((Icon::Calendar, palette::AURORA_SKY)),
+        t!("1. Get the address", "1. Lấy địa chỉ lịch"),
+        Some(t!("Opens Google Calendar's settings", "Mở phần cài đặt của Google Calendar")),
+        110.0,
+        ctl.c(),
+    );
+    if link_button(ui, ctl, wid("set.gcal.get"), slot, t!("Open", "Mở trang")) {
+        ctl.action = Some(SettingsAction::OpenCalendarSettings);
+    }
+    let sub = if cal.typed.trim().is_empty() {
+        t!("Connects as soon as it is pasted", "Dán xong là tự kết nối")
+    } else {
+        t!("Not a secret iCal address from Google", "Đây chưa phải địa chỉ iCal bí mật")
+    };
+    let slot = row(
+        ui,
+        rows[1],
+        None,
+        t!("2. Paste it here", "2. Dán vào đây"),
+        Some(sub),
+        FIELD_W,
+        ctl.c(),
+    );
+    let look = field_look(ctl);
+    let field = Rect::new(slot.right() - FIELD_W, slot.center().y - 13.0, FIELD_W, 26.0);
+    ui.text_field_with(
+        wid("set.gcal.link"),
+        field,
+        &mut cal.typed,
+        "https://calendar.google.com/…",
+        1024,
+        &look,
+    );
+    if let Some(link) = notchneik_core::gcal::check_link(&cal.typed) {
+        cal.typed.clear();
+        ctl.action = Some(SettingsAction::ConnectCalendar(Some(CalendarLink(link))));
+        ui.blur();
+    }
+    p.note(
+        ui,
+        ctl,
+        t!(
+            "On Google's page: pick your calendar on the left, scroll to Integrate calendar and copy \"Secret address in iCal format\". NamiBar only reads the calendar. Anyone with this address can see it, so do not share it.",
+            "Trên trang của Google: chọn lịch của bạn ở cột trái, kéo xuống Tích hợp lịch rồi chép \"Địa chỉ bí mật ở định dạng iCal\". NamiBar chỉ đọc lịch. Ai có địa chỉ này đều xem được lịch, nên đừng gửi cho người khác."
+        ),
+    );
+}
+
+pub(super) fn todo(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, recording: &mut Option<u8>, calendar: &mut CalendarPanel) {
     let rows = p.card(ui, ctl, &[RowKind::TwoLine, RowKind::Plain]);
     let t = &mut s.todo;
     switch_row(
@@ -532,6 +637,8 @@ pub(super) fn todo(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, 
         (1, 60, 5),
         &l,
     );
+
+    google_calendar(ui, ctl, p, !s.google_calendar.is_empty(), calendar);
 
     p.header(ui, ctl, t!("Claude Code and Codex", "Claude Code và Codex"));
     let ai = &mut s.ai;

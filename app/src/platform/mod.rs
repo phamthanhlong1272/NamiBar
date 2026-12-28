@@ -9,6 +9,7 @@ pub mod dragdrop;
 pub mod language;
 pub mod paths;
 pub mod saver;
+pub mod secret;
 pub mod shell;
 pub mod tray;
 pub mod window;

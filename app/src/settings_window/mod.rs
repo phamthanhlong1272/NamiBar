@@ -184,6 +184,28 @@ pub enum SettingsAction {
     PickRecordFolder,
     RefreshWeather,
     RefreshDevices,
+    /// Nối Google Calendar bằng liên kết này; `None` là ngắt.
+    ConnectCalendar(Option<CalendarLink>),
+    RefreshCalendar,
+    OpenCalendarSettings,
+}
+
+/// Liên kết iCal riêng: không hiện ra khi in để gỡ lỗi.
+#[derive(Clone)]
+pub struct CalendarLink(pub String);
+
+impl std::fmt::Debug for CalendarLink {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("CalendarLink(..)")
+    }
+}
+
+/// Mục Google Calendar trong Cài đặt.
+#[derive(Default)]
+pub struct CalendarPanel {
+    pub status: crate::state::CalStatus,
+    /// Chữ đang có trong ô dán liên kết.
+    pub typed: String,
 }
 
 pub struct SettingsWindow {
@@ -209,6 +231,7 @@ pub struct SettingsWindow {
     displays: Vec<Display>,
     /// Các thiết bị có pin mà ứng dụng đang thấy (`set_devices`).
     devices: Vec<notchneik_core::devices::Device>,
+    calendar: CalendarPanel,
     /// Tiêu điểm bàn phím vừa di chuyển: bảng sẽ cuộn tới vị trí đó.
     focus_moved: bool,
     /// Đang dùng bàn phím: khi tiêu điểm ở danh sách mục, mục được
@@ -272,6 +295,7 @@ impl SettingsWindow {
             content_h: 0.0,
             displays: displays(),
             devices: Vec::new(),
+            calendar: CalendarPanel::default(),
             focus_moved: false,
             keyboard: false,
             update: Default::default(),
@@ -627,6 +651,10 @@ impl SettingsWindow {
         self.preview.take()
     }
 
+    pub fn set_calendar_status(&mut self, status: crate::state::CalStatus) {
+        self.calendar.status = status;
+    }
+
     pub fn set_update_status(&mut self, status: notchneik_core::updater::UpdateStatus) {
         self.update = status;
     }
@@ -737,6 +765,7 @@ impl SettingsWindow {
                         &self.ocr_download,
                         self.capture_helper_state,
                         &mut self.recording_hotkey,
+                        &mut self.calendar,
                     )
                 };
                 if let Some((slot, combo)) = self.recorded_hotkey.take() {
@@ -1094,10 +1123,10 @@ const SEARCH_INDEX: &[SearchEntry] = &[
     SearchEntry {
         section: Section::Todo,
         desc: notchneik_core::i18n::Text::new(
-            "Task alerts, snooze, AI sessions & AI hotkey",
-            "Thông báo công việc, báo lại, theo dõi phiên AI & phím tắt AI",
+            "Task alerts, snooze, Google Calendar, AI sessions & AI hotkey",
+            "Thông báo công việc, báo lại, Google Calendar, theo dõi phiên AI & phím tắt AI",
         ),
-        keywords: "todo tasks planner snooze alert reminder ai claude codex duet chatgpt limit session hotkey",
+        keywords: "google calendar ical event meeting lich hen todo tasks planner snooze alert reminder ai claude codex duet chatgpt limit session hotkey",
     },
     SearchEntry {
         section: Section::Capture,
@@ -1179,7 +1208,14 @@ fn draw_search_results(ui: &mut Ui, c: &SettingsColors, area: Rect, scroll: f32,
 
 /// One section on its own, for the off-screen previews.
 #[cfg(test)]
-pub fn draw_section(ui: &mut Ui, section: Section, settings: &Settings, area: Rect, now: f64) {
+pub fn draw_section(
+    ui: &mut Ui,
+    section: Section,
+    settings: &Settings,
+    area: Rect,
+    now: f64,
+    calendar: &mut CalendarPanel,
+) -> Option<SettingsAction> {
     let mut ctl = controls::Ctl::default();
     ctl.begin(&notchneik_core::settings_theme::LIGHT, now, (area.right(), area.bottom()));
     sections::draw(
@@ -1195,7 +1231,9 @@ pub fn draw_section(ui: &mut Ui, section: Section, settings: &Settings, area: Re
         &None,
         Default::default(),
         &mut None,
+        calendar,
     );
+    ctl.action
 }
 
 #[cfg(test)]

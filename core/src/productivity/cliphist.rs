@@ -100,6 +100,10 @@ pub fn line_of(text: &str) -> String {
 /// Phần được giữ lại của văn bản đã sao chép: cắt còn `MAX_CHARS` ký tự,
 /// hoặc `None` nếu trống hay chỉ toàn khoảng trắng.
 pub fn keepable(text: &str) -> Option<String> {
+    // Địa chỉ lịch riêng là bí mật: chép để dán vào Cài đặt chứ không để lưu lại.
+    if text.len() < 4096 && crate::gcal::check_link(text).is_some() {
+        return None;
+    }
     if text.trim().is_empty() {
         return None;
     }
@@ -315,6 +319,15 @@ pub fn age_label(now: i64, at: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_secret_calendar_address_is_not_kept() {
+        assert_eq!(
+            keepable("https://calendar.google.com/calendar/ical/a/private-b/basic.ics\r\n"),
+            None
+        );
+        assert!(keepable("https://calendar.google.com/calendar/u/0/r").is_some());
+    }
 
     #[test]
     fn one_line_preserves_unicode_and_never_truncates_to_preview_width() {

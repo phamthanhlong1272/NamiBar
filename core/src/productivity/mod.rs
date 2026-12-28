@@ -7,6 +7,7 @@ pub mod cliphist;
 pub mod convert;
 pub mod datetime;
 pub mod finder;
+pub mod gcal;
 pub mod lunar;
 pub mod money_words;
 pub mod notes;

@@ -1008,6 +1008,10 @@ pub struct Settings {
     /// Khóa API AudD tùy chọn làm nguồn dự phòng cho nhận diện bài hát (Shazam là mặc định, không cần khóa).
     #[serde(deserialize_with = "or_string")]
     pub audd_api_key: String,
+    /// Liên kết iCal riêng của Google Calendar, đã khóa bằng tài khoản Windows (hex).
+    /// Rỗng là chưa kết nối.
+    #[serde(deserialize_with = "or_string")]
+    pub google_calendar: String,
     /// Cài đặt chụp màn hình, phím tắt toàn cục và OCR cục bộ.
     #[serde(deserialize_with = "lenient")]
     pub capture: CaptureSettings,
@@ -1079,6 +1083,7 @@ impl Default for Settings {
             weather_city: String::new(),
             telemetry_enabled: true,
             audd_api_key: String::new(),
+            google_calendar: String::new(),
             capture: CaptureSettings::default(),
             ai: AiSettings::default(),
         }
@@ -1306,6 +1311,9 @@ impl Settings {
         }
         self.weather_city = self.weather_city.chars().filter(|c| !c.is_control()).take(64).collect();
         self.audd_api_key = self.audd_api_key.trim().chars().filter(|c| !c.is_control()).take(128).collect();
+        if self.google_calendar.len() > 8192 || !self.google_calendar.bytes().all(|b| b.is_ascii_hexdigit()) {
+            self.google_calendar.clear();
+        }
         if !self.pages.is_on(self.default_page) {
             self.default_page = DefaultPage::Remember;
         }

@@ -103,6 +103,10 @@ impl App {
             s.reconcile(&n, &self.sink);
             s.set_lyrics_options(n.lyrics, new.lyrics_sponsorblock, new.lyrics_netease);
             s.set_weather_city(&new.weather_city);
+            s.set_calendar(&new.google_calendar, &self.sink);
+        }
+        if old.google_calendar != new.google_calendar {
+            self.st.calendar.restart(!new.google_calendar.is_empty());
         }
         self.sync_clip_listener();
         if old.keep_clipboard != new.keep_clipboard {
@@ -917,6 +921,10 @@ impl App {
                 Command::Shelf(c) => self.shelf_cmd(c),
                 Command::Search(c) => self.search_cmd(c),
                 Command::OpenPlanner(task) => self.open_planner(task),
+                Command::OpenCalendarDay(day) => {
+                    crate::shell::open_url(&notchneik_core::gcal::day_url(day));
+                    self.collapse();
+                }
                 Command::OpenSettings => {
                     // Từ biểu tượng bánh răng: đóng notch và mở cửa sổ cài đặt.
                     self.collapse();

@@ -1545,6 +1545,7 @@ impl App {
         if msg == WM_PAINT {
             let settings = shown_settings(&self.st.settings, self.st.autostart);
             win.set_devices(self.st.devices.all());
+            win.set_calendar_status(self.st.calendar.status);
             win.set_update_status(self.st.update.clone());
             win.set_ocr_download(self.st.ocr_download.clone());
             win.set_capture_helper_state(self.st.capture_helper_state);
@@ -1634,6 +1635,30 @@ impl App {
                         if let Some(s) = &self.services {
                             s.refresh_weather();
                         }
+                    }
+                    SettingsAction::ConnectCalendar(link) => {
+                        // Chỉ lưu bản đã khóa. Không khóa được thì thôi, không lưu dạng trần.
+                        let sealed = match &link {
+                            Some(l) => crate::platform::secret::seal(&l.0),
+                            None => Some(String::new()),
+                        };
+                        match sealed {
+                            Some(sealed) => {
+                                let mut new = self.st.settings.clone();
+                                new.google_calendar = sealed;
+                                self.apply_settings(new);
+                            }
+                            None => pwarn!("calendar: the address could not be sealed; not saved"),
+                        }
+                        self.refresh_settings_window();
+                    }
+                    SettingsAction::RefreshCalendar => {
+                        if let Some(s) = &self.services {
+                            s.refresh_calendar();
+                        }
+                    }
+                    SettingsAction::OpenCalendarSettings => {
+                        crate::shell::open_url("https://calendar.google.com/calendar/r/settings");
                     }
                     SettingsAction::RefreshDevices => {
                         self.st.devices_round_s = Some(clock::mono());

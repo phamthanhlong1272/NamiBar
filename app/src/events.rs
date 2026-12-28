@@ -187,6 +187,11 @@ pub enum AppEvent {
     Resumed,
     /// Kết quả thời tiết mới nhất từ Open-Meteo.
     Weather(notchneik_core::weather::WeatherInfo),
+    /// Một lần đọc Google Calendar từ liên kết (đã khóa) này.
+    Calendar {
+        sealed: String,
+        news: crate::services::calendar::News,
+    },
     /// Số liệu tài nguyên hệ thống (CPU, RAM, GPU VRAM, Mạng).
     Telemetry(notchneik_core::telemetry::TelemetrySnapshot),
     /// Tiến độ quay video MP4 màn hình.
