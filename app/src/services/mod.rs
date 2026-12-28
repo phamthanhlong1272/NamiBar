@@ -32,6 +32,7 @@ pub mod screenshot;
 pub mod search;
 pub mod sessions;
 pub mod shelf_worker;
+pub mod sony;
 pub mod sound;
 pub mod taskbar;
 pub mod telemetry;
@@ -67,6 +68,8 @@ pub struct Services {
     hid_battery: Option<hid_battery::HidBatteryService>,
     /// Trạng thái gần nhất đã báo cho Bluetooth về pin thiết bị.
     bt_devices: Option<bool>,
+    /// Đã bật hay tắt phần tai nghe Sony trong dịch vụ Bluetooth.
+    bt_sony: Option<bool>,
     /// Luồng độ sáng đã khởi động (không dừng được: D97; chỉ tắt tiếng báo).
     brightness_started: bool,
     /// Dịch vụ Thời tiết nền (Open-Meteo).
@@ -182,6 +185,14 @@ impl Services {
             Some(_) => {}
             None => self.bt_devices = None,
         }
+        match &self.bluetooth {
+            Some(b) if self.bt_sony != Some(needs.sony) => {
+                b.set_sony(needs.sony);
+                self.bt_sony = Some(needs.sony);
+            }
+            Some(_) => {}
+            None => self.bt_sony = None,
+        }
         toggle(&mut self.airpods, needs.airpods, "airpods", || {
             try_start(
                 "airpods",
@@ -259,6 +270,13 @@ impl Services {
         }
         if let Some(b) = &self.bluetooth {
             b.refresh_devices();
+        }
+    }
+
+    /// Đổi chế độ chống ồn của một tai nghe Sony.
+    pub fn sony_noise(&self, id: notchneik_core::devices::DeviceId, mode: notchneik_core::devices::sony::NoiseMode) {
+        if let Some(b) = &self.bluetooth {
+            b.sony_noise(id, mode);
         }
     }
 

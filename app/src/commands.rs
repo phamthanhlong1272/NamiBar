@@ -131,6 +131,8 @@ pub enum Command {
     Note(NoteCmd),
     /// Yêu cầu một lượt đọc mức pin mới của các thiết bị.
     RefreshDevices,
+    /// Đổi chế độ chống ồn của một tai nghe Sony.
+    SonyNoise(notchneik_core::devices::DeviceId, notchneik_core::devices::sony::NoiseMode),
     /// Làm mới dữ liệu Thời tiết ngay lập tức.
     RefreshWeather,
     /// Tạm dừng / tiếp tục quay video màn hình.

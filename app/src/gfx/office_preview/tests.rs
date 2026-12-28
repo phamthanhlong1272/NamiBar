@@ -1265,3 +1265,64 @@ fn taskbar_strip_preview() {
     assert!(widths.iter().all(|w| (192..=680).contains(w)), "{widths:?}");
     assert!(widths[1] > widths[0], "a message gets more room");
 }
+
+/// Tai nghe Sony: pin từng bên và nút chống ồn, cho cả đời máy mới (WF) và cũ (WH-1000XM4).
+#[test]
+fn sony_card_shows_levels_and_switches_noise() {
+    use notchneik_core::devices::sony::{NoiseMode, Status};
+    use notchneik_core::devices::{Battery, DeviceId, DeviceKind, DeviceReading, Source};
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    let mut input = Input::default();
+    st.page = PageKind::Devices;
+    st.settings.devices.enabled = true;
+    let mut add = |id: &str, source, name: &str, kind, percent| {
+        let r = DeviceReading {
+            id: DeviceId(id.into()),
+            source,
+            name: name.into(),
+            kind,
+            battery: Some(Battery { percent, charging: None }),
+            asleep: false,
+        };
+        st.devices.upsert(r, 100.0);
+    };
+    add("wf", Source::Vendor, "WF-1000XM5", DeviceKind::Headset, 70);
+    add("mouse", Source::Bluetooth, "MX Master 3S", DeviceKind::Mouse, 55);
+    add("kb", Source::Bluetooth, "Keychron K3", DeviceKind::Keyboard, 90);
+    let (wf, wh) = (DeviceId("wf".into()), DeviceId("wh".into()));
+    st.sony.entry(wf.clone()).or_default().status = Status::sample_earbuds();
+    let hits = render(&mut st, &mut input, false, 2, "sony-wf");
+    for id in ["devices.nc.on", "devices.nc.ambient", "devices.nc.off"] {
+        assert!(hits.iter().any(|h| h.id == wid(id)), "{id}");
+    }
+    click(&mut st, &mut input, wid("devices.nc.on"));
+    assert!(st.cmds.contains(&Command::SonyNoise(wf.clone(), NoiseMode::Cancelling)));
+    // Bấm lại nút đang chọn thì không gửi gì.
+    st.cmds.clear();
+    click(&mut st, &mut input, wid("devices.nc.on"));
+    assert!(st.cmds.is_empty());
+    render(&mut st, &mut input, true, 2, "sony-wf-light");
+    st.sony.get_mut(&wf).unwrap().unreachable = true;
+    let hits = render(&mut st, &mut input, false, 2, "sony-unreachable");
+    assert!(!hits.iter().any(|h| h.id == wid("devices.nc.on")));
+    // Tai chụp: một mức pin.
+    st.devices.clear();
+    st.sony.clear();
+    st.devices.upsert(
+        DeviceReading {
+            id: wh.clone(),
+            source: Source::Vendor,
+            name: "WH-1000XM4".into(),
+            kind: DeviceKind::Headset,
+            battery: Some(Battery {
+                percent: 90,
+                charging: None,
+            }),
+            asleep: false,
+        },
+        100.0,
+    );
+    st.sony.entry(wh).or_default().status = Status::sample_headphones();
+    render(&mut st, &mut input, false, 2, "sony-wh");
+}

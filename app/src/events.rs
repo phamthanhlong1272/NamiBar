@@ -105,6 +105,8 @@ pub enum AppEvent {
         name: String,
         levels: String,
     },
+    /// Pin từng bên và chống ồn của một tai nghe Sony.
+    Sony(crate::services::sony::News),
     /// Thông báo từ chương trình khác, kèm cửa sổ đang chờ trả lời.
     #[allow(dead_code)]
     Notify(notchneik_core::notify::Notice, Option<isize>),

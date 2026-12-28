@@ -358,6 +358,7 @@ pub(super) fn draw(ui: &mut Ui, st: &mut AppState, x: f32, mut y: f32, w: f32) -
         st.ui.controls.sample = Some(PeekKind::Headphones {
             name: t!("Demo headphones", "Tai nghe mẫu").into(),
             battery: Some(85),
+            levels: String::new(),
         });
     }
     y += 36.0;

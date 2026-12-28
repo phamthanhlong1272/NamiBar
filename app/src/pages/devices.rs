@@ -5,8 +5,9 @@
 use crate::commands::Command;
 use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
-use crate::state::AppState;
+use crate::state::{AppState, SonyState};
 use crate::ui::{wid, CursorKind, PillStyle, Ui};
+use notchneik_core::devices::sony::NoiseMode;
 use notchneik_core::devices::Device;
 use notchneik_core::geom::{palette, Color, Point, Rect};
 use notchneik_core::i18n::Text;
@@ -17,6 +18,10 @@ const OFF: Text = Text::new(
     "Bật đọc pin trong Cài đặt > Thiết bị",
 );
 const CHARGING: Text = Text::new("charging", "đang sạc");
+const UNREACHABLE: Text = Text::new(
+    "Can't reach the controls. Is Sony's app open on your phone?",
+    "Chưa nối được. App Sony trên điện thoại có đang mở không?",
+);
 const RESCAN: Text = Text::new("Rescan", "Quét lại");
 
 /// Vùng nội dung cân đối trên notch 460×156 (tránh thanh đầu trang và mép dưới mở dock).
@@ -76,7 +81,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
         st.cmds.push(Command::RefreshDevices);
     }
 
-    let list = st.devices.visible(&s.hidden);
+    let mut list = st.devices.visible(&s.hidden);
     if list.is_empty() {
         let bottom = note(ui, &EMPTY, -14.0);
         let label = RESCAN.to_string();
@@ -92,25 +97,104 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
         return;
     }
     let threshold = s.low_threshold;
-    let two_cols = list.len() > ROWS;
+    // Tai nghe Sony đầu tiên có thẻ riêng cao hai hàng, kèm nút chống ồn.
+    let sony = list.iter().position(|d| st.sony.contains_key(&d.id)).map(|i| list.remove(i));
+    let used = if sony.is_some() { 2 } else { 0 };
+    let rows = ROWS - used;
+    let two_cols = list.len() > rows;
     let usable_w = area.w - LEFT - RIGHT;
     let col_w = if two_cols { (usable_w - COL_GAP) / 2.0 } else { usable_w };
-    let visible_rows = list.len().min(ROWS);
+    let visible_rows = used + list.len().min(rows);
     let total_h = visible_rows as f32 * ROW_H + visible_rows.saturating_sub(1) as f32 * ROW_GAP;
     let start_y = area.y + TOP + ((BODY_H - total_h) / 2.0).max(0.0);
-    for (i, d) in list.iter().take(ROWS * 2).enumerate() {
-        let (col, row) = (i / ROWS, i % ROWS);
+    if let Some(d) = &sony {
+        let r = Rect::new(area.x + LEFT, start_y, usable_w, 2.0 * ROW_H + ROW_GAP);
+        draw_sony(ui, st, d, r, threshold);
+    }
+    for (i, d) in list.iter().take(rows * 2).enumerate() {
+        let (col, row) = (i / rows, used + i % rows);
         let x = area.x + LEFT + col as f32 * (col_w + COL_GAP);
         let y = start_y + row as f32 * (ROW_H + ROW_GAP);
         draw_row(ui, d, Rect::new(x, y, col_w, ROW_H), threshold, st.now, !two_cols);
     }
 }
 
-fn draw_row(ui: &mut Ui, d: &Device, r: Rect, threshold: u8, now: f64, wide: bool) {
-    let dim = if d.asleep { 0.45 } else { 1.0 };
-    let cy = r.y + r.h / 2.0;
+/// Thẻ tai nghe Sony: tên và pin ở trên, pin từng bên và chế độ chống ồn ở dưới.
+fn draw_sony(ui: &mut Ui, st: &mut AppState, d: &Device, r: Rect, threshold: u8) {
+    let Some(sony) = st.sony.get_mut(&d.id) else { return };
     ui.c.fill_rrect(r, 9.0, Color::white(0.05));
     ui.c.stroke_rrect(r.inset(0.5, 0.5), 8.5, Color::white(0.08), 1.0);
+    let top = Rect::new(r.x, r.y + 1.0, r.w, ROW_H);
+    // Không nối được thì mức pin từng bên đã cũ, không hiện.
+    let levels = if sony.unreachable { String::new() } else { sony.status.summary() };
+    draw_content(ui, d, top, threshold, st.now, levels.is_empty());
+    // Mức pin từng bên nằm giữa tên và vòng pin.
+    let name = TextStyle::new(13.5).weight(Weight::Semibold);
+    let from = r.x + 46.0 + ui.c.measure(&d.name, &name, 400.0).0;
+    let levels_r = Rect::new(from, top.y + 7.0, (r.right() - 76.0 - from).max(0.0), 16.0);
+    ui.c.text(&levels, levels_r, &TextStyle::new(11.5).color(palette::TEXT_DIM).right());
+    let line = Rect::new(r.x + 34.0, r.bottom() - 32.0, r.w - 44.0, 26.0);
+    if sony.unreachable {
+        let small = TextStyle::new(11.5).color(palette::TEXT_DIM);
+        ui.c.text(&UNREACHABLE, Rect::new(line.x, line.y + 5.0, line.w, 16.0), &small);
+        return;
+    }
+    if let Some(mode) = noise_buttons(ui, sony, line) {
+        sony.wanted = Some(mode);
+        st.cmds.push(Command::SonyNoise(d.id.clone(), mode));
+    }
+}
+
+/// Ba nút chế độ, xếp từ trái sang, thẳng hàng với tên tai nghe.
+fn noise_buttons(ui: &mut Ui, sony: &SonyState, line: Rect) -> Option<NoiseMode> {
+    let noise = sony.status.noise.as_ref()?;
+    let now = sony.wanted.unwrap_or(noise.mode());
+    let modes = [
+        (
+            NoiseMode::Cancelling,
+            "devices.nc.on",
+            notchneik_core::t!("Noise cancelling", "Chống ồn"),
+        ),
+        (NoiseMode::Ambient, "devices.nc.ambient", notchneik_core::t!("Ambient", "Xuyên âm")),
+        (NoiseMode::Off, "devices.nc.off", notchneik_core::t!("Off", "Tắt")),
+    ];
+    let mut x = line.x;
+    let mut picked = None;
+    for (mode, id, label) in modes {
+        if !noise.can(mode) {
+            continue;
+        }
+        let on = now == mode;
+        let style = TextStyle::new(11.5).weight(Weight::Semibold).center();
+        let w = ui.c.measure(label, &style, 200.0).0.ceil() + 18.0;
+        let b = Rect::new(x, line.y + 1.0, w, 24.0);
+        x = b.right() + 4.0;
+        let resp = ui.interact(wid(id), b, CursorKind::Hand);
+        let fill = match (on, resp.hovered) {
+            (true, _) => palette::AURORA_SKY.with_alpha(0.24),
+            (false, true) => Color::white(0.14),
+            (false, false) => Color::white(0.06),
+        };
+        ui.c.fill_rrect(b, 12.0, fill);
+        let color = if on || resp.hovered { palette::TEXT } else { palette::TEXT_DIM };
+        ui.c.text(label, Rect::new(b.x, b.y + 4.0, b.w, 16.0), &style.color(color));
+        if resp.clicked && !on {
+            picked = Some(mode);
+        }
+    }
+    picked
+}
+
+fn draw_row(ui: &mut Ui, d: &Device, r: Rect, threshold: u8, now: f64, wide: bool) {
+    ui.c.fill_rrect(r, 9.0, Color::white(0.05));
+    ui.c.stroke_rrect(r.inset(0.5, 0.5), 8.5, Color::white(0.08), 1.0);
+    draw_content(ui, d, r, threshold, now, wide);
+}
+
+/// Biểu tượng, tên, trạng thái và vòng pin của một hàng, không có nền.
+fn draw_content(ui: &mut Ui, d: &Device, r: Rect, threshold: u8, now: f64, wide: bool) {
+    let dim = if d.asleep { 0.45 } else { 1.0 };
+    let cy = r.y + r.h / 2.0;
     let icon = crate::activities::device_icon(d.kind);
     ui.c.icon(
         icon,

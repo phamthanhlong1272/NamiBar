@@ -476,6 +476,9 @@ pub struct DeviceSettings {
     /// Hiện mức pin khi mở hộp AirPods. Cần quét Bluetooth liên tục nên mặc định tắt.
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub airpods_case: bool,
+    /// Tai nghe Sony: pin từng bên và nút chống ồn.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub sony: bool,
     /// Các `DeviceId` mà người dùng đã ẩn.
     #[serde(deserialize_with = "lenient")]
     pub hidden: Vec<String>,
@@ -489,6 +492,7 @@ impl Default for DeviceSettings {
             low_alert: true,
             low_threshold: 15,
             airpods_case: false,
+            sony: true,
             hidden: Vec::new(),
         }
     }
@@ -1117,6 +1121,8 @@ pub struct ServiceNeeds {
     pub bluetooth_battery: bool,
     /// Quét sóng AirPods khi mở hộp.
     pub airpods: bool,
+    /// Nói chuyện với tai nghe Sony đang kết nối.
+    pub sony: bool,
     /// Trình lắng nghe bảng nhớ tạm (`AddClipboardFormatListener`, D142).
     pub clipboard: bool,
     /// Dịch vụ Thời tiết (chỉ chạy khi bật cả Thời tiết và trang Dashboard).
@@ -1145,6 +1151,7 @@ pub fn needs(s: &Settings) -> ServiceNeeds {
         devices: s.devices.enabled,
         bluetooth_battery: s.notices.headphones || s.devices.enabled,
         airpods: s.devices.airpods_case,
+        sony: s.devices.sony && (s.notices.headphones || s.devices.enabled),
         clipboard: s.pages.clipboard,
         weather: s.weather_enabled && s.pages.dashboard,
         telemetry: s.telemetry_enabled && s.pages.dashboard,
@@ -1732,6 +1739,7 @@ b	c"
             devices: false,
             bluetooth_battery: true,
             airpods: false,
+            sony: true,
             clipboard: true,
             weather: true,
             telemetry: true,

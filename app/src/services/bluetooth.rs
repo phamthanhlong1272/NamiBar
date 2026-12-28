@@ -23,6 +23,8 @@
 //! khi còn báo cáo đang chờ hoặc lịch khởi động lại watcher); không có polling.
 
 use crate::events::{AppEvent, EventSink};
+use notchneik_core::devices::sony::{address_of, NoiseMode};
+use notchneik_core::devices::DeviceId;
 use notchneik_core::i18n::Text;
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -109,6 +111,15 @@ impl BluetoothService {
     /// Bật hoặc tắt theo dõi pin của các thiết bị (NotchNeik).
     pub fn set_devices(&self, on: bool) {
         let _ = self.tx.send(Msg::SetDevices(on));
+    }
+
+    /// Bật hoặc tắt phần riêng cho tai nghe Sony.
+    pub fn set_sony(&self, on: bool) {
+        let _ = self.tx.send(Msg::SetSony(on));
+    }
+
+    pub fn sony_noise(&self, id: DeviceId, mode: NoiseMode) {
+        let _ = self.tx.send(Msg::SonyNoise(id, mode));
     }
 
     /// Chạy một lượt đọc pin ngay (NotchNeik).
@@ -248,6 +259,8 @@ enum Msg {
     SetDevices(bool),
     /// Chạy một lượt đọc pin ngay (NotchNeik).
     RefreshDevices,
+    SetSony(bool),
+    SonyNoise(DeviceId, NoiseMode),
     Shutdown,
 }
 
@@ -461,6 +474,13 @@ struct Worker {
     battery_retries: u8,
     sync_due: Option<Instant>,
     battery_sent: HashMap<String, notchneik_core::devices::DeviceReading>,
+    /// Tai nghe Sony đang kết nối, theo khóa thiết bị.
+    sony_on: bool,
+    sony: HashMap<String, super::sony::Link>,
+    /// Thiết bị đã xét và không phải tai nghe Sony; xét lại sau khi ngắt kết nối.
+    not_sony: HashSet<String>,
+    /// Vừa cắm thật sự (không phải có sẵn lúc mở app).
+    fresh: HashSet<String>,
 }
 
 /// Tư cách COM apartment cho thread hiện tại.
@@ -503,6 +523,10 @@ fn run(sink: EventSink, tx: Sender<Msg>, rx: Receiver<Msg>) {
         battery_retries: 0,
         sync_due: None,
         battery_sent: HashMap::new(),
+        sony_on: false,
+        sony: HashMap::new(),
+        not_sony: HashSet::new(),
+        fresh: HashSet::new(),
     };
     let started = Kind::ALL.iter().filter(|k| w.start_watch(**k)).count();
     if started == 0 {
@@ -612,6 +636,18 @@ impl Worker {
                 self.battery_retries = 0;
                 if self.devices_on {
                     self.battery_due = Some(Instant::now());
+                }
+                for link in self.sony.values() {
+                    link.refresh();
+                }
+            }
+            Msg::SetSony(on) => {
+                self.sony_on = on;
+                self.not_sony.clear();
+            }
+            Msg::SonyNoise(id, mode) => {
+                if let Some(link) = self.sony.values().find(|l| *l.id() == id) {
+                    link.set_noise(mode);
                 }
             }
             Msg::Stopped { gen, kind, aborted } => {
@@ -771,6 +807,7 @@ impl Worker {
                 self.report(&key, connected, now);
             }
         }
+        self.sync_sony();
         if self.sync_due.is_some_and(|t| t <= now) {
             self.sync_connected_snapshot(false);
         }
@@ -785,6 +822,55 @@ impl Worker {
                     crate::pinfo!("bluetooth: {} watcher restarted", kind.label());
                 } else {
                     self.schedule_restart(kind);
+                }
+            }
+        }
+    }
+
+    /// Mỗi tai nghe Sony đang kết nối có đúng một `Link`.
+    fn sync_sony(&mut self) {
+        let on = self.sony_on;
+        let devices = &self.devices;
+        let connected = |key: &String| on && devices.get(key).is_some_and(Device::connected);
+        self.sony.retain(|key, _| connected(key));
+        self.not_sony.retain(|key| connected(key));
+        let new: Vec<String> = devices
+            .iter()
+            .filter(|(key, d)| connected(key) && !self.sony.contains_key(*key) && !self.not_sony.contains(*key) && !d.name.is_empty())
+            // Đầu nối LE có thể tới trước; chỉ xét khi đã có đầu nối classic.
+            .filter(|(_, d)| d.endpoints.iter().any(|e| e.kind == Kind::Classic))
+            .map(|(key, _)| key.clone())
+            .collect();
+        if new.is_empty() {
+            return;
+        }
+        let paired = super::sony::paired();
+        for key in new {
+            let just_connected = self.fresh.remove(&key);
+            let Some(dev) = self.devices.get(&key) else { continue };
+            let found = dev.endpoints.iter().filter(|e| e.kind == Kind::Classic).find_map(|e| {
+                let address = address_of(&e.id)?;
+                let generation = paired.iter().find(|(a, _)| *a == address).map(|(_, g)| *g);
+                (generation.is_some() || super::sony::sony_name(&dev.name)).then_some((address, generation))
+            });
+            let Some((address, generation)) = found else {
+                self.not_sony.insert(key);
+                continue;
+            };
+            let target = super::sony::Target {
+                id: device_id(&key, dev.container),
+                name: dev.name.clone(),
+                address,
+                generation,
+                just_connected,
+            };
+            match super::sony::Link::start(target, self.sink.clone()) {
+                Ok(link) => {
+                    self.sony.insert(key, link);
+                }
+                Err(e) => {
+                    crate::pwarn!("sony: no thread ({e})");
+                    self.not_sony.insert(key);
                 }
             }
         }
@@ -879,6 +965,9 @@ impl Worker {
         dev.shown = Some(connected);
         dev.shown_at = Some(at);
         let audio = audio.unwrap_or(false);
+        if connected {
+            self.fresh.insert(key.to_string());
+        }
         crate::pinfo!(
             "bluetooth: device {} (audio {audio}, battery {})",
             if connected { "connected" } else { "disconnected" },

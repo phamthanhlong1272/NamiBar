@@ -866,6 +866,11 @@ impl App {
                         s.refresh_devices();
                     }
                 }
+                Command::SonyNoise(id, mode) => {
+                    if let Some(s) = &self.services {
+                        s.sony_noise(id, mode);
+                    }
+                }
                 Command::RefreshWeather => {
                     if let Some(s) = &self.services {
                         s.refresh_weather();

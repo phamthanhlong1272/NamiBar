@@ -98,6 +98,12 @@ Nút **LAN QR** trên Kệ gửi và nhận tệp với điện thoại hoặc m
 
 Tai nghe Bluetooth được báo sắp hết pin ở mức 20% và 10%. Các thiết bị khác theo ngưỡng trong **Cài đặt**, mục **Thiết bị**. Cũng ở đó có **Hiện pin khi mở hộp AirPods**, mặc định tắt vì cần nghe Bluetooth liên tục.
 
+### Tai nghe Sony
+
+WF-1000XM4, WF-1000XM5, WH-1000XM4, WH-1000XM5 và các máy Sony cùng giao thức có thẻ riêng ở trang **Thiết bị**: pin tai trái, tai phải, hộp sạc (dòng WF) hoặc một mức pin chung (dòng WH), kèm ba nút **Chống ồn**, **Xuyên âm**, **Tắt**. Để thấy trang này, bật **Đọc mức pin của thiết bị không dây** và **Trang Thiết bị** trong **Cài đặt**, mục **Thiết bị**. Công tắc **Tai nghe Sony** ở cùng mục tắt riêng phần này.
+
+NamiBar chỉ mở đường điều khiển trong chốc lát mỗi 5 phút, và giữ thêm 20 giây sau khi bấm nút. Nếu app Sony trên điện thoại đang giữ đường này, thẻ có thể báo chưa nối được; mức pin chung do Windows cung cấp (nếu có) vẫn hiện. Tai nối bằng LE Audio chưa được hỗ trợ.
+
 ## Nhận thông báo từ chương trình khác
 
 **Dải trên taskbar** nằm ngay cạnh đồng hồ Windows, hiện thông báo vừa tới, bài hoặc câu hát đang phát, phiên tập trung và việc sắp tới. Bấm vào để mở đúng trang, bấm chuột phải để mở menu. Dải chỉ dùng phần taskbar còn trống nên không che biểu tượng nào; khi taskbar hết chỗ, đặt dọc hoặc tự ẩn thì dải cũng ẩn. Tắt ở **Cài đặt**, mục **Thông báo và HUD**, công tắc **Hiện trên taskbar**.
@@ -140,4 +146,4 @@ NamiBar lưu thiết lập, công việc và ghi chú trong `%APPDATA%\NamiBar`.
 
 Nếu thấy hai thanh cùng hiện, hãy thoát thanh còn lại ở khay hệ thống. NamiBar không tự tắt MuBar hay NotchNeik. Bản này không lấy bản cập nhật từ kho gốc.
 
-Mã nền là [NotchNeik v2.2.3](https://github.com/toolbykien/NotchNeik/tree/v2.2.3) phát hành theo [MIT](https://github.com/toolbykien/NotchNeik/blob/v2.2.3/LICENSE). NamiBar dùng bộ vẽ Windows của dự án, không cần trình giả lập Android. Phần đổi tệp và máy tính dựa trên [PixelPerch](https://github.com/Rover1218/PixelPerch) (MIT). Cú pháp lệnh `notify` và cách đọc pin AirPods theo [QNotch](https://github.com/Somafet/qnotch) (MIT). Ảnh minh họa được kết xuất từ mã giao diện bằng Direct2D với dữ liệu mẫu và nền cố định.
+Mã nền là [NotchNeik v2.2.3](https://github.com/toolbykien/NotchNeik/tree/v2.2.3) phát hành theo [MIT](https://github.com/toolbykien/NotchNeik/blob/v2.2.3/LICENSE). NamiBar dùng bộ vẽ Windows của dự án, không cần trình giả lập Android. Phần đổi tệp và máy tính dựa trên [PixelPerch](https://github.com/Rover1218/PixelPerch) (MIT). Cú pháp lệnh `notify` và cách đọc pin AirPods theo [QNotch](https://github.com/Somafet/qnotch) (MIT). Giao thức tai nghe Sony theo [Earshot](https://github.com/HellzYeahh/earshot) và [SonyHeadphonesClient](https://github.com/mos9527/SonyHeadphonesClient) (đều MIT). Ảnh minh họa được kết xuất từ mã giao diện bằng Direct2D với dữ liệu mẫu và nền cố định.

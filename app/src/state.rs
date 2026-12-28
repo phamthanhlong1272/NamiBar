@@ -76,6 +76,8 @@ pub enum PeekKind {
     Headphones {
         name: String,
         battery: Option<u8>,
+        /// Pin từng bên ("Trái 80% · …"), rỗng nếu không có.
+        levels: String,
     },
     /// Một thiết bị không dây khác (chuột, bàn phím, tay cầm…) vừa kết nối.
     DeviceConnected {
@@ -364,6 +366,16 @@ pub struct PageUiState {
 /// Số thông báo gần nhất được giữ để tìm lại.
 pub const MAX_NOTICES: usize = 50;
 
+/// Phần riêng của một tai nghe Sony trên trang Thiết bị.
+#[derive(Clone, Debug, Default)]
+pub struct SonyState {
+    pub status: notchneik_core::devices::sony::Status,
+    /// Lượt nối gần nhất không thành.
+    pub unreachable: bool,
+    /// Chế độ vừa bấm, chờ tai nghe xác nhận.
+    pub wanted: Option<notchneik_core::devices::sony::NoiseMode>,
+}
+
 pub struct AppState {
     pub settings: Settings,
     pub store: Store,
@@ -406,6 +418,8 @@ pub struct AppState {
     pub mascot: Option<notchneik_core::mascot::Mascot>,
     /// Pin của các thiết bị, gộp từ các nguồn của chúng.
     pub devices: notchneik_core::devices::DeviceBook,
+    /// Tai nghe Sony đang kết nối.
+    pub sony: std::collections::BTreeMap<notchneik_core::devices::DeviceId, SonyState>,
     /// Những thiết bị đã thông báo pin yếu.
     pub low_battery: notchneik_core::devices::alert::LowBatteryWatch,
     /// Thời điểm yêu cầu lượt đọc pin gần nhất (giây đơn điệu).
@@ -487,6 +501,7 @@ impl AppState {
             mascot: None,
             devices: Default::default(),
             low_battery: Default::default(),
+            sony: Default::default(),
             devices_round_s: None,
             shelf_thumbs: std::collections::HashMap::new(),
             clips: Default::default(),
