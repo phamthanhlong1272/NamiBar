@@ -184,6 +184,7 @@ impl App {
         if !old.follow_screen && new.follow_screen {
             self.follow_screen();
         }
+        self.sync_dodge();
         if e.scale_changed {
             self.set_dpi(self.monitor.dpi);
         }

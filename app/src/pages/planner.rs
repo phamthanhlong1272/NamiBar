@@ -256,7 +256,7 @@ fn lists(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today: D
         ui.c.text(
             &count_text,
             badge,
-            &TextStyle::new(10.5).weight(Weight::Semibold).color(palette::AURORA_CYAN).center(),
+            &TextStyle::new(11.0).weight(Weight::Semibold).color(palette::AURORA_CYAN).center(),
         );
     }
     let full = st.store.todo.open_count() >= MAX_OPEN;
@@ -586,7 +586,7 @@ fn editor(ui: &mut Ui, st: &mut AppState, e: &EditorRects, body: Rect, today: Da
     ui.c.text(
         &NOTE,
         at(e.note_label),
-        &TextStyle::new(10.5).weight(Weight::Semibold).color(palette::TEXT_DIM),
+        &TextStyle::new(11.0).weight(Weight::Semibold).color(palette::TEXT_DIM),
     );
     let note = ui.text_field(wid("planner.edit.note"), at(e.note), &mut p.note_buf, &NOTE_PLACEHOLDER, MAX_NOTE);
     if note.changed {
@@ -1057,7 +1057,7 @@ fn calendar(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today
         } else {
             palette::TEXT_DIM
         };
-        let weekday = TextStyle::new(10.0).weight(Weight::Semibold).color(col).center();
+        let weekday = TextStyle::new(10.5).weight(Weight::Semibold).color(col).center();
         ui.c.text(name, at(r), &weekday);
     }
     let active_date = match st.ui.planner.editing {

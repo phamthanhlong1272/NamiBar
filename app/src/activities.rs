@@ -708,21 +708,59 @@ pub fn closed_art_rect(st: &AppState, body: Rect) -> Option<(Rect, f32)> {
 
 /// Closed pill when the bar sits at the middle of the left or right edge: upright, so it
 /// covers a narrow strip of the page beside it instead of 150 dp of text.
-pub const SIDE_PILL: crate::island::Geom = crate::island::Geom::new(44.0, 98.0, 22.0);
+pub const SIDE_PILL: crate::island::Geom = crate::island::Geom::new(38.0, 88.0, 19.0);
+/// What is left of the closed bar when it moves out of the way: a handle on the edge.
+pub const SLIM: crate::island::Geom = crate::island::Geom::new(96.0, 6.0, 3.0);
+pub const SIDE_SLIM: crate::island::Geom = crate::island::Geom::new(12.0, 64.0, 6.0);
 /// How far (dp) the bar may be dragged off the edge and still count as beside it.
 const SIDE_REACH: i32 = 24;
+/// How far down from a corner (dp) the bar counts as beside the edge instead of in the corner.
+const SIDE_FROM_CORNER: i32 = 60;
 
 pub fn beside_edge(st: &AppState) -> bool {
     let s = &st.settings;
     s.shape == notchneik_core::settings::NotchShape::Floating
-        && s.anchor.row() == 1
         && s.anchor.column() != 1
         && s.offset_x.abs() <= SIDE_REACH
+        && (s.anchor.row() == 1 || s.offset_y.abs() >= SIDE_FROM_CORNER)
 }
 
-/// Upright pill, unless something that needs a line of text is showing.
+pub fn slim_geom(st: &AppState) -> crate::island::Geom {
+    if beside_edge(st) {
+        SIDE_SLIM
+    } else {
+        SLIM
+    }
+}
+
+/// How far the closed bar is from its handle (0) to its full size (1).
+fn fullness(st: &AppState, body: Rect) -> f32 {
+    let (now, slim, full) = if beside_edge(st) {
+        (body.w, SIDE_SLIM.w, SIDE_PILL.w)
+    } else {
+        (body.h, SLIM.h, 30.0)
+    };
+    ((now - slim) / (full - slim)).clamp(0.0, 1.0)
+}
+
+/// Light grip inside the handle, so it can be found on dark and light windows alike.
+fn draw_grip(ui: &mut Ui, st: &AppState, body: Rect, alpha: f32) {
+    let c = if ui.c.look().light {
+        Color::black(0.5 * alpha)
+    } else {
+        Color::white(0.72 * alpha)
+    };
+    let r = if beside_edge(st) {
+        Rect::from_center(body.center(), 3.0, (body.h - 24.0).max(8.0))
+    } else {
+        Rect::from_center(body.center(), (body.w - 24.0).max(8.0), 2.5)
+    };
+    ui.c.fill_rrect(r, r.w.min(r.h) * 0.5, c);
+}
+
+/// Upright pill. Song titles and lyrics need a line of text and stay off it: the cover shows.
 pub fn side_pill(st: &AppState) -> bool {
-    beside_edge(st) && !st.recording.active && !disc_only(st) && st.closed_title.shown.is_empty()
+    beside_edge(st) && !disc_only(st)
 }
 
 /// The upright pill inside an outline that may still be shrinking: hugs the screen edge.
@@ -737,13 +775,42 @@ fn side_rect(st: &AppState, body: Rect) -> Rect {
 }
 
 fn side_art_center(r: Rect) -> Point {
-    Point::new(r.center().x, r.y + 21.0)
+    Point::new(r.center().x, r.y + 19.0)
+}
+
+fn draw_side_recording(ui: &mut Ui, st: &AppState, r: Rect) {
+    let paused = st.recording.paused;
+    let pulse = if paused {
+        0.85
+    } else {
+        ui.request_live_fps(12.0);
+        0.45 + 0.55 * ((st.now * 3.8).sin() * 0.5 + 0.5) as f32
+    };
+    let tint = if paused { palette::YELLOW } else { palette::RED };
+    ui.c.fill_circle(side_art_center(r), 4.5, tint.with_alpha(pulse));
+    let time = crate::pages::recorder::format_record_time(st.recording.elapsed_s);
+    let (big, small) = side_clock(&time);
+    draw_side_digits(ui, r, big, small);
+}
+
+fn draw_side_digits(ui: &mut Ui, r: Rect, top: &str, bottom: &str) {
+    let style = TextStyle::new(15.0)
+        .weight(Weight::Semibold)
+        .tabular()
+        .center()
+        .color(palette::TEXT);
+    ui.c.text(top, Rect::new(r.x, r.y + 31.0, r.w, 18.0), &style);
+    ui.c.text(bottom, Rect::new(r.x, r.y + 47.0, r.w, 18.0), &style.color(palette::TEXT_DIM));
 }
 
 fn draw_side_pill(ui: &mut Ui, st: &AppState, body: Rect) {
     let r = side_rect(st, body);
     let cx = r.center().x;
     let art = side_art_center(r);
+    if st.recording.active {
+        draw_side_recording(ui, st, r);
+        return;
+    }
     let video = closed_video(st);
     let media = st.media.as_ref().filter(|m| !m.is_video());
     if st.media.is_some() && st.hide_music_art {
@@ -759,14 +826,8 @@ fn draw_side_pill(ui: &mut Ui, st: &AppState, body: Rect) {
     }
     let time = winfmt::time_short(&st.local, st.settings.time_format);
     let (hour, minute) = side_clock(&time);
-    let style = TextStyle::new(15.0)
-        .weight(Weight::Semibold)
-        .tabular()
-        .center()
-        .color(palette::TEXT);
-    ui.c.text(hour, Rect::new(r.x, r.y + 35.0, r.w, 18.0), &style);
-    ui.c.text(minute, Rect::new(r.x, r.y + 52.0, r.w, 18.0), &style.color(palette::TEXT_DIM));
-    let foot = Point::new(cx, r.bottom() - 17.0);
+    draw_side_digits(ui, r, hour, minute);
+    let foot = Point::new(cx, r.bottom() - 14.0);
     if let Some(m) = st.media.as_ref().filter(|_| st.settings.equalizer) {
         draw_equalizer(ui, foot, m.is_playing(), st.now);
     } else if st.settings.pages.pomodoro && st.pomodoro.is_running() {
@@ -799,13 +860,25 @@ pub fn disc_only(st: &AppState) -> bool {
 /// Notch khi đóng (mục 5.6): khi đang quay GIF sẽ hiện viên thuốc ghi hình
 /// (chấm đỏ nhấp nháy, MM:SS, nút Tạm dừng/Tiếp tục và Dừng).
 pub fn draw_closed(ui: &mut Ui, st: &mut AppState, body: Rect) {
-    if body.h < 16.0 {
+    let k = fullness(st, body);
+    if k < 0.5 {
+        draw_grip(ui, st, body, 1.0 - k * 2.0);
+    }
+    let alpha = ((k - 0.4) / 0.6).clamp(0.0, 1.0);
+    if alpha <= 0.0 {
         return;
     }
+    let before = ui.c.alpha();
+    ui.c.set_alpha(before * alpha);
     if side_pill(st) {
         draw_side_pill(ui, st, body);
-        return;
+    } else {
+        draw_closed_line(ui, st, body);
     }
+    ui.c.set_alpha(before);
+}
+
+fn draw_closed_line(ui: &mut Ui, st: &mut AppState, body: Rect) {
     let cy = body.center().y;
     if st.recording.active {
         let paused = st.recording.paused;
@@ -938,7 +1011,7 @@ pub const CLOSED_SIDE: f32 = 30.0;
 pub const CLOSED_VIDEO_SIDE: f32 = 52.0;
 const CLOSED_THUMB: (f32, f32) = (35.5, 20.0);
 /// The video thumbnail on the upright pill.
-const SIDE_THUMB: (f32, f32) = (30.0, 17.0);
+const SIDE_THUMB: (f32, f32) = (28.0, 16.0);
 /// Chiều rộng mặc định và tối đa của notch khi đóng.
 pub const CLOSED_W: f32 = 150.0;
 pub const CLOSED_MAX_W: f32 = 420.0;

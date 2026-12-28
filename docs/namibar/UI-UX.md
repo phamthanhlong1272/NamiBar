@@ -1,4 +1,4 @@
-# NamiBar 0.4.0 · Kiểm tra giao diện văn phòng
+# NamiBar 0.4.1 · Kiểm tra giao diện văn phòng
 
 ## 1. Khi người dùng chỉ có vài giây
 
@@ -50,10 +50,13 @@ Cùng một đoạn nhiều dòng có thể cần giữ nguyên hàng cột, ho�
 - Màn hình chụp hủy trạng thái giữ chuột khi Windows thu hồi quyền kéo. Vùng bắt tay cầm tính theo DPI màn hình, đồng thời để trống tâm ảnh nhỏ để di chuyển vùng chọn.
 - Khi đổi trang ở mép dưới hoặc giữa màn hình, hàng tab giữ nguyên vị trí dưới con trỏ. Thanh chỉ về chỗ cũ sau khi đóng.
 - Vùng nhận bấm của hàng tab chỉ rộng bằng chính nó. Biểu tượng nằm hai bên vẫn bấm được.
-- Ở giữa cạnh trái hoặc phải, thanh thu gọn chuyển sang dạng dựng dọc 44 × 98.
+- Ở giữa cạnh trái hoặc phải, thanh thu gọn chuyển sang dạng dựng dọc 38 × 88.
 - Nếu thanh tác vụ đang tự ẩn, thanh chừa sẵn dải mà thanh tác vụ sẽ hiện ra.
 - Trên màn hình thấp hoặc phóng to nhiều, cỡ thanh tự giảm để trang và hàng tab nằm trọn trong màn hình.
-- Cỡ mặc định là 115%, nên chữ phụ 10,5 hiện ở khoảng 12. Bản cũ để nguyên 100% được nâng lên một lần; cỡ người dùng tự chọn khác 100% thì giữ nguyên. Chỉnh từng bước 5% ở Thiết lập nhanh.
+- **Tự né cửa sổ đang dùng** (mặc định bật): thanh thu gọn nằm trên cửa sổ đang dùng thì co thành vạch sáng ở mép. Chạm vạch thì thanh nhỏ hiện ra, giữ thêm 0,35 giây hoặc bấm mới mở bảng. **Tối giản** dùng cùng vạch này nhưng luôn bật.
+- Thanh ở cạnh trái, phải luôn là viên nhỏ dựng dọc, kể cả khi phát nhạc hoặc ghi màn hình. Thả thanh gần cạnh thì nó tự áp vào cạnh.
+- Mở ra: chiều ngang đi trước, nảy rất nhẹ. Thu lại: mọi chiều chung một nhịp, không nảy; bảng và hàng tab cùng mờ dần. Vùng nhận chuột không gửi lại theo từng khung hình lúc đang chuyển động.
+- Cỡ mặc định là 110%, nên chữ phụ 11 hiện ở khoảng 12. Bản cũ để nguyên 100% hoặc 115% mặc định được đổi một lần; cỡ người dùng tự chọn khác 100% thì giữ nguyên. Chỉnh từng bước 5% ở Thiết lập nhanh.
 - Kéo thanh qua cạnh màn hình thì thanh sang màn hình đó, nhận độ phóng to của nó và giữ nguyên điểm đang nắm. Lựa chọn màn hình được lưu lại.
 - Tùy chọn "Theo màn hình đang dùng" (mặc định tắt) chuyển thanh theo cửa sổ đang làm việc khi thanh đang đóng. Thanh không chen vào màn hình có ứng dụng toàn màn hình. Tự kéo thanh sang màn hình khác sẽ tắt tùy chọn này.
 

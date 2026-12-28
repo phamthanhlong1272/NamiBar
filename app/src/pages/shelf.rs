@@ -444,7 +444,7 @@ fn draw_landrop_panel(ui: &mut Ui, row: Rect, strip: Rect, ld: &crate::state::La
     let info_x = qr_card.right() + 14.0;
     let info_w = (strip.right() - info_x).max(0.0);
     let hint_r = Rect::new(info_x, qr_card.y + 6.0, info_w, 16.0);
-    ui.c.text(&LAN_HINT, hint_r, &TextStyle::new(10.5).color(palette::TEXT));
+    ui.c.text(&LAN_HINT, hint_r, &TextStyle::new(11.0).color(palette::TEXT));
 
     let url_r = Rect::new(info_x, hint_r.bottom() + 4.0, info_w, 22.0);
     let url_resp = ui.interact(wid("shelf.lan.url"), url_r, CursorKind::Hand);
@@ -456,7 +456,7 @@ fn draw_landrop_panel(ui: &mut Ui, row: Rect, strip: Rect, ld: &crate::state::La
     } else {
         ld.url.clone()
     };
-    ui.c.text(&url_text, url_r.inset(8.0, 0.0), &TextStyle::new(10.5).color(palette::AURORA_CYAN));
+    ui.c.text(&url_text, url_r.inset(8.0, 0.0), &TextStyle::new(11.0).color(palette::AURORA_CYAN));
     if url_resp.clicked {
         cmds.push(Command::Shelf(ShelfCmd::CopyLanUrl));
     }
@@ -466,7 +466,7 @@ fn draw_landrop_panel(ui: &mut Ui, row: Rect, strip: Rect, ld: &crate::state::La
         ui.c.text(
             &format!("{} {}", ld.received, LAN_RECEIVED),
             rx_r,
-            &TextStyle::new(10.5).color(palette::TEXT_DIM),
+            &TextStyle::new(11.0).color(palette::TEXT_DIM),
         );
     }
 }

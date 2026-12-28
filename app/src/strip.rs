@@ -185,7 +185,7 @@ fn title_style() -> TextStyle {
 }
 
 fn detail_style() -> TextStyle {
-    TextStyle::new(10.5).color(Color::white(0.66))
+    TextStyle::new(11.0).color(Color::white(0.66))
 }
 
 fn art_side(h: f32) -> f32 {

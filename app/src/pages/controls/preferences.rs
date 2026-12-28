@@ -437,7 +437,7 @@ mod tests {
         assert_eq!(s.lyrics_sync_offset, 50);
         s.scale = SCALE_DEFAULT;
         OptionKey::Size(1).apply(&mut s);
-        assert_eq!(s.scale, 1.2);
+        assert_eq!(s.scale, 1.15);
         for _ in 0..30 {
             OptionKey::Size(1).apply(&mut s);
         }

@@ -6,7 +6,7 @@ pub(super) fn top_gap_for(m: &Mode, st: &AppState) -> f32 {
     if st.settings.shape != notchneik_core::settings::NotchShape::Floating {
         return 0.0;
     }
-    if st.settings.minimal && matches!(m, Mode::Rest | Mode::Closed) {
+    if st.slim && matches!(m, Mode::Rest | Mode::Closed) {
         crate::island::FLOATING_MINIMAL_TOP_GAP
     } else {
         crate::island::FLOATING_TOP_GAP
@@ -17,16 +17,12 @@ pub(super) fn geom_for_mode(m: &Mode, st: &AppState, lifted: bool) -> Geom {
     let floating = st.settings.shape == notchneik_core::settings::NotchShape::Floating;
     let g = match m {
         Mode::Rest | Mode::Closed => {
-            if activities::disc_only(st) && matches!(m, Mode::Closed) {
+            if st.slim {
+                activities::slim_geom(st)
+            } else if activities::disc_only(st) && matches!(m, Mode::Closed) {
                 Geom::new(46.0, 36.0, 18.0)
-            } else if activities::beside_edge(st) && st.settings.minimal {
-                Geom::new(6.0, 110.0, 3.0)
-            } else if activities::beside_edge(st) && matches!(m, Mode::Rest) {
-                Geom::new(76.0, 34.0, 17.0)
-            } else if activities::side_pill(st) && matches!(m, Mode::Closed) {
+            } else if activities::beside_edge(st) {
                 activities::SIDE_PILL
-            } else if st.settings.minimal {
-                Geom::new(150.0, 6.0, 3.0)
             } else if matches!(m, Mode::Closed) {
                 // Văn bản dài (ngày đầy đủ, giờ 12 h, tên bài hát, lời bài hát)
                 // làm notch đóng rộng ra (D126, D128); linh vật thì không.
@@ -73,7 +69,7 @@ pub(super) fn geom_for_mode(m: &Mode, st: &AppState, lifted: bool) -> Geom {
         Mode::Hud(_) => Geom::new(220.0, 36.0, if floating { 18.0 } else { 16.0 }),
         Mode::Planner => Geom::new(st.planner_size.0, st.planner_size.1, 32.0),
     };
-    if lifted && matches!(m, Mode::Rest | Mode::Closed) && !st.settings.minimal && st.settings.lift_on_hover {
+    if lifted && matches!(m, Mode::Rest | Mode::Closed) && !st.slim && st.settings.lift_on_hover {
         if g.h > g.w {
             return Geom::new(g.w + HOVER_LIFT.1, g.h + HOVER_LIFT.0, g.r + HOVER_LIFT.2);
         }
@@ -96,7 +92,8 @@ pub(super) fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
         Mode::Peek(PeekKind::Notice(n)) => activities::draw_notice_peek(ui, st, body, n),
         Mode::Peek(k) => activities::draw_system_peek(ui, body, k),
         Mode::Hud(k) => activities::draw_hud(ui, body, k),
-        Mode::Rest => {
+        // A mascot needs the width of the lying bar.
+        Mode::Rest if !st.slim && !activities::beside_edge(st) => {
             if let Some(m) = &st.mascot {
                 let now = clock::mono();
                 crate::mascot::draw_mascot(ui, body, st.settings.mascot_kind, m.pose(now));
@@ -511,7 +508,7 @@ pub(super) fn system_log_name(kind: &PeekKind) -> &'static str {
 
 /// Có phần nào cần biết cửa sổ tiền cảnh vừa đổi hay có ứng dụng toàn màn hình.
 pub(super) fn needs_foreground(s: &Settings) -> bool {
-    s.hide_fullscreen || s.notices.app_open || s.notices.taskbar || s.follow_screen
+    s.hide_fullscreen || s.notices.app_open || s.notices.taskbar || s.follow_screen || s.dodge
 }
 
 /// Thông báo có phải là lời nhắc (uống nước hoặc "Time's up") kèm nút bấm và hàng đợi không.

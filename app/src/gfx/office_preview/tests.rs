@@ -490,7 +490,7 @@ fn notification_motion_and_clicks() {
     island.snap_floating(true, 16.0);
     let mut previous = 0;
     let mut changing = false;
-    for n in 0..480 {
+    for n in 0..500 {
         let now = n as f64 / 60.0;
         let phase = match n {
             24..=110 => 1,
@@ -511,7 +511,7 @@ fn notification_motion_and_clicks() {
         island.step(1.0 / 60.0, now);
         let body = island.body_rect_at(200.0);
         assert!(body.x >= 0.0 && body.right() <= 400.0 && body.bottom() <= 96.0);
-        if !movie && !matches!(n,27..=92|140..=210|300|360..=438|479) {
+        if !movie && !matches!(n,27..=92|140..=210|300|360..=438|499) {
             continue;
         }
         {

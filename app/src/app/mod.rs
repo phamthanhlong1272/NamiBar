@@ -131,6 +131,12 @@ const TIMER_TRIM: usize = 30;
 const TIMER_STRIP: usize = 31;
 /// Dán lần lượt: hết một loạt báo chép, hoặc thử đặt lại bảng nhớ tạm.
 const TIMER_QUEUE: usize = 32;
+/// Xem cửa sổ đang dùng có nằm dưới notch không: phóng to bằng nút không phát sự
+/// kiện rẻ nào, còn hook vị trí thì đánh thức app theo từng cú chuột.
+const TIMER_DODGE: usize = 33;
+const DODGE_MS: u32 = 900;
+/// Chạm vào vạch nhỏ thì thanh hiện ra trước, giữ thêm ngần này mới mở bảng.
+const SLIM_OPEN_EXTRA_S: f64 = 0.35;
 /// Đủ lâu để không làm chậm lần mở lại ngay sau đó.
 const TRIM_MS: u32 = 5 * 60 * 1000;
 /// Thời lượng hiển thị một HUD; HUD cùng loại sẽ đặt lại thời gian (D92).
@@ -146,11 +152,8 @@ const PEEK_LEAVE_S: f64 = 3.0;
 
 /// Lò xo mở rộng vượt ngưỡng 3 %; bề mặt cửa sổ chừa sẵn 5 %.
 const OVERSHOOT: f32 = 1.05;
-/// Tần suất cập nhật mặt nạ nhấp chuột khi notch di chuyển (vì vô hình nên
-/// có thể chậm sau viền một hai khung hình).
-const MASK_INTERVAL: f64 = 1.0 / 30.0;
 /// Thời gian nội dung cũ biến mất (giây).
-const OUTGOING_FADE: f64 = 0.14;
+const OUTGOING_FADE: f64 = 0.18;
 /// Con trỏ quay lại notch rất nhanh sau khi rời đi (trong lúc vẫn đang thu
 /// nhỏ) thì mở lại ngay lập tức.
 const REOPEN_S: f64 = 0.3;
@@ -225,7 +228,7 @@ pub(crate) fn office_defaults() -> Settings {
     // DXGI must sample only the desktop behind the bar. Otherwise Liquid falls back to Smoke.
     s.hide_in_capture = true;
     s.shape = NotchShape::Floating;
-    s.scale = 1.15;
+    s.scale = notchneik_core::settings::SCALE_DEFAULT;
     s.default_page = DefaultPage::Dashboard;
     s.time_format = TimeFormat::H24;
     s.autostart = false;
@@ -661,6 +664,8 @@ pub struct App {
     /// Theo dõi toàn màn hình và cửa sổ nền trước (D93, D94); None nếu
     /// Tắt cả cảnh báo mở ứng dụng và ẩn khi toàn màn hình, hoặc khởi chạy thất bại.
     fullscreen_watch: Option<services::fullscreen::FullscreenWatcher>,
+    /// Cửa sổ đang dùng nằm dưới chỗ của notch đóng.
+    covering: bool,
     /// Một pha Pomodoro đã kết thúc lúc toàn màn hình: phát chuông và mở khi thoát (D93).
     pomodoro_pending: bool,
     /// Số lần đã kiểm tra lại toàn màn hình kể từ khi notch bị ẩn (D93).
@@ -840,6 +845,7 @@ impl App {
             glass_dark_ink: false,
             skin: None,
             fullscreen_watch: None,
+            covering: false,
             pomodoro_pending: false,
             fullscreen_rechecks: 0,
             charger: ChargerWatch::default(),
@@ -925,6 +931,7 @@ impl App {
             }
         }
         self.hover.set_open_delay(self.st.settings.hover.open_delay_s());
+        self.sync_dodge();
         self.try_add_tray();
         // `NamiBar.exe --settings` khi chưa có tiến trình khác: khởi chạy và mở Cài đặt
         // (nếu đã có tiến trình khác, lệnh sẽ gửi sang đó; D141).

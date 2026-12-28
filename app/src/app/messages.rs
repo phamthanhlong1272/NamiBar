@@ -87,6 +87,9 @@ impl App {
                         // Quay lại notch ngay khi nó vẫn đang đóng lại.
                         self.expand();
                     } else {
+                        let wait = self.st.settings.hover.open_delay_s();
+                        let extra = if self.st.slim { SLIM_OPEN_EXTRA_S } else { 0.0 };
+                        self.hover.set_open_delay(wait.map(|s| s + extra));
                         self.hover.pointer_inside(now);
                         self.sync_hover_timer();
                     }
@@ -206,6 +209,7 @@ impl App {
             WM_LBUTTONUP => {
                 if self.drag_island.is_some() {
                     self.move_bar();
+                    self.snap_to_side();
                     self.drag_island = None;
                     self.release_mouse();
                     self.save_settings();
@@ -925,6 +929,7 @@ impl App {
                 }
                 self.try_add_tray();
             }
+            TIMER_DODGE => self.check_covering(),
             TIMER_TRIM => {
                 unsafe {
                     let _ = KillTimer(self.hwnd, TIMER_TRIM);
@@ -1288,6 +1293,7 @@ impl App {
             }
             AppEvent::Fullscreen(on) => {
                 self.follow_screen();
+                self.check_covering();
                 if !self.st.settings.hide_fullscreen {
                     return;
                 }
@@ -1301,6 +1307,7 @@ impl App {
             AppEvent::TaskbarRoom(room) => self.strip_room(room),
             AppEvent::Foreground => {
                 self.follow_screen();
+                self.check_covering();
                 if !self.fullscreen {
                     self.strip_changed_around();
                     self.raise();

@@ -79,7 +79,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     ui.c.text(
         &subtitle,
         Rect::new(left_x, body.y + 108.0, 190.0, 16.0),
-        &TextStyle::new(10.5).color(palette::TEXT_DIM),
+        &TextStyle::new(11.0).color(palette::TEXT_DIM),
     );
 
     // Khối phải: Tạm dừng/Tiếp tục, Dừng & lưu, và Hủy bản quay.

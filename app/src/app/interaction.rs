@@ -280,6 +280,7 @@ impl App {
         self.show_next_alert();
         self.schedule_rest();
         self.follow_screen();
+        self.check_covering();
         self.request_frame();
     }
 
@@ -634,12 +635,12 @@ impl App {
         let dock = (self.expanded && !self.planner_open)
             .then_some(self.st.ui.header.dock_hit)
             .flatten();
-        hit_mask_for(&self.island, self.cx, dock)
+        hit_mask_for(&self.island, self.cx, dock.or_else(|| self.edge_bridge()))
     }
 
     /// Kiểm tra `p` (nơi cửa sổ vừa bắt chuột) đã nằm ngoài notch chưa. Renderer
     /// GPU: mặt nạ vô hình đi chậm hơn đường viền đang chuyển động tối đa
-    /// [`MASK_INTERVAL`], nên con trỏ nằm trên phần mà notch vừa rời khỏi sẽ
+    /// tới lúc nó dừng, nên con trỏ nằm trên phần mà notch vừa rời khỏi sẽ
     /// không tính là hover.
     pub(super) fn over_stale_mask(&self, p: Point) -> bool {
         if self.input.down || !self.gfx.needs_hit_mask() || self.island.settled() {

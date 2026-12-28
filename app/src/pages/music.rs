@@ -304,7 +304,7 @@ fn draw_recognize_strip(ui: &mut Ui, rec: &RecognizeState, now: f64, r: Rect, cm
             ui.c.text(
                 &label,
                 Rect::new(r.x + 20.0, r.y, (r.w - 40.0).max(20.0), r.h),
-                &TextStyle::new(10.5).weight(Weight::Semibold).color(palette::AURORA_CYAN),
+                &TextStyle::new(11.0).weight(Weight::Semibold).color(palette::AURORA_CYAN),
             );
             ui.request_live_fps(10.0);
         }
@@ -318,7 +318,7 @@ fn draw_recognize_strip(ui: &mut Ui, rec: &RecognizeState, now: f64, r: Rect, cm
             ui.c.text(
                 &summary,
                 Rect::new(r.x + 8.0, r.y, (r.w - 12.0 - actions_w).max(20.0), r.h),
-                &TextStyle::new(10.5).weight(Weight::Semibold).color(palette::TEXT),
+                &TextStyle::new(11.0).weight(Weight::Semibold).color(palette::TEXT),
             );
             let mut ax = r.right() - 20.0;
             let ay = r.center().y - 9.0;
@@ -367,7 +367,7 @@ fn draw_recognize_strip(ui: &mut Ui, rec: &RecognizeState, now: f64, r: Rect, cm
             ui.c.text(
                 &NO_MATCH,
                 Rect::new(r.x + 8.0, r.y, (r.w - 50.0).max(20.0), r.h),
-                &TextStyle::new(10.5).color(palette::TEXT_DIM),
+                &TextStyle::new(11.0).color(palette::TEXT_DIM),
             );
             let ay = r.center().y - 9.0;
             if ui
@@ -399,7 +399,7 @@ fn draw_recognize_strip(ui: &mut Ui, rec: &RecognizeState, now: f64, r: Rect, cm
             ui.c.text(
                 msg,
                 Rect::new(r.x + 8.0, r.y, (r.w - 50.0).max(20.0), r.h),
-                &TextStyle::new(10.0).color(palette::RED),
+                &TextStyle::new(10.5).color(palette::RED),
             );
             let ay = r.center().y - 9.0;
             if ui

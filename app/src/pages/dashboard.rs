@@ -266,14 +266,14 @@ fn draw_weather(ui: &mut Ui, st: &mut AppState, r: Rect, slot: usize) {
         ui.c.text(
             &hl,
             Rect::new(r.x + 68.0, r.y + 20.0, (r.w - 68.0).max(20.0), 14.0),
-            &TextStyle::new(10.0).color(palette::TEXT_DIM).tabular(),
+            &TextStyle::new(10.5).color(palette::TEXT_DIM).tabular(),
         );
     }
     let city = if w.city.is_empty() { "—" } else { &w.city };
     ui.c.text(
         city,
         Rect::new(r.x, r.y + 38.0, r.w - 22.0, 14.0),
-        &TextStyle::new(10.5).color(palette::TEXT_DIM),
+        &TextStyle::new(11.0).color(palette::TEXT_DIM),
     );
     let refresh_r = Rect::new(r.right() - 18.0, r.y + 35.0, 18.0, 18.0);
     if ui
@@ -292,7 +292,7 @@ fn draw_weather(ui: &mut Ui, st: &mut AppState, r: Rect, slot: usize) {
 
 fn draw_bar_row(ui: &mut Ui, label: &str, pct: f32, val: &str, row_r: Rect, col: Color) {
     let (x, y, w) = (row_r.x, row_r.y, row_r.w);
-    ui.c.text(label, Rect::new(x, y, 30.0, 12.0), &TextStyle::new(10.5).color(palette::TEXT_DIM));
+    ui.c.text(label, Rect::new(x, y, 30.0, 12.0), &TextStyle::new(11.0).color(palette::TEXT_DIM));
     let bar = Rect::new(x + 32.0, y + 3.5, (w - 78.0).max(30.0), 4.5);
     ui.c.fill_rrect(bar, 2.2, palette::TRACK);
     let fill_w = bar.w * (pct / 100.0).clamp(0.0, 1.0);
@@ -302,7 +302,7 @@ fn draw_bar_row(ui: &mut Ui, label: &str, pct: f32, val: &str, row_r: Rect, col:
     ui.c.text(
         val,
         Rect::new(x + w - 44.0, y, 44.0, 12.0),
-        &TextStyle::new(10.5).weight(Weight::Semibold).right().tabular().color(palette::TEXT),
+        &TextStyle::new(11.0).weight(Weight::Semibold).right().tabular().color(palette::TEXT),
     );
 }
 
@@ -339,7 +339,7 @@ fn draw_telemetry(ui: &mut Ui, st: &AppState, r: Rect) {
     ui.c.text(
         &net,
         Rect::new(r.x, net_y, r.w, 13.0),
-        &TextStyle::new(10.5).color(palette::TEXT_DIM).tabular(),
+        &TextStyle::new(11.0).color(palette::TEXT_DIM).tabular(),
     );
 }
 
@@ -357,7 +357,7 @@ fn draw_pomodoro(ui: &mut Ui, st: &mut AppState, r: Rect) {
     ui.c.text(
         label,
         Rect::new(r.x + 48.0, r.y + 28.0, r.w - 82.0, 14.0),
-        &TextStyle::new(10.5).color(palette::TEXT_DIM),
+        &TextStyle::new(11.0).color(palette::TEXT_DIM),
     );
     let btn = Rect::new(r.right() - 28.0, r.y + 12.0, 26.0, 26.0);
     let ico = if st.pomodoro.is_running() { Icon::Pause } else { Icon::Play };
@@ -418,7 +418,7 @@ fn draw_calendar(ui: &mut Ui, st: &mut AppState, r: Rect, slot: usize) {
     ui.c.text(
         &tasks,
         Rect::new(r.x, tasks_y, r.w, 13.0),
-        &TextStyle::new(10.0).color(palette::TEXT_DIM),
+        &TextStyle::new(10.5).color(palette::TEXT_DIM),
     );
     if resp.clicked {
         st.cmds.push(Command::OpenPlanner(None));
@@ -440,7 +440,7 @@ fn draw_devices(ui: &mut Ui, st: &AppState, r: Rect) {
     }
     let list = st.devices.visible(&st.settings.devices.hidden);
     if list.is_empty() && !st.power.has_battery {
-        ui.c.text(&NO_DEVICES, r, &TextStyle::new(10.5).color(palette::TEXT_DIM).center());
+        ui.c.text(&NO_DEVICES, r, &TextStyle::new(11.0).color(palette::TEXT_DIM).center());
         return;
     }
     for d in list.into_iter().take(2) {

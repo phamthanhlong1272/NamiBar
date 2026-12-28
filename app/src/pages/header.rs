@@ -151,11 +151,20 @@ impl Default for HeaderUi {
 impl HeaderUi {
     /// Đặt lại thanh chọn tab về trạng thái ẩn khi đóng notch.
     pub fn reset(&mut self) {
+        self.last_t = 0.0;
         self.reveal.snap(0.0);
         self.dock_hit = None;
         for s in &mut self.tab_w {
             s.snap(TAB_ICON_W);
         }
+    }
+}
+
+impl HeaderUi {
+    /// Đưa thanh tab về dáng đang hiện đầy đủ, để vẽ nó mờ dần khi notch đóng.
+    pub fn show_leaving(&mut self, page: PageKind) {
+        self.reveal.snap(1.0);
+        self.tab_w[page.index()].snap(ACTIVE_MAX_W);
     }
 }
 

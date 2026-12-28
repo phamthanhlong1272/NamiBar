@@ -444,6 +444,8 @@ pub struct AppState {
     pub landrop: Option<LanDropUi>,
     /// Trạng thái giữ tên bài và crossfade mượt trên notch đóng.
     pub closed_title: ClosedTitleState,
+    /// Notch đóng đang thu thành vạch nhỏ ở mép (Tối giản, hoặc đang né cửa sổ).
+    pub slim: bool,
     /// Tiến trình tải gói mô hình OCR đang chạy (dùng chung cho Cài đặt và CaptureWindow).
     pub ocr_download: Option<crate::services::ocr::OcrDownloadProgress>,
     /// Trạng thái tiến trình phụ chụp màn hình quyền Admin.
@@ -567,6 +569,7 @@ impl AppState {
             update: Default::default(),
             landrop: None,
             closed_title: ClosedTitleState::default(),
+            slim: false,
             ocr_download: None,
             capture_helper_state: crate::services::capture_helper::CaptureHelperState::Off,
             weather: None,

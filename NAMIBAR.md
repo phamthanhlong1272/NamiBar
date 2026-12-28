@@ -1,4 +1,4 @@
-# NamiBar 0.4.0 cho Windows x64
+# NamiBar 0.4.1 cho Windows x64
 
 Mở **NamiBar.exe**, rồi đưa chuột lên thanh nổi. Hồ sơ mới đặt thanh ở giữa cạnh trên. Nút ghim bên phải giữ bảng mở trong lúc bạn làm việc. Bấm biểu tượng lưới trên thanh điều hướng để về **Trang chủ**.
 
@@ -154,7 +154,7 @@ Mã thoát: 0 đã gửi hoặc đã chọn nút, 1 bấm vào thông báo hoặ
 ## Cài đặt nên biết
 
 - **Chung** cho phép chọn trang mặc định, sắp xếp hoặc tắt từng trang. Tên của Trang chủ trong danh sách cài đặt là **Tổng quan**.
-- **Giao diện** cho phép đổi vị trí, kích cỡ và hiệu ứng. Hồ sơ mới dùng kính lỏng và thanh nổi. Tỷ lệ mặc định là 150% khi cạnh dài của màn hình từ 3.600 pixel, các màn hình còn lại dùng 115%. Để khúc xạ nền, ứng dụng lấy mẫu vùng màn hình sau thanh ngay trên máy và yêu cầu Windows ẩn thanh khi chụp hoặc chia sẻ màn hình. Nếu tắt **Khi chụp và chia sẻ màn hình** hoặc phần cứng không hỗ trợ, ứng dụng dùng nền kính khói. Cách hiển thị khi chia sẻ còn phụ thuộc ứng dụng họp.
+- **Giao diện** cho phép đổi vị trí, kích cỡ và hiệu ứng. Hồ sơ mới dùng kính lỏng và thanh nổi. Tỷ lệ mặc định là 150% khi cạnh dài của màn hình từ 3.600 pixel, các màn hình còn lại dùng 110%. Để khúc xạ nền, ứng dụng lấy mẫu vùng màn hình sau thanh ngay trên máy và yêu cầu Windows ẩn thanh khi chụp hoặc chia sẻ màn hình. Nếu tắt **Khi chụp và chia sẻ màn hình** hoặc phần cứng không hỗ trợ, ứng dụng dùng nền kính khói. Cách hiển thị khi chia sẻ còn phụ thuộc ứng dụng họp.
 - **Thông báo và HUD** có công tắc **Báo sao chép, ẩn nội dung**. Khi thanh đóng, thông báo chỉ cho biết vừa chép văn bản hay hình ảnh. Ứng dụng tôn trọng cờ loại trừ của clipboard. Cần tránh sao chép bí mật từ ứng dụng không đặt cờ này.
 - **Quay/Chụp màn hình** hiển thị hai phím đang dùng. Khi tạo hồ sơ mới, NamiBar thử Ctrl+Alt+A để chụp ẩn thanh và Ctrl+Alt+S để chụp kèm thanh. Nếu bị chiếm, ứng dụng thử thêm Shift. Nếu cả hai lựa chọn cho một thao tác đều bận, phím đó để trống. Nút chụp trên Trang chủ vẫn dùng được.
 - **OCR trên máy mới** cần tải gói Việt / Anh / Latin trong Quay/Chụp màn hình. Gói này được lưu riêng trong hồ sơ người dùng. Sau khi tải, OCR xử lý ảnh cục bộ.
