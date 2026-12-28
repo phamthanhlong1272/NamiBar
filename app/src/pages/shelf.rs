@@ -381,14 +381,17 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         left = qr_r.x;
     }
     let label_r = Rect::new(row.x, row.y, (left - PILL_GAP - row.x).max(0.0), row.h);
+    let chosen = st.ui.shelf.selection.ids().len();
     let (label, color) = match hovered {
+        // Các nút chiếm gần hết hàng: chỉ còn chỗ cho con số.
+        _ if sel_on && chosen > 0 => (chosen.to_string(), ACCENT),
         Some(i) => {
             let item = &st.store.shelf.items[i];
             let m = meta(item, info(st, item));
             let name = path_name(&item.path);
             (if m.is_empty() { name } else { format!("{name} · {m}") }, palette::TEXT)
         }
-        None if sel_on => (selected_label(st.ui.shelf.selection.ids().len()), ACCENT),
+        None if sel_on => (selected_label(0), ACCENT),
         None if n == 1 => (ONE_ITEM.to_string(), palette::TEXT_DIM),
         None => (format!("{n} {ITEMS}"), palette::TEXT_DIM),
     };
