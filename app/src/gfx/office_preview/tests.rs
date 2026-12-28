@@ -1042,6 +1042,39 @@ fn side_pill_preview() {
     export(&gfx, "side");
 }
 
+/// The small bar on the other screens, in each of its shapes.
+#[test]
+fn twin_preview() {
+    use crate::twin::{draw, Face};
+    use notchneik_core::settings::{NotchAnchor, Style};
+    let mut st = fixture();
+    let lying = crate::island::Geom::new(crate::activities::CLOSED_W, 30.0, 15.0);
+    for (name, anchor, slim, geom) in [
+        ("twin-top", NotchAnchor::TopCenter, false, lying),
+        ("twin-side", NotchAnchor::MiddleRight, false, crate::activities::SIDE_PILL),
+        ("twin-slim", NotchAnchor::MiddleRight, true, crate::activities::SIDE_SLIM),
+    ] {
+        st.settings.anchor = anchor;
+        let mut gfx = Gfx::software(96.0, HWND::default()).unwrap();
+        let face = Face {
+            time: "09:41".into(),
+            slim,
+            upright: anchor.column() != 1,
+            floating: true,
+            geom,
+            at: (100, 50),
+            dpi: 288.0,
+            style: Style::Smoke,
+        };
+        assert_eq!(
+            draw(&mut gfx, &face, &look::SMOKE, &mut st).unwrap(),
+            (97, 47),
+            "room for the border"
+        );
+        export(&gfx, name);
+    }
+}
+
 fn click(st: &mut AppState, input: &mut Input, id: crate::ui::WidgetId) {
     let hits = render(st, input, false, 1, "");
     let hit = hits.iter().find(|h| h.id == id).expect("the button is there");

@@ -374,7 +374,7 @@ fn display_and_position(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
     }
 
     // Một thẻ Bento gọn duy nhất cho các thiết lập màn hình & vị trí.
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 6]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 7]);
     let mut main = s.monitor == MonitorChoice::Primary;
     switch_row(
         ui,
@@ -421,6 +421,20 @@ fn display_and_position(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
         ui,
         ctl,
         rows[2],
+        "set.monitor.all",
+        Some((Icon::Monitor, palette::AURORA_VIOLET)),
+        t!("Show on every screen", "Hiện trên mọi màn hình"),
+        Some(t!(
+            "A small bar with the time on each screen; point at one and the bar opens there",
+            "Màn hình nào cũng có thanh nhỏ kèm giờ; đưa chuột vào là thanh mở ngay tại đó"
+        )),
+        &mut s.all_screens,
+    );
+
+    switch_row(
+        ui,
+        ctl,
+        rows[3],
         "set.dodge",
         Some((Icon::Minus, palette::AURORA_CYAN)),
         t!("Move out of the way", "Tự né cửa sổ đang dùng"),
@@ -434,7 +448,7 @@ fn display_and_position(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
     let pct = notchneik_core::i18n::percent((s.scale * 100.0).round() as u32);
     let scale_slot = row(
         ui,
-        rows[3],
+        rows[4],
         Some((Icon::Sliders, palette::AURORA_VIOLET)),
         t!("Notch size", "Kích thước notch"),
         Some(&pct),
@@ -447,7 +461,7 @@ fn display_and_position(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
 
     let pos_slot = row(
         ui,
-        rows[4],
+        rows[5],
         Some((Icon::Grid, palette::AURORA_CYAN)),
         t!("Anchor edge", "Vị trí neo"),
         Some(t!(
@@ -471,7 +485,7 @@ fn display_and_position(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
     let off_sub = format!("X: {} dp · Y: {} dp", s.offset_x, s.offset_y);
     let reset_slot = row(
         ui,
-        rows[5],
+        rows[6],
         Some((Icon::Reset, palette::AURORA_INDIGO)),
         t!("Reset drag offset", "Đặt lại vị trí kéo thả"),
         Some(&off_sub),

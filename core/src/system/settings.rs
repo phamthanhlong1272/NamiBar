@@ -876,6 +876,8 @@ pub struct Settings {
     /// Notch tự chuyển sang màn hình có cửa sổ đang dùng; `monitor` là nơi bắt đầu.
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub follow_screen: bool,
+    /// Màn hình nào cũng có thanh nhỏ; thanh thật nhảy tới màn hình được chỉ vào.
+    pub all_screens: bool,
     /// Notch đóng thu thành vạch nhỏ ở mép khi nằm trên cửa sổ đang dùng.
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub dodge: bool,
@@ -1037,6 +1039,7 @@ impl Default for Settings {
             minimal: false,
             scale: SCALE_DEFAULT,
             follow_screen: false,
+            all_screens: false,
             dodge: true,
             hide_fullscreen: true,
             hide_in_capture: false,

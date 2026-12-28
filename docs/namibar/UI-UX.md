@@ -1,4 +1,4 @@
-# NamiBar 0.4.1 · Kiểm tra giao diện văn phòng
+# NamiBar 0.5.0 · Kiểm tra giao diện văn phòng
 
 ## 1. Khi người dùng chỉ có vài giây
 
@@ -58,6 +58,7 @@ Cùng một đoạn nhiều dòng có thể cần giữ nguyên hàng cột, ho�
 - Mở ra: chiều ngang đi trước, nảy rất nhẹ. Thu lại: mọi chiều chung một nhịp, không nảy; bảng và hàng tab cùng mờ dần. Vùng nhận chuột không gửi lại theo từng khung hình lúc đang chuyển động.
 - Cỡ mặc định là 110%, nên chữ phụ 11 hiện ở khoảng 12. Bản cũ để nguyên 100% hoặc 115% mặc định được đổi một lần; cỡ người dùng tự chọn khác 100% thì giữ nguyên. Chỉnh từng bước 5% ở Thiết lập nhanh.
 - Kéo thanh qua cạnh màn hình thì thanh sang màn hình đó, nhận độ phóng to của nó và giữ nguyên điểm đang nắm. Lựa chọn màn hình được lưu lại.
+- Tùy chọn "Hiện trên mọi màn hình" (mặc định tắt): các màn hình khác có thanh nhỏ kèm giờ. Chỉ vào thanh nào thì thanh thật chuyển tới đó rồi mở. Chỉ có một thanh thật nên dịch vụ nền không bị nhân đôi. Ý tưởng tham khảo từ [Pilune](https://github.com/JunnDung/pilune), mã tự viết.
 - Tùy chọn "Theo màn hình đang dùng" (mặc định tắt) chuyển thanh theo cửa sổ đang làm việc khi thanh đang đóng. Thanh không chen vào màn hình có ứng dụng toàn màn hình. Tự kéo thanh sang màn hình khác sẽ tắt tùy chọn này.
 
 ## 5. Ghi chú theo phiên

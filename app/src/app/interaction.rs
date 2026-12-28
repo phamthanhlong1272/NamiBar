@@ -573,7 +573,8 @@ impl App {
     pub(super) fn refresh_monitor(&mut self) {
         // Đang đi theo màn hình đang dùng hoặc đang kéo: ở nguyên màn hình hiện
         // tại nếu nó còn được cắm.
-        let stay = self.st.settings.follow_screen || self.drag_island.is_some();
+        let busy = self.st.settings.all_screens && (self.expanded || self.hovering);
+        let stay = self.st.settings.follow_screen || busy || self.drag_island.is_some();
         let here = HMONITOR(self.monitor.handle as *mut core::ffi::c_void);
         let m = stay
             .then(|| window::monitor_info(here))
@@ -609,6 +610,7 @@ impl App {
             self.set_dpi(m.dpi);
             self.layout_surface();
         }
+        self.refresh_twins();
         // Tần số quét cũng có thể đã thay đổi (60 <-> 144 Hz).
         self.clock.set_monitor(m.handle);
         self.request_frame();

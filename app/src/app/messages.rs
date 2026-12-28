@@ -611,6 +611,9 @@ impl App {
             }
             WM_DISPLAYCHANGE | WM_SETTINGCHANGE => {
                 self.refresh_monitor();
+                if msg == WM_DISPLAYCHANGE {
+                    self.recheck_displays();
+                }
                 self.refresh_skin();
                 self.strip_changed_around();
                 None
@@ -758,6 +761,7 @@ impl App {
                 }
             }
             TIMER_MINUTE => {
+                self.sync_twins();
                 self.strip_changed_around();
                 self.check_quick_timer();
                 self.schedule_minute_timer();
@@ -930,6 +934,13 @@ impl App {
                 self.try_add_tray();
             }
             TIMER_DODGE => self.check_covering(),
+            TIMER_DISPLAY => {
+                unsafe {
+                    let _ = KillTimer(self.hwnd, TIMER_DISPLAY);
+                }
+                self.refresh_monitor();
+                self.strip_changed_around();
+            }
             TIMER_TRIM => {
                 unsafe {
                     let _ = KillTimer(self.hwnd, TIMER_TRIM);
@@ -1308,6 +1319,7 @@ impl App {
             AppEvent::Foreground => {
                 self.follow_screen();
                 self.check_covering();
+                self.raise_twins();
                 if !self.fullscreen {
                     self.strip_changed_around();
                     self.raise();
@@ -1339,6 +1351,7 @@ impl App {
             }
             AppEvent::SimAskAutostart => self.offer_system(PeekKind::AskAutostart),
             AppEvent::Resumed => {
+                self.recheck_displays();
                 self.sync_quick_timer();
                 self.resumed_at = Some(clock::mono());
                 // Khi vừa thức dậy, quét lại pin một lượt (spec thiết bị, 5.3).

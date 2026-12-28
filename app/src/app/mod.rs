@@ -134,6 +134,9 @@ const TIMER_QUEUE: usize = 32;
 /// Xem cửa sổ đang dùng có nằm dưới notch không: phóng to bằng nút không phát sự
 /// kiện rẻ nào, còn hook vị trí thì đánh thức app theo từng cú chuột.
 const TIMER_DODGE: usize = 33;
+/// Màn hình báo thay đổi trước khi vị trí của chúng ổn định: xem lại một lần nữa.
+const TIMER_DISPLAY: usize = 34;
+const DISPLAY_SETTLE_MS: u32 = 1500;
 const DODGE_MS: u32 = 900;
 /// Chạm vào vạch nhỏ thì thanh hiện ra trước, giữ thêm ngần này mới mở bảng.
 const SLIM_OPEN_EXTRA_S: f64 = 0.35;
@@ -642,6 +645,8 @@ pub struct App {
     tray: Option<Tray>,
     /// Dải thông tin trên taskbar, khi đang bật.
     strip: Option<strip::StripState>,
+    /// Thanh nhỏ trên các màn hình khác (`all_screens`).
+    twins: Vec<crate::twin::Twin>,
     tray_retries: u32,
     taskbar_created_msg: u32,
     /// Lần khởi chạy đầu tiên với tệp cài đặt này: khóa Run được đặt theo đúng cấu hình.
@@ -838,6 +843,7 @@ impl App {
             left_at: f64::NEG_INFINITY,
             tray: None,
             strip: None,
+            twins: Vec::new(),
             tray_retries: 0,
             taskbar_created_msg,
             first_run,
@@ -937,6 +943,7 @@ impl App {
             }
         }
         self.hover.set_open_delay(self.st.settings.hover.open_delay_s());
+        self.refresh_twins();
         self.sync_dodge();
         self.try_add_tray();
         // `NamiBar.exe --settings` khi chưa có tiến trình khác: khởi chạy và mở Cài đặt
@@ -1308,5 +1315,6 @@ mod strip;
 #[cfg(test)]
 mod tests;
 mod tools;
+mod twins;
 
 use helpers::*;

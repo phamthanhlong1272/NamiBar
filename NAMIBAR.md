@@ -1,4 +1,4 @@
-# NamiBar 0.4.1 cho Windows x64
+# NamiBar 0.5.0 cho Windows x64
 
 Mở **NamiBar.exe**, rồi đưa chuột lên thanh nổi. Hồ sơ mới đặt thanh ở giữa cạnh trên. Nút ghim bên phải giữ bảng mở trong lúc bạn làm việc. Bấm biểu tượng lưới trên thanh điều hướng để về **Trang chủ**.
 

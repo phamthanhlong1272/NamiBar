@@ -837,6 +837,25 @@ fn draw_side_pill(ui: &mut Ui, st: &AppState, body: Rect) {
     }
 }
 
+/// The copy of the closed bar on the other screens: the time, or the handle.
+pub fn draw_twin(ui: &mut Ui, st: &AppState, body: Rect, face: &crate::twin::Face) {
+    if face.slim {
+        draw_grip(ui, st, body, 1.0);
+        return;
+    }
+    let emblem = |ui: &mut Ui, at: Point| crate::settings_window::draw_brand_emblem(ui, Rect::from_center(at, 17.0, 17.0));
+    if face.upright {
+        emblem(ui, side_art_center(body));
+        let (hour, minute) = side_clock(&face.time);
+        draw_side_digits(ui, body, hour, minute);
+        let foot = Point::new(body.center().x, body.bottom() - 14.0);
+        ui.c.fill_rrect(Rect::from_center(foot, 14.0, 2.5), 1.25, Color::white(0.28));
+        return;
+    }
+    ui.c.text(&face.time, body, &closed_style());
+    emblem(ui, Point::new(body.right() - 19.0, body.center().y));
+}
+
 /// Hour and minute of a formatted time ("16:05", "4:05 PM").
 fn side_clock(time: &str) -> (&str, &str) {
     let (hour, rest) = time.split_once(':').unwrap_or((time, ""));

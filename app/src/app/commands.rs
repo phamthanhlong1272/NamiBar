@@ -184,6 +184,10 @@ impl App {
         if !old.follow_screen && new.follow_screen {
             self.follow_screen();
         }
+        if old.all_screens != new.all_screens || old.hide_in_capture != new.hide_in_capture {
+            self.twins.clear();
+            self.refresh_twins();
+        }
         self.sync_dodge();
         if e.scale_changed {
             self.set_dpi(self.monitor.dpi);

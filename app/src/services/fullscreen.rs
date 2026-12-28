@@ -637,6 +637,27 @@ pub fn front_window() -> Front {
     }
 }
 
+/// Ứng dụng toàn màn hình `hwnd` vẫn đang phủ `mon`.
+pub fn fills(hwnd: HWND, mon: &RECT) -> bool {
+    let mut r = RECT::default();
+    let mut pid = 0;
+    unsafe {
+        if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() || GetWindowRect(hwnd, &mut r).is_err() {
+            return false;
+        }
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        contains(&r, mon) && pid != GetCurrentProcessId() && !is_ordinary_window(hwnd) && !is_cloaked(hwnd)
+    }
+}
+
+/// Cửa sổ đang dùng, nếu nó phủ kín `mon`.
+pub fn front_filling(mon: &RECT) -> Option<HWND> {
+    let hwnd = unsafe { GetForegroundWindow() };
+    let class = class_name(hwnd);
+    let shell = SHELL_CLASSES.contains(&class.as_str()) || matches!(class.as_str(), "Progman" | "WorkerW");
+    (!hwnd.is_invalid() && !shell && fills(hwnd, mon)).then_some(hwnd)
+}
+
 /// Màn hình có cửa sổ người dùng đang làm việc. Bỏ qua cửa sổ của ta, của shell
 /// và cửa sổ che kín màn hình (game, trình chiếu): notch không chen vào đó.
 pub fn monitor_in_use() -> Option<HMONITOR> {

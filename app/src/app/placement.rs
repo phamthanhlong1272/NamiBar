@@ -316,7 +316,7 @@ impl App {
     /// Start or stop looking at what is under the closed bar.
     pub(super) fn sync_dodge(&mut self) {
         unsafe {
-            if self.st.settings.dodge {
+            if self.st.settings.dodge || self.st.settings.all_screens {
                 SetTimer(self.hwnd, TIMER_DODGE, DODGE_MS, None);
             } else {
                 let _ = KillTimer(self.hwnd, TIMER_DODGE);
@@ -327,6 +327,7 @@ impl App {
 
     pub(super) fn check_covering(&mut self) {
         use services::fullscreen::Front;
+        self.sync_twins();
         if self.expanded || self.fullscreen || self.drag_island.is_some() {
             return;
         }
@@ -348,15 +349,7 @@ impl App {
         let g = geom_for_mode(&Mode::Closed, &self.st, false);
         let gap = top_gap_for(&Mode::Closed, &self.st);
         self.st.slim = slim;
-        let r = self.free_place(g, gap);
-        let s = self.gfx.scale();
-        let (x, y) = (self.monitor.work.left as f32, self.monitor.top() as f32);
-        RECT {
-            left: (x + r.x * s) as i32,
-            top: (y + r.y * s) as i32,
-            right: (x + r.right() * s) as i32,
-            bottom: (y + r.bottom() * s) as i32,
-        }
+        on_screen_px(&self.st.settings, &self.monitor, self.gfx.scale(), g, gap)
     }
 
     /// Dragged onto another screen: the bar takes that screen's scaling and stays there.
@@ -381,10 +374,24 @@ impl App {
     }
 }
 
+/// Place of an outline on the screen `m` (screen px), for the user's position settings.
+pub(super) fn on_screen_px(cfg: &Settings, m: &MonitorInfo, s: f32, g: Geom, gap: f32) -> RECT {
+    let (x, y) = (m.work.left as f32, m.top() as f32);
+    let area = Rect::new(0.0, 0.0, (m.work.right as f32 - x) / s, (m.work.bottom as f32 - y) / s);
+    let oy = if cfg.shape == NotchShape::Floating { cfg.offset_y } else { 0 };
+    let r = placed(area, g, cfg.anchor, Point::new(cfg.offset_x as f32, oy as f32), gap);
+    RECT {
+        left: (x + r.x * s).round() as i32,
+        top: (y + r.y * s).round() as i32,
+        right: (x + r.right() * s).round() as i32,
+        bottom: (y + r.bottom() * s).round() as i32,
+    }
+}
+
 /// Distance from the side (dp) within which a dropped bar goes all the way.
 const SNAP_REACH: i32 = 48;
 
-fn overlaps(a: RECT, b: RECT) -> bool {
+pub(super) fn overlaps(a: RECT, b: RECT) -> bool {
     a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 }
 
@@ -437,6 +444,24 @@ mod tests {
         assert_eq!(at(line, NotchAnchor::MiddleRight, 0.0).right(), 1600.0);
         assert!(at(bar, NotchAnchor::MiddleLeft, 8.0).x <= EDGE_BRIDGE);
         assert_eq!(at(Geom::new(460.0, 336.0, 32.0), NotchAnchor::MiddleLeft, 8.0).x, 12.0);
+    }
+
+    #[test]
+    fn each_screen_has_its_own_place_for_the_bar() {
+        let r = |left, top, right, bottom| RECT { left, top, right, bottom };
+        let second = MonitorInfo {
+            handle: 2,
+            rect: r(1920, 0, 4480, 1440),
+            work: r(1920, 0, 4480, 1380),
+            dpi: 144,
+        };
+        let mut cfg = Settings::default();
+        cfg.shape = NotchShape::Floating;
+        let bar = Geom::new(150.0, 30.0, 15.0);
+        assert_eq!(on_screen_px(&cfg, &second, 1.5, bar, 8.0), r(3088, 12, 3313, 57));
+        cfg.anchor = NotchAnchor::BottomRight;
+        let at = on_screen_px(&cfg, &second, 1.5, bar, 8.0);
+        assert_eq!((at.right, at.bottom), (4480 - 18, 1380 - 12));
     }
 
     #[test]
