@@ -1,8 +1,8 @@
-# NamiBar 0.5.1 · Bàn giao
+# NamiBar 0.6.0 · Bàn giao
 
 Cập nhật ngày 29/12/2026. Đọc [bàn giao kỹ thuật và kiểm thử Windows](CAP-NHAT-2026-12-29.md) trước khi tiếp tục. [Bảng đối chiếu Pilune](DOI-CHIEU-PILUNE.html) mở trực tiếp trên trình duyệt sau khi tải kho. [Hướng dẫn sử dụng](../../NAMIBAR.md) có các nút và tổ hợp phím.
 
-Bản nền là 0.5.1 tại `f6b47e4`. PR #12 bổ sung tài liệu đã gộp tại `277b5b0`. Đợt sửa này giữ số 0.5.1 để phân biệt với một lần phát hành chính thức. Các mục bên dưới mô tả trạng thái bàn giao trước đợt sửa, trừ nơi ghi rõ cập nhật.
+Bản nền là 0.5.1 tại `f6b47e4`. PR #12 bổ sung tài liệu đã gộp tại `277b5b0`. [PR #13](https://github.com/phamthanhlong1272/NamiBar/pull/13) đã gộp tại `90af802`. Bản dựng đầu mang số 0.5.1. Bản 0.6.0 dùng cùng mã tính năng và có số phiên bản riêng trong giao diện, EXE và ZIP. Các mục bên dưới mô tả trạng thái bàn giao trước đợt sửa, trừ nơi ghi rõ cập nhật.
 
 ## Mục tiêu
 
@@ -15,6 +15,7 @@ Một thanh công cụ thay cho nhiều tiện ích rời, dành cho người l�
 | 0.3.0 | Sửa vị trí thanh và giảm việc chạy nền; bảng AI; Công cụ, dải trên taskbar, lệnh `NamiBar.exe notify`; ô tìm kiếm chung | 1 đến 5 |
 | 0.4.0 | Google Calendar (chỉ đọc); tai nghe Sony; đổi tên hàng loạt, dán lần lượt, gõ tắt, lấy mã màu, đổi video và âm thanh; chữ to hơn, nhiều màn hình | 6, 7, 8 |
 | 0.5.1 | Thanh tự né cửa sổ đang dùng, dựng dọc ở cạnh bên, thu gọn mượt hơn; hiện trên mọi màn hình; trả lời thông báo; xếp tệp có hoàn tác; chặn xao nhãng; hiện thanh trên ứng dụng toàn màn hình; Trang chủ gọn; hướng dẫn nối AI và lịch | 9, 10, 11 |
+| 0.6.0 | Sửa phản hồi bảng, thêm lịch sử ảnh và xuất PNG/JPEG, chủ đề taskbar, lọc cửa sổ, công cụ Dev, Hỏi AI và bảo vệ chữ ghim | [13](https://github.com/phamthanhlong1272/NamiBar/pull/13) |
 
 Cách dùng từng tính năng nằm trong [NAMIBAR.md](../../NAMIBAR.md), chi tiết giao diện trong [UI-UX.md](UI-UX.md). [AUDIT.md](AUDIT.md) là báo cáo của bản 0.2.1, chưa cập nhật cho các bản sau.
 

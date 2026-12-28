@@ -1,10 +1,10 @@
-# NamiBar 0.5.1 cho Windows x64
+# NamiBar 0.6.0 cho Windows x64
 
 Mở **NamiBar.exe**, rồi đưa chuột lên thanh nổi. Hồ sơ mới đặt thanh ở giữa cạnh trên. Nút ghim bên phải giữ bảng mở trong lúc bạn làm việc. Bấm biểu tượng lưới trên thanh điều hướng để về **Trang chủ**.
 
 ![Trang chủ với dữ liệu mẫu](docs/namibar/office.png)
 
-## Bản chỉnh sửa ngày 29/12/2026
+## Có gì mới trong 0.6.0
 
 - **Chụp màn hình**. Vào Thiết lập nhanh và bật **Hiện khi chụp và chia sẻ màn hình** nếu muốn người khác thấy thanh. Nút **Chụp ảnh** trong Bảng điều khiển vẫn chủ động ẩn thanh. Xem hai tổ hợp thực tế ở **Cài đặt → Quay/Chụp màn hình**. Bấm **A** để vẽ mũi tên, **N** để đánh số, **H** để tô sáng, **B** để làm mờ và **T** để thêm chữ. **Enter** sao chép, **Ctrl+S** lưu và **Esc** hủy.
 - **Bảng điều khiển → Ảnh chụp gần đây** xuất hiện sau khi chép, lưu hoặc đưa ảnh chụp lên kệ. Dùng hai mũi tên hoặc con lăn để xem lại. Bấm phần trăm để đổi giữa 100%, 75%, 50% và 25%, rồi chọn PNG hoặc JPEG. Giữ tối đa 20 ảnh trong RAM, với tổng dữ liệu PNG tối đa 48 MB. Ảnh lớn hơn giới hạn không được thêm. **Xóa danh sách** cần xác nhận trong ba giây, không đụng tệp đã lưu hoặc bộ nhớ tạm.

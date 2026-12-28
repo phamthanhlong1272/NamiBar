@@ -1,4 +1,6 @@
-# NamiBar 0.5.1 · Kiểm tra giao diện văn phòng
+# NamiBar 0.6.0 · Kiểm tra giao diện văn phòng
+
+Xem [các thay đổi về thao tác, chụp ảnh, chủ đề và công cụ](CAP-NHAT-2026-12-29.md) cùng ảnh kiểm thử Windows.
 
 ## 1. Khi người dùng chỉ có vài giây
 
