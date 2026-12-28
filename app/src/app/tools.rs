@@ -60,6 +60,20 @@ impl App {
                 shell::open_url(&url);
             }
             ToolCmd::RecordVoice(computer) => self.start_voice(computer),
+            ToolCmd::Rename => self.start_rename(),
+            ToolCmd::UndoRename => self.undo_rename(),
+            ToolCmd::PasteQueue(on) => self.set_paste_queue(on),
+            ToolCmd::SkipQueued => self.skip_queued(),
+            ToolCmd::Snippets(on) => {
+                self.st.store.snippets.on = on;
+                self.store_changed();
+                self.sync_typing();
+            }
+            ToolCmd::SnippetsChanged => {
+                self.store_changed();
+                self.sync_typing();
+            }
+            ToolCmd::PickColor => self.pick_color(),
             ToolCmd::KeepAwake(on) => {
                 if stay_awake(on) {
                     self.st.ui.tools.awake = on;

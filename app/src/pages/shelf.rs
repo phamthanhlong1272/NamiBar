@@ -24,6 +24,7 @@ const SELECTED: Text = Text::new("selected", "đã chọn");
 const SELECTED_ONE: Text = Text::new("selected", "đã chọn");
 const REMOVE: Text = Text::new("Remove", "Bỏ");
 const CONVERT: Text = Text::new("Convert", "Đổi tệp");
+const RENAME: Text = Text::new("Rename", "Đổi tên");
 const DONE: Text = Text::new("Done", "Xong");
 const FOLDER: Text = Text::new("Folder", "Thư mục");
 const MISSING: Text = Text::new("Missing", "Không thấy");
@@ -328,6 +329,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
             for (id, label, make) in [
                 ("shelf.convert", CONVERT.get(), ShelfCmd::Convert as fn(Vec<u64>) -> ShelfCmd),
                 ("shelf.zip", "ZIP", ShelfCmd::Zip),
+                ("shelf.rename", RENAME.get(), ShelfCmd::Rename),
             ] {
                 let r = pill_r(ui, left - PILL_GAP, label);
                 if ui

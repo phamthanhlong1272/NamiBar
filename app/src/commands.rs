@@ -112,6 +112,8 @@ pub enum ShelfCmd {
     Convert(Vec<u64>),
     /// Nén các thẻ này thành một tệp ZIP.
     Zip(Vec<u64>),
+    /// Mở bảng đổi tên cho các thẻ này.
+    Rename(Vec<u64>),
     /// Kéo các thẻ này ra ngoài (thao tác kéo thả OLE dạng modal, D85).
     DragOut(Vec<u64>),
     /// Bật/tắt máy chủ LAN Drop và mã QR ngay trong Shelf.
@@ -249,6 +251,20 @@ pub enum ToolCmd {
     RecordVoice(bool),
     /// Giữ máy và màn hình không tự tắt cho tới khi bấm lại hoặc thoát.
     KeepAwake(bool),
+    /// Đổi tên theo công thức đang nhập.
+    Rename,
+    /// Trả lại tên cũ của lượt đổi tên gần nhất.
+    UndoRename,
+    /// Bật hoặc tắt dán lần lượt.
+    PasteQueue(bool),
+    /// Bỏ mục sắp dán.
+    SkipQueued,
+    /// Bật hoặc tắt gõ tắt.
+    Snippets(bool),
+    /// Danh sách gõ tắt vừa thay đổi.
+    SnippetsChanged,
+    /// Lấy mã màu một điểm trên màn hình.
+    PickColor,
 }
 
 /// Các thao tác cho Ghi chú nhanh & Bookmarks.

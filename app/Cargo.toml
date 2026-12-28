@@ -48,6 +48,8 @@ features = [
     "System_Power",
     "Networking_Connectivity",
     "Media_Control",
+    "Media_MediaProperties",
+    "Media_Transcoding",
     "Storage_Streams",
     "Web_Http",
     "Web_Http_Filters",

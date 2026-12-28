@@ -26,9 +26,9 @@ use std::sync::Arc;
 
 /// Chiều cao của bảng (dp).
 pub const TOOLS_H: f32 = 312.0;
-const PAD: f32 = 16.0;
-const SIDE: f32 = PAGE_W - 2.0 * PAD;
-const TABS_Y: f32 = 46.0;
+pub(super) const PAD: f32 = 16.0;
+pub(super) const SIDE: f32 = PAGE_W - 2.0 * PAD;
+pub(super) const TABS_Y: f32 = 46.0;
 const BODY_Y: f32 = 88.0;
 const BODY_H: f32 = TOOLS_H - BODY_Y - 14.0;
 const NOTE_S: f64 = 2.5;
@@ -40,6 +40,7 @@ pub enum Tab {
     Calc,
     Text,
     Voice,
+    More,
 }
 
 /// Một lượt đổi tệp đang chạy.
@@ -86,6 +87,9 @@ pub struct ToolsUi {
     answers: Memo<SheetKey, Vec<Line>>,
     pub fetching: bool,
     fetch_failed: bool,
+    /// Đổi tên các mục trên Kệ; đang mở thì thay cả bảng.
+    pub rename: super::rename::RenameUi,
+    pub more: super::extras::MoreUi,
 }
 
 impl ToolsUi {
@@ -101,11 +105,15 @@ impl ToolsUi {
             self.done = None;
             self.none_fit = false;
         }
+        self.rename.leave();
+        self.more.leave();
     }
 
     pub fn close(&mut self) {
         self.unseen = false;
         self.open = false;
+        self.rename.leave();
+        self.more.leave();
     }
 
     pub fn begin(&mut self, to: To) -> u64 {
@@ -198,21 +206,21 @@ pub fn finished_text(o: &Outcome) -> (String, String) {
     (title, file_name(&o.made[0]))
 }
 
-fn file_name(path: &str) -> String {
+pub(super) fn file_name(path: &str) -> String {
     Path::new(path)
         .file_name()
         .map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned())
 }
 
-fn bold(size: f32) -> TextStyle {
+pub(super) fn bold(size: f32) -> TextStyle {
     TextStyle::new(size).weight(Weight::Semibold)
 }
 
-fn dim(size: f32) -> TextStyle {
+pub(super) fn dim(size: f32) -> TextStyle {
     TextStyle::new(size).color(palette::TEXT_DIM)
 }
 
-fn wrapped(size: f32) -> TextStyle {
+pub(super) fn wrapped(size: f32) -> TextStyle {
     TextStyle {
         wrap: true,
         vcenter: false,
@@ -220,7 +228,7 @@ fn wrapped(size: f32) -> TextStyle {
     }
 }
 
-fn sky(ui: &Ui) -> Color {
+pub(super) fn sky(ui: &Ui) -> Color {
     if ui.c.look().light {
         Color::hex(0x125DA6)
     } else {
@@ -228,7 +236,7 @@ fn sky(ui: &Ui) -> Color {
     }
 }
 
-fn mint(ui: &Ui) -> Color {
+pub(super) fn mint(ui: &Ui) -> Color {
     if ui.c.look().light {
         Color::hex(0x006D5A)
     } else {
@@ -237,19 +245,29 @@ fn mint(ui: &Ui) -> Color {
 }
 
 pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
+    if st.ui.tools.rename.open() {
+        super::rename::draw(ui, st, body);
+        return;
+    }
     let (blue, green) = (sky(ui), mint(ui));
     let x = body.x + PAD;
     let y = body.y + TABS_Y;
     let tabs = [
-        (Tab::Convert, "tools.tab.convert", t!("Convert", "Đổi tệp"), 72.0),
-        (Tab::Calc, "tools.tab.calc", t!("Calculate", "Sổ tính"), 72.0),
-        (Tab::Text, "tools.tab.text", t!("Text", "Sửa chữ"), 72.0),
-        (Tab::Voice, "tools.tab.voice", t!("Record", "Ghi âm"), 72.0),
+        (Tab::Convert, "tools.tab.convert", t!("Convert", "Đổi tệp")),
+        (Tab::Calc, "tools.tab.calc", t!("Calculate", "Sổ tính")),
+        (Tab::Text, "tools.tab.text", t!("Text", "Sửa chữ")),
+        (Tab::Voice, "tools.tab.voice", t!("Record", "Ghi âm")),
+        (Tab::More, "tools.tab.more", t!("More", "Thêm")),
     ];
     let mut at = x;
-    for (tab, id, title, w) in tabs {
+    let w = (SIDE - 20.0) / 5.0;
+    // Có gì đang bật ở trang Thêm thì nhìn từ trang nào cũng thấy.
+    let busy = st.ui.tools.awake || st.paste_queue.on();
+    for (tab, id, title) in tabs {
         let style = if st.ui.tools.tab == tab {
             PillStyle::Primary(blue)
+        } else if tab == Tab::More && busy {
+            PillStyle::Primary(green)
         } else {
             PillStyle::Utility
         };
@@ -260,25 +278,6 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
             st.ui.tools.paste_there = false;
         }
         at += w + 5.0;
-    }
-    let awake = st.ui.tools.awake;
-    let (label, style) = if awake {
-        (t!("Staying awake", "Máy đang thức"), PillStyle::Primary(green))
-    } else {
-        (t!("Keep awake", "Giữ máy thức"), PillStyle::Neutral)
-    };
-    let w = 118.0;
-    if ui
-        .pill(
-            wid("tools.awake"),
-            Rect::new(body.right() - PAD - w, y, w, 30.0),
-            label,
-            Some(Icon::Coffee),
-            style,
-        )
-        .clicked
-    {
-        st.cmd(Command::Tool(ToolCmd::KeepAwake(!awake)));
     }
     if st.ui.tools.copied.is_some_and(|c| c.1 <= ui.now) {
         st.ui.tools.copied = None;
@@ -292,10 +291,11 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         Tab::Calc => draw_calc(ui, st, r),
         Tab::Text => draw_text(ui, st, r),
         Tab::Voice => draw_voice(ui, st, r),
+        Tab::More => super::extras::draw(ui, st, r),
     }
 }
 
-fn card(ui: &mut Ui, r: Rect) {
+pub(super) fn card(ui: &mut Ui, r: Rect) {
     ui.c.fill_rrect(r, 14.0, Color::white(0.055));
     ui.c.stroke_rrect(r.inset(0.5, 0.5), 13.5, Color::white(0.10), 1.0);
 }
@@ -317,6 +317,8 @@ fn kind_icon(kind: Kind) -> Icon {
         Kind::Picture => Icon::Camera,
         Kind::Sheet => Icon::Grid,
         Kind::Slides => Icon::Monitor,
+        Kind::Video => Icon::Video,
+        Kind::Sound => Icon::Music,
         Kind::Document | Kind::Pdf | Kind::Any => Icon::File,
     }
 }
@@ -344,7 +346,10 @@ fn draw_pick(ui: &mut Ui, st: &mut AppState, r: Rect) {
     };
     ui.c.text(title, Rect::new(r.x + 12.0, r.y + 68.0, r.w - 24.0, 22.0), &bold(14.5).center());
     ui.c.text(
-        t!("Word, Excel, PowerPoint, PDF and pictures", "Word, Excel, PowerPoint, PDF và ảnh"),
+        t!(
+            "Office files, PDF, pictures, video and sound",
+            "Word, Excel, PowerPoint, PDF, ảnh, video, âm thanh"
+        ),
         Rect::new(r.x + 12.0, r.y + 91.0, r.w - 24.0, 20.0),
         &dim(12.5).center(),
     );
@@ -382,7 +387,7 @@ fn draw_pick(ui: &mut Ui, st: &mut AppState, r: Rect) {
 }
 
 /// Hàng đầu của thẻ: biểu tượng, tên và dòng phụ.
-fn heading(ui: &mut Ui, r: Rect, icon: Icon, tint: Color, title: &str, sub: &str) {
+pub(super) fn heading(ui: &mut Ui, r: Rect, icon: Icon, tint: Color, title: &str, sub: &str) {
     let art = Rect::new(r.x + 14.0, r.y + 14.0, 40.0, 40.0);
     ui.c.fill_rrect(art, 11.0, tint.with_alpha(0.16));
     ui.c.icon(icon, art.inset(10.0, 10.0), tint);
@@ -454,6 +459,11 @@ fn draw_offers(ui: &mut Ui, st: &mut AppState, r: Rect) {
     let hint = match p.kind {
         Kind::Picture if p.files.len() > 1 => t!("PDF joins the pictures into one file", "Chọn PDF sẽ ghép các ảnh thành một tệp"),
         Kind::Picture => t!("Smaller: for e-mail and chat", "Ảnh nhẹ: thu nhỏ để gửi mail, nhắn tin"),
+        Kind::Video => t!(
+            "Smaller: up to 720p, for e-mail and chat",
+            "Video nhẹ: tối đa 720p, để gửi mail, nhắn tin"
+        ),
+        Kind::Sound => t!("Smaller: enough for speech", "Âm thanh nhẹ: đủ rõ cho giọng nói"),
         Kind::Any => "",
         Kind::Pdf if p.office => t!("Scanned pages stay pictures in Word", "Trang quét từ giấy vẫn là ảnh khi sang Word"),
         Kind::Pdf => t!(

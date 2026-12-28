@@ -427,6 +427,8 @@ pub struct AppState {
     /// Ảnh thu nhỏ của Shelf theo đường dẫn: đường dẫn có mặt ngay từ khi yêu cầu,
     /// mang giá trị None trong lúc chờ hoặc nếu không có ảnh thu nhỏ (D84).
     pub shelf_thumbs: std::collections::HashMap<String, Option<Image>>,
+    /// Các mục chờ dán lần lượt; không bao giờ ghi ra đĩa.
+    pub paste_queue: notchneik_core::paste_queue::PasteQueue,
     /// Lịch sử clipboard (D142): nằm trong bộ nhớ; chỉ lưu vào `clipboard.json`
     /// khi bật `keep_clipboard`.
     pub clips: notchneik_core::cliphist::ClipHistory,
@@ -504,6 +506,7 @@ impl AppState {
             sony: Default::default(),
             devices_round_s: None,
             shelf_thumbs: std::collections::HashMap::new(),
+            paste_queue: Default::default(),
             clips: Default::default(),
             clip_images: std::collections::HashMap::new(),
             hide_music_art: false,

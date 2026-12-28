@@ -719,6 +719,7 @@ impl App {
                 self.finish_begin_capture();
             }
             TIMER_STRIP => self.end_strip_alert(),
+            TIMER_QUEUE => self.queue_timer(),
             TIMER_LYRICS => {
                 unsafe {
                     let _ = KillTimer(self.hwnd, TIMER_LYRICS);
@@ -1192,6 +1193,8 @@ impl App {
                 }
             }
             AppEvent::Convert(news) => self.convert_news(news),
+            AppEvent::Renamed(done) => self.renamed(done),
+            AppEvent::QueuePasted => self.queue_pasted(),
             AppEvent::Rates(found) => {
                 self.st.ui.tools.rates_result(found.is_some());
                 self.st.rates = found.or_else(|| self.st.rates.take());

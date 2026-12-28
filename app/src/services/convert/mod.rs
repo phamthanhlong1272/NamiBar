@@ -6,6 +6,7 @@
 mod archive;
 mod choose;
 mod documents;
+mod media;
 mod office;
 mod pages;
 mod pictures;
@@ -265,6 +266,9 @@ fn make(files: &[String], kind: Kind, to: To, stop: &AtomicBool, progress: &dyn 
         return make_zip(files, stop, progress);
     }
     let first = Path::new(&files[0]);
+    if matches!(kind, Kind::Video | Kind::Sound) {
+        return media::make(first, kind, to, stop, progress);
+    }
     let (dir, stem) = first.parent().zip(first.file_stem()).ok_or(nothing())?;
     let stem = stem.to_string_lossy();
     if kind != Kind::Picture {
@@ -284,7 +288,11 @@ fn make(files: &[String], kind: Kind, to: To, stop: &AtomicBool, progress: &dyn 
     }
     let part = Unfinished::begin(dir, &format!("{stem}.{}", to.ending())).map_err(|e| cannot(no_room(), e))?;
     std::fs::write(&part.0, picture_bytes(files, to, stop, progress)?).map_err(|e| cannot(no_room(), e))?;
-    let done = part.finish(dir, &stem, to.ending()).map_err(|e| cannot(no_room(), e))?;
+    place_part(part, dir, &stem, to)
+}
+
+fn place_part(part: Unfinished, dir: &Path, stem: &str, to: To) -> Result<String, String> {
+    let done = part.finish(dir, stem, to.ending()).map_err(|e| cannot(no_room(), e))?;
     Ok(done.to_string_lossy().into_owned())
 }
 

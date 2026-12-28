@@ -53,7 +53,7 @@ impl Program {
             Kind::Document | Kind::Pdf => Some(Program::Word),
             Kind::Sheet => Some(Program::Excel),
             Kind::Slides => Some(Program::PowerPoint),
-            Kind::Picture | Kind::Any => None,
+            Kind::Picture | Kind::Video | Kind::Sound | Kind::Any => None,
         }
     }
 

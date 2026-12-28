@@ -12,6 +12,8 @@ pub enum Kind {
     Pdf,
     Sheet,
     Slides,
+    Video,
+    Sound,
     /// Bất cứ tệp hay thư mục nào: chỉ để nén ZIP.
     Any,
 }
@@ -21,13 +23,17 @@ const DOCUMENT: &[&str] = &["docx", "doc", "docm", "rtf", "odt", "txt"];
 const SHEET: &[&str] = &["xlsx", "xls", "xlsm", "xlsb", "ods", "csv"];
 const SLIDES: &[&str] = &["pptx", "ppt", "pptm", "ppsx", "odp"];
 const PDF: &[&str] = &["pdf"];
+const VIDEO: &[&str] = &["mp4", "mov", "m4v", "avi", "wmv", "mkv", "3gp", "webm"];
+const SOUND: &[&str] = &["mp3", "m4a", "wav", "wma", "aac", "flac", "ogg", "amr"];
 
-const KINDS: [(Kind, &[&str]); 5] = [
+const KINDS: [(Kind, &[&str]); 7] = [
     (Kind::Document, DOCUMENT),
     (Kind::Sheet, SHEET),
     (Kind::Slides, SLIDES),
     (Kind::Pdf, PDF),
     (Kind::Picture, PICTURE),
+    (Kind::Video, VIDEO),
+    (Kind::Sound, SOUND),
 ];
 
 /// Mọi đuôi tệp nhận được, cho hộp thoại chọn tệp.
@@ -43,6 +49,8 @@ impl Kind {
             Kind::Pdf => Text::new("PDF", "PDF"),
             Kind::Sheet => Text::new("spreadsheet", "bảng tính"),
             Kind::Slides => Text::new("presentation", "trình chiếu"),
+            Kind::Video => Text::new("video", "video"),
+            Kind::Sound => Text::new("sound", "âm thanh"),
             Kind::Any => Text::new("any kind", "các loại"),
         }
     }
@@ -61,6 +69,14 @@ pub enum To {
     Png,
     /// Ảnh JPG thu nhỏ để gửi đi.
     Small,
+    Mp4,
+    /// Video tối đa 720p để gửi đi.
+    LightVideo,
+    Mp3,
+    M4a,
+    Wav,
+    /// Âm thanh nén mạnh, đủ rõ cho giọng nói.
+    LightSound,
     /// Mọi tệp vào một tệp nén.
     Zip,
 }
@@ -80,6 +96,12 @@ impl To {
             To::Jpg => Text::new("JPG", "Ảnh JPG"),
             To::Png => Text::new("PNG", "Ảnh PNG"),
             To::Small => Text::new("Smaller", "Ảnh nhẹ"),
+            To::Mp4 => Text::new("MP4", "MP4"),
+            To::LightVideo => Text::new("Smaller", "Video nhẹ"),
+            To::Mp3 => Text::new("MP3", "MP3"),
+            To::M4a => Text::new("M4A", "M4A"),
+            To::Wav => Text::new("WAV", "WAV"),
+            To::LightSound => Text::new("Smaller", "Âm thanh nhẹ"),
             To::Zip => Text::new("ZIP", "ZIP"),
         }
     }
@@ -93,6 +115,10 @@ impl To {
             To::Csv => "csv",
             To::Pptx => "pptx",
             To::Jpg | To::Small => "jpg",
+            To::Mp4 | To::LightVideo => "mp4",
+            To::Mp3 => "mp3",
+            To::M4a | To::LightSound => "m4a",
+            To::Wav => "wav",
             To::Zip => "zip",
             To::Png => "png",
         }
@@ -122,6 +148,8 @@ pub fn offers(kind: Kind, files: &[String], office: bool) -> Vec<To> {
     let all: &[To] = match kind {
         Kind::Any => &[To::Zip],
         Kind::Picture => &[To::Pdf, To::Jpg, To::Png, To::Small],
+        Kind::Video => &[To::Mp4, To::LightVideo, To::Mp3],
+        Kind::Sound => &[To::Mp3, To::M4a, To::Wav, To::LightSound],
         Kind::Pdf if office => &[To::Docx, To::Txt, To::Jpg, To::Png],
         Kind::Pdf => &[To::Jpg, To::Png],
         _ if !office => &[],
@@ -130,11 +158,26 @@ pub fn offers(kind: Kind, files: &[String], office: bool) -> Vec<To> {
         Kind::Slides => &[To::Pdf, To::Pptx, To::Jpg, To::Png],
     };
     let same = |to: To, file: &String| match ending_of(file).as_str() {
-        _ if to == To::Small => false,
+        _ if matches!(to, To::Small | To::LightVideo | To::LightSound) => false,
         "jpeg" => to == To::Jpg,
         e => e == to.ending(),
     };
     all.iter().copied().filter(|to| !files.iter().all(|f| same(*to, f))).collect()
+}
+
+/// Khung hình và số bit mỗi giây của video mới. Giữ tỷ lệ, không bao giờ phóng to;
+/// `small`: cạnh ngắn tối đa 720. Bộ mã hóa cần cạnh chẵn.
+pub fn video_target((w, h): (u32, u32), fps: f32, small: bool) -> Option<(u32, u32, u32)> {
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let short = if small { 720.0 } else { 2160.0 };
+    let k = (short / w.min(h) as f32).min(1.0);
+    let even = |side: u32| ((side as f32 * k / 2.0).round() as u32 * 2).max(2);
+    let (w, h) = (even(w), even(h));
+    let per_dot = if small { 0.06 } else { 0.1 };
+    let bits = w as f32 * h as f32 * fps.clamp(10.0, 60.0) * per_dot;
+    Some((w, h, bits.clamp(300_000.0, 40_000_000.0) as u32))
 }
 
 /// Tên Windows chấp nhận: trang tính được đặt tên theo cách tệp không được.
@@ -237,6 +280,22 @@ mod tests {
             offers(Kind::Picture, &names(&["a.jpg", "b.png"]), false),
             [To::Pdf, To::Jpg, To::Png, To::Small]
         );
+    }
+
+    #[test]
+    fn video_and_sound_have_their_own_formats() {
+        assert_eq!(offers(Kind::Video, &names(&["a.MP4"]), false), [To::LightVideo, To::Mp3]);
+        assert_eq!(offers(Kind::Video, &names(&["a.mov"]), false), [To::Mp4, To::LightVideo, To::Mp3]);
+        assert_eq!(offers(Kind::Sound, &names(&["a.m4a"]), false), [To::Mp3, To::Wav, To::LightSound]);
+        // Quay dọc vẫn dọc, video nhỏ không bị phóng to.
+        assert_eq!(video_target((1080, 1920), 30.0, true).map(|t| (t.0, t.1)), Some((720, 1280)));
+        assert_eq!(video_target((641, 360), 30.0, true).map(|t| (t.0, t.1)), Some((642, 360)));
+        let (full, small) = (
+            video_target((1920, 1080), 30.0, false).unwrap(),
+            video_target((1920, 1080), 30.0, true).unwrap(),
+        );
+        assert!(full.2 > small.2 * 3 && small.2 > 1_000_000);
+        assert_eq!(video_target((0, 1080), 30.0, true), None);
     }
 
     #[test]

@@ -84,13 +84,23 @@ NamiBar hỏi [Claude Code](https://code.claude.com/docs/en/cli-reference) đã 
 
 Bấm **Công cụ** ở chân Trang chủ. Không mục nào chạy nền khi chưa dùng.
 
-- **Đổi tệp**: chọn tệp hoặc lấy từ **Kệ tệp**, rồi bấm định dạng muốn đổi sang. Hỗ trợ Word, Excel, PowerPoint, PDF và ảnh. Nhiều ảnh đổi sang PDF sẽ ghép thành một tệp. **Ảnh nhẹ** thu ảnh về cạnh dài tối đa 1.920 điểm ảnh để gửi mail. Kết quả nằm cạnh tệp gốc, tệp gốc giữ nguyên. Tệp Office, và việc đổi PDF sang Word hoặc văn bản, cần Microsoft Office cài trên máy. Tệp không được gửi lên mạng.
+- **Đổi tệp**: chọn tệp hoặc lấy từ **Kệ tệp**, rồi bấm định dạng muốn đổi sang. Hỗ trợ Word, Excel, PowerPoint, PDF, ảnh, video và âm thanh. Nhiều ảnh đổi sang PDF sẽ ghép thành một tệp. **Ảnh nhẹ** thu ảnh về cạnh dài tối đa 1.920 điểm ảnh để gửi mail. Kết quả nằm cạnh tệp gốc, tệp gốc giữ nguyên. Tệp Office, và việc đổi PDF sang Word hoặc văn bản, cần Microsoft Office cài trên máy. Tệp không được gửi lên mạng.
 - **Sổ tính**: mỗi dòng một phép tính, kết quả hiện bên phải, bấm vào để chép. Đặt tên rồi dùng lại ở dòng sau, ví dụ `đơn giá = 250000` rồi `đơn giá * 12`. Đổi đơn vị bằng `250 km sang dặm`. Nút **Chép chữ** đọc số tiền thành chữ. Dấu cộng mở sổ mới, tối đa sáu sổ, mỗi sổ 40 dòng, được lưu trên máy. Tỷ giá chỉ tải từ [Exchange Rate API](https://www.exchangerate-api.com) khi bấm **Lấy tỷ giá mới** và chỉ để tham khảo.
 - **Sửa chữ**: chép một đoạn bằng Ctrl+C rồi chọn cách sửa, như đổi hoa thường, bỏ dấu, gộp một dòng hoặc bỏ dòng trùng. Kết quả được chép sẵn để dán. Hai nút **Dịch** mở Google Dịch trên trình duyệt với đoạn chữ đó, nên đoạn chữ được gửi tới Google. Đoạn quá dài thì nhấn Ctrl+V vào trang vừa mở.
 - **Ghi âm**: ghi micro ra tệp M4A trong thư mục lưu video quay. Bật **Thu cả tiếng trên máy** khi họp trực tuyến. Trong lúc ghi, chấm đỏ trên thanh dùng để tạm dừng, lưu hoặc hủy.
-- **Giữ máy thức**: máy và màn hình không tự tắt cho tới khi bấm lại hoặc thoát NamiBar.
+- **Thêm**: bốn công cụ nhỏ dưới đây.
+  - **Giữ máy thức**: màn hình và máy không tự tắt cho tới khi tắt mục này hoặc thoát NamiBar.
+  - **Dán lần lượt**: bật lên, chép lần lượt từng ô hoặc đoạn chữ, rồi mỗi lần **Ctrl+V** sẽ dán một mục theo đúng thứ tự đã chép. Dán hết thì tự tắt. **Bỏ qua** bỏ mục sắp dán. Chỉ nhận chữ, tối đa 200 mục, không ghi ra đĩa. Dán bằng chuột phải thì hàng không chuyển sang mục kế.
+  - **Gõ tắt**: gõ chữ tắt rồi dấu cách để ra cả đoạn văn mẫu, ví dụ `;tk`. Tối đa 50 mục, mỗi mục 1.000 ký tự. NamiBar từ chối chữ tắt mà bộ gõ Telex hoặc VNI sẽ biến đổi. Phím chỉ được theo dõi khi mục này đang bật, và không có gì đã gõ được lưu lại. Phần mềm diệt virus có thể hỏi về việc theo dõi phím.
+  - **Lấy mã màu**: bấm một điểm trên màn hình để chép mã `#RRGGBB`. Phím mũi tên nhích từng điểm ảnh, Esc để hủy.
+
+Dán lần lượt và Gõ tắt không hoạt động trong ứng dụng chạy bằng quyền quản trị viên, vì Windows chặn.
+
+**Video và âm thanh** được đổi bằng bộ mã hóa có sẵn của Windows, không phải tải thêm gì. Video đổi sang MP4, **Video nhẹ** (cạnh ngắn tối đa 720 điểm ảnh) hoặc lấy tiếng ra MP3. Âm thanh đổi sang MP3, M4A, WAV hoặc **Âm thanh nhẹ**. Nếu bản nén không nhẹ hơn tệp gốc, NamiBar báo và không tạo tệp. Một số định dạng như MKV hoặc OGG đọc được hay không là tùy bộ giải mã trên máy.
 
 Trên **Kệ tệp**, bấm **Chọn**, chọn thẻ rồi bấm **Đổi tệp** hoặc **ZIP**. Kết quả nằm cạnh tệp gốc và được đặt thêm lên Kệ. ZIP nhận cả thư mục.
+
+**Đổi tên** trên Kệ nhận một hoặc nhiều tệp, thư mục: tìm và thay chữ, đặt tên chung, thêm chữ trước hoặc sau, đánh số, thêm ngày, bỏ dấu tiếng Việt. Tên mới hiện sẵn trước khi bấm. Đuôi tệp được giữ, tệp trùng tên không bị ghi đè, tệp đang mở thì được báo lại. **Hoàn tác** trả lại tên cũ của lượt gần nhất, cho tới khi thoát NamiBar.
 
 Nút **LAN QR** trên Kệ gửi và nhận tệp với điện thoại hoặc máy khác cùng Wi-Fi, qua trình duyệt, mỗi tệp gửi về máy tối đa 4 GB. Địa chỉ có mã ngẫu nhiên, chỉ máy có mã QR hoặc địa chỉ đầy đủ mới mở được. Dữ liệu đi trong mạng nội bộ và không mã hóa, nên tránh dùng ở Wi-Fi công cộng.
 

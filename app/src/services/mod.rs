@@ -28,6 +28,7 @@ pub mod power;
 pub mod rates;
 pub mod recognize;
 pub mod recorder;
+pub mod rename;
 pub mod screenshot;
 pub mod search;
 pub mod sessions;
@@ -36,6 +37,7 @@ pub mod sony;
 pub mod sound;
 pub mod taskbar;
 pub mod telemetry;
+pub mod typing;
 pub mod updater;
 pub mod weather;
 

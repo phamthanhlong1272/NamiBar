@@ -129,6 +129,8 @@ const TIMER_NET: usize = 15;
 const TIMER_TRIM: usize = 30;
 /// Thông báo trên dải taskbar hết hạn.
 const TIMER_STRIP: usize = 31;
+/// Dán lần lượt: hết một loạt báo chép, hoặc thử đặt lại bảng nhớ tạm.
+const TIMER_QUEUE: usize = 32;
 /// Đủ lâu để không làm chậm lần mở lại ngay sau đó.
 const TRIM_MS: u32 = 5 * 60 * 1000;
 /// Thời lượng hiển thị một HUD; HUD cùng loại sẽ đặt lại thời gian (D92).
@@ -590,6 +592,11 @@ pub struct App {
     saver: Saver,
     /// Cửa sổ phụ có đang lắng nghe `WM_CLIPBOARDUPDATE` hay không (D142).
     clip_listening: bool,
+    queue_clip: extras::QueueClip,
+    /// Hook bàn phím của gõ tắt và dán lần lượt, chỉ khi một trong hai đang bật.
+    typing: Option<services::typing::Typing>,
+    /// Lượt chụp màn hình sắp tới là để lấy mã màu.
+    capture_pick: bool,
     /// Đã ghi log cảnh báo `data.json` lớn hay chưa (O42).
     big_store_logged: bool,
     /// Thời điểm `TIMER_POMODORO` đã đặt sẽ kích hoạt (đồng hồ tường), để tránh
@@ -801,6 +808,9 @@ impl App {
             saved_store_hash: None,
             saver: Saver::default(),
             clip_listening: false,
+            queue_clip: Default::default(),
+            typing: None,
+            capture_pick: false,
             big_store_logged: false,
             pomodoro_due: None,
             last_auto_update_attempt: None,
@@ -919,6 +929,7 @@ impl App {
         // `NamiBar.exe --settings` khi chưa có tiến trình khác: khởi chạy và mở Cài đặt
         // (nếu đã có tiến trình khác, lệnh sẽ gửi sang đó; D141).
         self.sync_clip_listener();
+        self.sync_typing();
         if std::env::args().skip(1).any(|a| a == "--settings") {
             self.open_settings();
         } else if self.first_run {
@@ -1069,6 +1080,7 @@ impl App {
         self.save_settings_now();
         self.save_clips();
         self.saver.flush(SAVE_FLUSH);
+        self.typing = None;
         if self.clip_listening {
             services::clipboard::listen(self.helper, false);
         }
@@ -1272,6 +1284,7 @@ impl App {
 mod agents;
 mod assist;
 mod commands;
+mod extras;
 mod frame;
 mod helpers;
 mod interaction;

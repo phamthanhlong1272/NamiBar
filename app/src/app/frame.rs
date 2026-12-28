@@ -802,6 +802,10 @@ impl App {
                 self.zip_from_shelf(files);
                 false
             }
+            ShelfCmd::Rename(ids) => {
+                self.rename_from_shelf(&ids);
+                false
+            }
             ShelfCmd::DragOut(ids) => {
                 // Chỉ một lượt tại một thời điểm: lượt thứ hai sẽ bắt đầu khi nút
                 // chuột đã thả và tự thả nhầm ngay tại chỗ.
@@ -1107,7 +1111,7 @@ impl App {
     /// Chỉ lắng nghe clipboard khi trang Clipboard đang bật (D142): Windows tự
     /// thông báo khi có người sao chép, không cần luồng hay thăm dò định kỳ.
     pub(super) fn sync_clip_listener(&mut self) {
-        let want = needs(&self.st.settings).clipboard;
+        let want = needs(&self.st.settings).clipboard || self.st.paste_queue.on();
         if want != self.clip_listening && services::clipboard::listen(self.helper, want) {
             self.clip_listening = want;
             pinfo!("clipboard: listener {}", if want { "on" } else { "off" });
@@ -1129,15 +1133,27 @@ impl App {
     /// Có nội dung vừa được sao chép: thêm vào lịch sử (văn bản hoặc ảnh), trừ
     /// dữ liệu riêng tư (D142). Log không ghi nội dung văn bản.
     pub(super) fn on_clipboard_update(&mut self) {
-        if !self.clip_listening {
+        if !self.clip_listening || self.queue_put_this() {
             return;
         }
-        match services::clipboard::read_for_history(self.helper) {
+        let read = services::clipboard::read_for_history(self.helper);
+        self.queue_copied(match &read {
+            services::clipboard::HistoryRead::Text(t) => Some(t),
+            _ => None,
+        });
+        // Trang Clipboard đang tắt: chỉ nghe để phục vụ dán lần lượt, không giữ lịch sử.
+        if !needs(&self.st.settings).clipboard {
+            return;
+        }
+        match read {
             services::clipboard::HistoryRead::Text(t) => {
                 if self.st.clips.add(&t, clock::wall() as i64).is_some() {
                     self.sync_clip_images();
                     pdebug!("clipboard: added");
-                    self.offer_hud(HudKind::Copied { image: false });
+                    // Mã màu vừa lấy đã có thông báo riêng, kèm chính mã đó.
+                    if self.st.ui.tools.more.color.map(pages::extras::hex).as_deref() != Some(t.as_str()) {
+                        self.offer_hud(HudKind::Copied { image: false });
+                    }
                     if self.expanded && (self.st.page == PageKind::Clipboard || self.st.ui.controls.open || self.st.ui.tools.open) {
                         self.request_frame();
                     }
@@ -1381,6 +1397,7 @@ impl App {
             Ok(s) => s,
             Err(e) => {
                 pwarn!("capture: failed ({e})");
+                self.capture_pick = false;
                 self.restore_notch_after_capture();
                 return;
             }
@@ -1396,9 +1413,10 @@ impl App {
                 services::screenshot::composite_premul_bgra(&mut screen, &px, nw, nh, self.surface.x, self.surface.y);
             }
         }
+        let pick = std::mem::take(&mut self.capture_pick);
         let show_shelf = self.st.settings.pages.shelf;
         let ocr_lang = self.st.settings.capture.ocr_lang.clone();
-        match crate::capture_window::CaptureWindow::open(screen, ocr_lang, show_shelf, self.st.ocr_download.clone()) {
+        match crate::capture_window::CaptureWindow::open(screen, ocr_lang, show_shelf, self.st.ocr_download.clone(), pick) {
             Ok(win) => {
                 self.capture_win = Some(win);
             }
@@ -1528,6 +1546,10 @@ impl App {
                 }
                 CaptureAction::DownloadOcrPack(pack) => {
                     services::ocr::download_pack_async(pack, self.sink.clone());
+                }
+                CaptureAction::PickColor(rgb) => {
+                    self.close_capture_window();
+                    self.color_picked(rgb);
                 }
                 CaptureAction::CopyText(text) => {
                     services::clipboard::set_text(self.hwnd, &text);
