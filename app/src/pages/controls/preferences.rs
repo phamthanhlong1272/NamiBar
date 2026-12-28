@@ -24,6 +24,8 @@ pub enum OptionKey {
     AppOpen,
     Mic,
     FullScreen,
+    /// Trang chủ đầy đủ hoặc gọn.
+    HomeFull,
 }
 
 impl OptionKey {
@@ -77,6 +79,7 @@ impl OptionKey {
             Self::Mic => s.notices.mic = !s.notices.mic,
             Self::Power => s.notices.charger = !s.notices.charger,
             Self::FullScreen => s.hide_fullscreen = !s.hide_fullscreen,
+            Self::HomeFull => s.home_full = !s.home_full,
         }
     }
 }

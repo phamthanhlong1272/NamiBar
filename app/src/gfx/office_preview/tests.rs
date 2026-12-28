@@ -110,6 +110,8 @@ fn office_preview_cases() {
     st.telemetry.ram_total_gb = 32.0;
     st.telemetry.net_down_kbps = 2475.0;
     st.telemetry.net_up_kbps = 96.0;
+    render(&mut st, &mut input, false, 2, "home");
+    st.settings.home_full = true;
     render(&mut st, &mut input, false, 2, "office");
     render(&mut st, &mut input, true, 2, "light");
     st.ui.dashboard.choosing_timer = true;
@@ -145,6 +147,7 @@ fn office_preview_cases() {
 #[test]
 fn office_buttons_dispatch_one_action_and_respect_disabled_pages() {
     let mut st = fixture();
+    st.settings.home_full = true;
     let mut input = Input::default();
     let hits = render(&mut st, &mut input, false, 1, "");
     for (key, cmd) in [
@@ -338,8 +341,55 @@ fn session_picker_needs_confirmation_and_preserves_failed_drafts() {
 }
 
 #[test]
+fn short_home_hides_extras_but_not_what_is_running() {
+    use crate::pages::controls::OptionKey;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    st.settings.notices.app_notifications = true;
+    let mut input = Input::default();
+    let has = |hits: &[Hit], id: &str| hits.iter().any(|h| h.id == wid(id));
+    let hits = render(&mut st, &mut input, false, 2, "home-short");
+    for id in [
+        "office.today",
+        "office.history",
+        "office.shelf",
+        "office.search",
+        "tools.open",
+        "home.more",
+    ] {
+        assert!(has(&hits, id), "{id}");
+    }
+    for id in ["office.widgets", "controls.open", "info.timer", "info.system"] {
+        assert!(!has(&hits, id), "{id}");
+    }
+    let short = pages::open_height(PageKind::Dashboard, &st);
+    // Đang chạy thì vẫn thấy để tắt được.
+    st.ui.dashboard.timer_end = Some(st.wall + 900.0);
+    let hits = render(&mut st, &mut input, false, 2, "home-timer");
+    assert!(has(&hits, "info.timer") && !has(&hits, "info.system"));
+    st.ui.dashboard.timer_end = None;
+    if let Some(crate::events::AppEvent::Media(m)) = crate::sim::parse(r#"{"media":{"title":"Bản tin","artist":"Kênh A","playing":true}}"#)
+    {
+        st.media = m;
+    }
+    let hits = render(&mut st, &mut input, true, 2, "home-media-light");
+    assert!(has(&hits, "info.play") && !has(&hits, "info.timer"));
+    st.media = None;
+    for (id, name) in [("home.more", "home-full"), ("home.less", "")] {
+        click(&mut st, &mut input, wid(id));
+        assert_eq!(std::mem::take(&mut st.cmds), [Command::QuickOption(OptionKey::HomeFull)]);
+        OptionKey::HomeFull.apply(&mut st.settings);
+        render(&mut st, &mut input, false, 2, name);
+        let h = pages::open_height(PageKind::Dashboard, &st);
+        assert_eq!(h, if st.settings.home_full { pages::OFFICE_H } else { short });
+    }
+    assert!(short < pages::OFFICE_H - 90.0);
+}
+
+#[test]
 fn lower_panel_controls_timer_volume_and_quiet_independently() {
     let mut st = fixture();
+    st.settings.home_full = true;
     let mut input = Input::default();
     st.volume.known = true;
     input.clicked = Some((wid("info.mute"), MouseButton::Left));
@@ -1516,6 +1566,10 @@ fn more_tools_can_be_switched_and_snippets_saved() {
     let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
     let mut st = tools_fixture();
     let mut input = Input::default();
+    click(&mut st, &mut input, wid("tools.tab.more"));
+    assert_eq!(st.ui.tools.tab, Tab::More);
+    click(&mut st, &mut input, wid("more.voice"));
+    assert_eq!(st.ui.tools.tab, Tab::Voice);
     click(&mut st, &mut input, wid("tools.tab.more"));
     assert_eq!(st.ui.tools.tab, Tab::More);
     render(&mut st, &mut input, false, 2, "more-off");

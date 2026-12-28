@@ -50,6 +50,7 @@ pub enum Tab {
     Convert,
     Calc,
     Text,
+    /// Mở từ trang Thêm.
     Voice,
     More,
 }
@@ -281,15 +282,16 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         (Tab::Convert, "tools.tab.convert", t!("Convert", "Đổi tệp")),
         (Tab::Calc, "tools.tab.calc", t!("Calculate", "Sổ tính")),
         (Tab::Text, "tools.tab.text", t!("Text", "Sửa chữ")),
-        (Tab::Voice, "tools.tab.voice", t!("Record", "Ghi âm")),
         (Tab::More, "tools.tab.more", t!("More", "Thêm")),
     ];
     let mut at = x;
-    let w = (SIDE - 20.0) / 5.0;
+    let w = (SIDE - 15.0) / 4.0;
     // Có gì đang bật ở trang Thêm thì nhìn từ trang nào cũng thấy.
-    let busy = st.ui.tools.awake || st.paste_queue.on();
+    let busy = st.ui.tools.awake || st.paste_queue.on() || st.recording.voice;
     for (tab, id, title) in tabs {
-        let style = if st.ui.tools.tab == tab {
+        let current = st.ui.tools.tab;
+        // Ghi âm mở ra từ trang Thêm.
+        let style = if current == tab || (tab == Tab::More && current == Tab::Voice) {
             PillStyle::Primary(blue)
         } else if tab == Tab::More && busy {
             PillStyle::Primary(green)

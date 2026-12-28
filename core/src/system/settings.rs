@@ -884,6 +884,9 @@ pub struct Settings {
     pub scale: f32,
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub hide_fullscreen: bool,
+    /// Trang chủ hiện đủ mọi mục thay vì bản gọn.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub home_full: bool,
     /// Đang ẩn vì toàn màn hình thì đặt chuột ở mép màn hình một lát để hiện lại.
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub edge_reveal: bool,
@@ -1067,6 +1070,7 @@ impl Default for Settings {
             all_screens: false,
             dodge: true,
             hide_fullscreen: true,
+            home_full: false,
             edge_reveal: true,
             hide_in_capture: false,
             follow_rusty_skin: false,

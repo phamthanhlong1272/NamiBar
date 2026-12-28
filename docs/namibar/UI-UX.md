@@ -1,4 +1,4 @@
-# NamiBar 0.5.0 · Kiểm tra giao diện văn phòng
+# NamiBar 0.5.1 · Kiểm tra giao diện văn phòng
 
 ## 1. Khi người dùng chỉ có vài giây
 
@@ -8,7 +8,7 @@
 |---|---|
 | ![Bản gốc trong môi trường mẫu](upstream.png) | ![Bản NamiBar](office.png) |
 
-Trang chủ mở rộng dùng vùng nội dung 460 × 336 đơn vị độc lập với độ phân giải. Bảng điều khiển dùng tối đa 760 × 646 và chuyển thành hai thẻ khi thiếu chiều ngang. Ở trên là việc cần làm tiếp theo và đồng hồ tập trung. Ở dưới là bốn thao tác. Các widget cũ vẫn ở nút **Tiện ích**. Nếu tắt trang trong cài đặt, lối tắt tương ứng sẽ biến mất và các nút còn lại tự dàn đều.
+Trang chủ mở rộng dùng vùng nội dung 460 × 336 đơn vị độc lập với độ phân giải. Bảng điều khiển dùng tối đa 760 × 646 và chuyển thành hai thẻ khi thiếu chiều ngang. Ở trên là việc cần làm tiếp theo và đồng hồ tập trung. Ở dưới là bốn thao tác. Từ bản 0.5.1, Trang chủ mở ra ở dạng gọn (cao 227). **Xem thêm** hiện lại thông số máy, âm lượng, hẹn giờ, Bảng điều khiển và nút **Tiện ích** (cao 336), lựa chọn được nhớ trong `home_full`. Dạng gọn vẫn hiện nhạc, hẹn giờ và chế độ yên tĩnh khi đang chạy. Công cụ ít dùng nằm ở **Công cụ → Thêm** và tìm được bằng ô tìm kiếm. Nếu tắt trang trong cài đặt, lối tắt tương ứng sẽ biến mất và các nút còn lại tự dàn đều.
 
 Bảng điều khiển tham khảo ảnh menu được cung cấp, [trang giới thiệu MuBar](https://codekhoqua.github.io/mubar/) và cấu hình của bản 2.6.0. Phần xử lý và hiển thị được viết bằng Rust và Direct2D trong NamiBar. Kho công khai MuBar chỉ công bố trang giới thiệu khi kiểm tra. Khi sao chép, thông báo chỉ cho biết loại dữ liệu. Khi đang mở bảng, toàn màn hình hoặc có lời nhắc ưu tiên, thông báo sao chép nhường chỗ.
 

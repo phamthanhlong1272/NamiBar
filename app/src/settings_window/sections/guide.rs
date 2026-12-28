@@ -149,8 +149,8 @@ pub(super) fn guide(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings)
             Icon::Mic,
             t!("Record a meeting", "Ghi âm cuộc họp"),
             t!(
-                "Home, Tools, Record. The red dot stays until you stop",
-                "Trang chủ, Công cụ, Ghi âm. Chấm đỏ còn hiện là còn đang ghi"
+                "Home, Tools, More, Record sound. The red dot stays until you stop",
+                "Trang chủ, Công cụ, Thêm, Ghi âm. Chấm đỏ còn hiện là còn đang ghi"
             ),
         ),
         (

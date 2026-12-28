@@ -281,6 +281,12 @@ pub enum ToolCmd {
     SnippetsChanged,
     /// Lấy mã màu một điểm trên màn hình.
     PickColor,
+    /// Mở bảng Công cụ ở trang này.
+    Show(crate::pages::tools::Tab),
+    /// Mở bảng điều khiển.
+    ShowControls,
+    /// Mở chỗ chọn số phút hẹn giờ trên Trang chủ.
+    ShowTimer,
     /// Mở bảng Sắp xếp tệp.
     OpenSort,
     /// Đọc thư mục này để xem trước.

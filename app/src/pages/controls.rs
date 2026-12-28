@@ -102,9 +102,13 @@ fn icon(ui: &mut Ui, i: Icon, x: f32, y: f32, size: f32, c: Color) {
 fn caption(ui: &mut Ui, r: Rect, s: &str) {
     ui.c.text(s, r, &font(12.5).color(palette::TEXT_DIM));
 }
+/// The bottom row of Home. The short Home has no control center button there.
 pub(super) fn shortcuts(ui: &mut Ui, st: &mut AppState, r: Rect) {
     let a = blue(ui);
-    let tools = Rect::new(r.x, r.y, 100.0, r.h);
+    let full = st.settings.home_full;
+    let gap = if full { 6.0 } else { 7.0 };
+    let third = (r.w - 2.0 * gap) / 3.0;
+    let tools = Rect::new(r.x, r.y, if full { 88.0 } else { third }, r.h);
     let (fill, tint) = if st.ui.tools.awake {
         (a.with_alpha(0.22), a)
     } else {
@@ -117,22 +121,28 @@ pub(super) fn shortcuts(ui: &mut Ui, st: &mut AppState, r: Rect) {
         st.ui.notices.close();
         st.ui.tools.show();
     }
-    let b = Rect::new(tools.right() + 7.0, r.y, r.w - 151.0 - tools.w - 7.0, r.h);
-    let hit = ui.button(wid("controls.open"), b);
-    ui.c.fill_rrect(b, 13.0, a.with_alpha(if hit.hovered { 0.24 } else { 0.15 }));
-    ui.c.stroke_rrect(b.inset(0.5, 0.5), 12.5, a.with_alpha(0.27), 1.0);
-    icon(ui, Icon::Sliders, b.x + 21.0, b.center().y, 17.0, a);
-    ui.c.text(
-        t!("Control center", "Bảng điều khiển"),
-        Rect::new(b.x + 36.0, b.y, b.w - 58.0, b.h),
-        &font(14.0).color(a),
+    let last = Rect::new(
+        r.right() - if full { 32.0 } else { third },
+        r.y,
+        if full { 32.0 } else { third },
+        r.h,
     );
-    icon(ui, Icon::ChevronRight, b.right() - 13.0, b.center().y, 16.0, a);
-    if hit.clicked {
-        st.ui.controls.close();
-        st.ui.controls.open = true;
+    let prefs = if full { 142.0 } else { third };
+    let s = Rect::new(last.x - gap - prefs, r.y, prefs, r.h);
+    if full {
+        control_center(ui, st, Rect::new(tools.right() + gap, r.y, s.x - tools.right() - 2.0 * gap, r.h));
     }
-    let s = Rect::new(b.right() + 7.0, r.y, 144.0, r.h);
+    let toggled = if full {
+        ui.c.fill_rrect(last, 13.0, Color::white(0.075));
+        ui.icon_button(wid("home.less"), last, Icon::ChevronUp, palette::TEXT, 16.0).clicked
+    } else {
+        let (label, icon) = (t!("Show more", "Xem thêm"), Some(Icon::ChevronDown));
+        ui.pill_button(wid("home.more"), last, label, icon, Color::white(0.075), palette::TEXT)
+            .clicked
+    };
+    if toggled {
+        st.cmd(Command::QuickOption(OptionKey::HomeFull));
+    }
     if ui
         .pill_button(
             wid("controls.prefs"),
@@ -148,6 +158,23 @@ pub(super) fn shortcuts(ui: &mut Ui, st: &mut AppState, r: Rect) {
         st.ui.controls.open = true;
         st.ui.controls.right = true;
         st.ui.controls.scroll[1] = 0.0;
+    }
+}
+
+fn control_center(ui: &mut Ui, st: &mut AppState, b: Rect) {
+    let a = blue(ui);
+    let hit = ui.button(wid("controls.open"), b);
+    ui.c.fill_rrect(b, 13.0, a.with_alpha(if hit.hovered { 0.24 } else { 0.15 }));
+    ui.c.stroke_rrect(b.inset(0.5, 0.5), 12.5, a.with_alpha(0.27), 1.0);
+    icon(ui, Icon::Sliders, b.x + 21.0, b.center().y, 17.0, a);
+    ui.c.text(
+        t!("Control center", "Bảng điều khiển"),
+        Rect::new(b.x + 35.0, b.y, b.w - 39.0, b.h),
+        &font(13.5).color(a),
+    );
+    if hit.clicked {
+        st.ui.controls.close();
+        st.ui.controls.open = true;
     }
 }
 

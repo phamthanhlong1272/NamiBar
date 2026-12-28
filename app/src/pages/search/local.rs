@@ -4,6 +4,7 @@
 
 use crate::commands::{ClipCmd, Command, NoteCmd, ShelfCmd, ToolCmd};
 use crate::icons::Icon;
+use crate::pages::tools::Tab;
 use crate::pages::{enabled_pages, PageKind};
 use crate::settings_window::search_entries;
 use crate::state::AppState;
@@ -54,6 +55,7 @@ pub fn find(st: &AppState, query: &str) -> Vec<Found> {
     };
     let on = &st.settings.pages;
     out.extend(pages(st, &n));
+    out.extend(tools(&n));
     out.extend(settings(&n));
     if on.todo {
         out.extend(tasks(st, &n));
@@ -135,6 +137,91 @@ fn pages(st: &AppState, n: &Needle) -> Vec<Found> {
             })
         })
         .collect(),
+    )
+}
+
+/// Công cụ nằm sâu trong Trang chủ: tìm theo tên hoặc theo việc cần làm.
+fn tools(n: &Needle) -> Vec<Found> {
+    let all = [
+        (
+            Icon::Wrench,
+            t!("Convert files", "Đổi tệp"),
+            "pdf word excel mp3 mp4 zip nen convert",
+            ToolCmd::Show(Tab::Convert),
+        ),
+        (
+            Icon::Plus,
+            t!("Calculate", "Sổ tính"),
+            "may tinh ty gia calculator",
+            ToolCmd::Show(Tab::Calc),
+        ),
+        (
+            Icon::Pen,
+            t!("Fix text", "Sửa chữ"),
+            "chu hoa bo dau dich translate",
+            ToolCmd::Show(Tab::Text),
+        ),
+        (
+            Icon::Mic,
+            t!("Record sound", "Ghi âm"),
+            "micro cuoc hop record voice",
+            ToolCmd::Show(Tab::Voice),
+        ),
+        (
+            Icon::Coffee,
+            t!("Keep awake", "Giữ máy thức"),
+            "khong ngu sleep",
+            ToolCmd::Show(Tab::More),
+        ),
+        (
+            Icon::Clipboard,
+            t!("Paste in turn", "Dán lần lượt"),
+            "nhieu muc paste",
+            ToolCmd::Show(Tab::More),
+        ),
+        (
+            Icon::Keyboard,
+            t!("Text shortcuts", "Gõ tắt"),
+            "van mau snippets",
+            ToolCmd::Show(Tab::More),
+        ),
+        (Icon::Palette, t!("Pick a colour", "Lấy mã màu"), "color hex", ToolCmd::PickColor),
+        (
+            Icon::Folder,
+            t!("Sort files", "Sắp xếp tệp"),
+            "don tai xuong downloads",
+            ToolCmd::OpenSort,
+        ),
+        (
+            Icon::Timer,
+            t!("Block distractions", "Chặn xao nhãng"),
+            "tap trung focus",
+            ToolCmd::OpenFocus,
+        ),
+        (Icon::Timer, t!("Timer", "Hẹn giờ"), "dem nguoc phut countdown", ToolCmd::ShowTimer),
+        (
+            Icon::Sliders,
+            t!("Control center", "Bảng điều khiển"),
+            "am luong loa mic do sang volume brightness",
+            ToolCmd::ShowControls,
+        ),
+    ];
+    best(
+        all.into_iter()
+            .enumerate()
+            .filter_map(|(i, (icon, title, words, cmd))| {
+                Some(Found {
+                    key: key(9, i as u64),
+                    icon,
+                    tint: Color::hex(0x64E4CC),
+                    title: title.to_string(),
+                    detail: t!("NamiBar tool", "Công cụ của NamiBar").to_string(),
+                    verb: Verb::Open,
+                    command: Command::Tool(cmd),
+                    score: n.score(title, words)?,
+                })
+            })
+            .collect(),
     )
 }
 
@@ -326,6 +413,23 @@ mod tests {
         assert!(find(&state(), "thong bao")
             .iter()
             .any(|f| f.command == Command::SettingsSection(crate::settings_window::Section::Notices)));
+    }
+
+    #[test]
+    fn tools_tucked_away_are_still_found() {
+        let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+        for (query, cmd) in [
+            ("ghi am", ToolCmd::Show(Tab::Voice)),
+            ("mã màu", ToolCmd::PickColor),
+            ("sap xep", ToolCmd::OpenSort),
+            ("hen gio", ToolCmd::ShowTimer),
+            ("độ sáng", ToolCmd::ShowControls),
+        ] {
+            assert!(
+                find(&state(), query).iter().any(|f| f.command == Command::Tool(cmd.clone())),
+                "{query}"
+            );
+        }
     }
 
     #[test]

@@ -175,7 +175,7 @@ pub fn open_height(page: PageKind, st: &AppState) -> f32 {
         PageKind::Dashboard if st.ui.controls.open => st.ui.controls.height,
         PageKind::Dashboard if st.ui.tools.open => tools::height(&st.ui.tools),
         PageKind::Dashboard if st.ui.notices.open => notices::NOTICES_H,
-        PageKind::Dashboard if !st.ui.dashboard.widgets => OFFICE_H,
+        PageKind::Dashboard if !st.ui.dashboard.widgets => office::height(st),
         PageKind::Clipboard if matches!(st.ui.clipboard.tab, clipboard::ClipTab::Sessions | clipboard::ClipTab::Agents) => SESSION_H,
         PageKind::Clipboard => CLIP_H,
         PageKind::Search => SEARCH_H,

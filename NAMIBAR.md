@@ -1,4 +1,4 @@
-# NamiBar 0.5.0 cho Windows x64
+# NamiBar 0.5.1 cho Windows x64
 
 Mở **NamiBar.exe**, rồi đưa chuột lên thanh nổi. Hồ sơ mới đặt thanh ở giữa cạnh trên. Nút ghim bên phải giữ bảng mở trong lúc bạn làm việc. Bấm biểu tượng lưới trên thanh điều hướng để về **Trang chủ**.
 
@@ -30,14 +30,15 @@ Có nhiều màn hình thì kéo thanh thẳng sang màn hình khác. Muốn tha
 | Tìm mọi thứ bằng một ô | Bấm kính lúp trên Trang chủ, hoặc nhấn **Ctrl+Alt+F** ở bất cứ đâu, rồi gõ. Gõ không dấu vẫn tìm được. Dùng mũi tên và Enter để mở. Rê chuột vào một dòng để mở thư mục chứa, chép đường dẫn hoặc đưa lên Kệ tệp. |
 | Giữ tệp tạm | Kéo tệp vào thanh. Mở **Kệ tệp** để kéo tiếp sang ứng dụng khác. Gỡ thẻ khỏi kệ vẫn giữ nguyên tệp gốc. |
 | Đọc chữ trong ảnh | Bấm **Chụp OCR**, khoanh vùng, chọn **Đọc chữ**, soát kết quả rồi sao chép. |
-| Xem thêm | Bấm **Tiện ích** để xem lịch, hệ thống và các tiện ích cũ. Bấm hai mũi tên trên từng ô để đổi nội dung. |
+| Hiện đủ mục trên Trang chủ | Trang chủ mở ra ở dạng gọn. Bấm **Xem thêm** để hiện thông số máy, âm lượng, **Hẹn giờ**, **Yên tĩnh** và **Bảng điều khiển**. Bấm mũi tên lên ở góc dưới để thu gọn. NamiBar nhớ lựa chọn này. Nhạc đang mở, hẹn giờ và chế độ yên tĩnh đang bật vẫn hiện ở dạng gọn. |
+| Tiện ích | Bấm **Xem thêm**, rồi bấm **Tiện ích** để xem lịch, hệ thống và các tiện ích cũ. Bấm hai mũi tên trên từng ô để đổi nội dung. |
 | Thoát | Nhấp phải biểu tượng NamiBar ở khay hệ thống rồi chọn **Thoát**. |
 
 ![Lịch sử và lệnh sao chép một dòng](docs/namibar/clipboard.png)
 
 ## Bảng điều khiển
 
-Mở **Bảng điều khiển** ở chân Trang chủ. Cuộn chuột trong từng cột hoặc kéo thanh cuộn dọc. Màn hình hẹp dùng hai thẻ **Điều khiển** và **Thiết lập**. Nút **Tất cả cài đặt** và bánh răng trên thanh điều hướng mở cửa sổ đầy đủ.
+Trên Trang chủ, bấm **Xem thêm** rồi **Bảng điều khiển**. Cuộn chuột trong từng cột hoặc kéo thanh cuộn dọc. Màn hình hẹp dùng hai thẻ **Điều khiển** và **Thiết lập**. Nút **Tất cả cài đặt** và bánh răng trên thanh điều hướng mở cửa sổ đầy đủ.
 
 ![Các điều khiển và thiết lập nhanh](docs/namibar/controls.png)
 
@@ -98,16 +99,16 @@ NamiBar hỏi [Claude Code](https://code.claude.com/docs/en/cli-reference) đã 
 
 ## Công cụ
 
-Bấm **Công cụ** ở chân Trang chủ. Không mục nào chạy nền khi chưa dùng.
+Bấm **Công cụ** ở chân Trang chủ. Không mục nào chạy nền khi chưa dùng. Không nhớ công cụ nằm ở đâu thì gõ tên vào ô tìm kiếm.
 
 - **Đổi tệp**: chọn tệp hoặc lấy từ **Kệ tệp**, rồi bấm định dạng muốn đổi sang. Hỗ trợ Word, Excel, PowerPoint, PDF, ảnh, video và âm thanh. Nhiều ảnh đổi sang PDF sẽ ghép thành một tệp. **Ảnh nhẹ** thu ảnh về cạnh dài tối đa 1.920 điểm ảnh để gửi mail. Kết quả nằm cạnh tệp gốc, tệp gốc giữ nguyên. Tệp Office, và việc đổi PDF sang Word hoặc văn bản, cần Microsoft Office cài trên máy. Tệp không được gửi lên mạng.
 - **Sổ tính**: mỗi dòng một phép tính, kết quả hiện bên phải, bấm vào để chép. Đặt tên rồi dùng lại ở dòng sau, ví dụ `đơn giá = 250000` rồi `đơn giá * 12`. Đổi đơn vị bằng `250 km sang dặm`. Nút **Chép chữ** đọc số tiền thành chữ. Dấu cộng mở sổ mới, tối đa sáu sổ, mỗi sổ 40 dòng, được lưu trên máy. Tỷ giá chỉ tải từ [Exchange Rate API](https://www.exchangerate-api.com) khi bấm **Lấy tỷ giá mới** và chỉ để tham khảo.
 - **Sửa chữ**: chép một đoạn bằng Ctrl+C rồi chọn cách sửa, như đổi hoa thường, bỏ dấu, gộp một dòng hoặc bỏ dòng trùng. Kết quả được chép sẵn để dán. Hai nút **Dịch** mở Google Dịch trên trình duyệt với đoạn chữ đó, nên đoạn chữ được gửi tới Google. Đoạn quá dài thì nhấn Ctrl+V vào trang vừa mở.
-- **Ghi âm**: ghi micro ra tệp M4A trong thư mục lưu video quay. Bật **Thu cả tiếng trên máy** khi họp trực tuyến. Trong lúc ghi, chấm đỏ trên thanh dùng để tạm dừng, lưu hoặc hủy.
-- **Thêm**: sáu công cụ nhỏ dưới đây.
+- **Thêm**: các công cụ ít dùng hơn dưới đây.
   - **Giữ máy thức**: màn hình và máy không tự tắt cho tới khi tắt mục này hoặc thoát NamiBar.
   - **Dán lần lượt**: bật lên, chép lần lượt từng ô hoặc đoạn chữ, rồi mỗi lần **Ctrl+V** sẽ dán một mục theo đúng thứ tự đã chép. Dán hết thì tự tắt. **Bỏ qua** bỏ mục sắp dán. Chỉ nhận chữ, tối đa 200 mục, không ghi ra đĩa. Dán bằng chuột phải thì hàng không chuyển sang mục kế.
   - **Gõ tắt**: gõ chữ tắt rồi dấu cách để ra cả đoạn văn mẫu, ví dụ `;tk`. Tối đa 50 mục, mỗi mục 1.000 ký tự. NamiBar từ chối chữ tắt mà bộ gõ Telex hoặc VNI sẽ biến đổi. Phím chỉ được theo dõi khi mục này đang bật, và không có gì đã gõ được lưu lại. Phần mềm diệt virus có thể hỏi về việc theo dõi phím.
+  - **Ghi âm**: ghi micro ra tệp M4A trong thư mục lưu video quay. Bật **Thu cả tiếng trên máy** khi họp trực tuyến. Trong lúc ghi, chấm đỏ trên thanh dùng để tạm dừng, lưu hoặc hủy.
   - **Lấy mã màu**: bấm một điểm trên màn hình để chép mã `#RRGGBB`. Phím mũi tên nhích từng điểm ảnh, Esc để hủy.
   - **Sắp xếp tệp**: đưa các tệp lẻ trong Tải xuống, Màn hình nền, Tài liệu hoặc thư mục tự chọn vào thư mục con theo loại, theo tháng sửa cuối, hoặc cả hai. Xem trước rồi mới bấm. Thư mục con, lối tắt, tệp ẩn và tệp đang tải dở giữ nguyên. Tệp trùng tên được thêm số, không ghi đè. **Hoàn tác** trả lại lượt gần nhất, cho tới khi thoát NamiBar. Thư mục của Windows và phần mềm bị từ chối.
   - **Chặn xao nhãng**: trong pha tập trung của Pomodoro, ứng dụng đã chọn tự thu nhỏ khi mở lên, không bị đóng. Thông báo có nút **Dùng 5 phút**. Ứng dụng Store chạy trong khung chung của Windows và ứng dụng chạy bằng quyền quản trị viên không chặn được.

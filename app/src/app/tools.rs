@@ -60,12 +60,29 @@ impl App {
                 shell::open_url(&url);
             }
             ToolCmd::RecordVoice(computer) => self.start_voice(computer),
+            ToolCmd::Show(tab) => {
+                self.show_tools();
+                self.st.ui.tools.tab = tab;
+            }
+            ToolCmd::ShowControls => {
+                self.set_page(PageKind::Dashboard);
+                self.st.ui.controls.open = true;
+            }
+            ToolCmd::ShowTimer => {
+                self.set_page(PageKind::Dashboard);
+                self.st.ui.dashboard.widgets = false;
+                self.st.ui.dashboard.choosing_timer = true;
+            }
             ToolCmd::OpenSort => {
+                self.st.ui.tools.open = true;
+                self.set_page(PageKind::Dashboard);
                 self.st.ui.tools.sort.show();
                 self.sort_cmd(ToolCmd::LookIn(Default::default()));
             }
             ToolCmd::LookIn(_) | ToolCmd::Sort | ToolCmd::UndoSort => self.sort_cmd(c),
             ToolCmd::OpenFocus => {
+                self.st.ui.tools.open = true;
+                self.set_page(PageKind::Dashboard);
                 self.st.ui.tools.focus.running = shell::open_programs();
                 self.st.ui.tools.focus.open = true;
             }
