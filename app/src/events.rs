@@ -102,6 +102,8 @@ pub enum AppEvent {
     Convert(crate::services::convert::News),
     /// Một lượt đổi tên trên Kệ (hoặc hoàn tác) đã xong.
     Renamed(crate::services::rename::Done),
+    /// Sắp xếp tệp: thư mục vừa đọc xong, hoặc một lượt xếp hay hoàn tác đã xong.
+    Sorting(crate::services::sorting::News),
     /// Người dùng vừa dán mục đầu hàng của phần dán lần lượt.
     QueuePasted,
     /// Hộp AirPods vừa mở gần máy: tên dòng máy và mức pin từng phần.
@@ -213,6 +215,8 @@ pub enum AppEvent {
     RecordFolderPicked(String),
     /// Thông báo ứng dụng Windows bắt được từ toast banner.
     AppNotice(notchneik_core::app_notify::AppNotice),
+    /// Ứng dụng đã nhận câu trả lời cho thông báo này hay chưa.
+    Replied(u64, crate::services::toast_reply::Outcome),
     /// Kết quả nhận diện bài hát từ AudD.
     SongRecognized(Result<Option<notchneik_core::recognize::RecognizedTrack>, String>),
     /// Chỉ dùng trong kiểm thử (`NOTCHNEIK_SIMULATE`): câu hỏi khởi động cùng

@@ -1,6 +1,6 @@
 //! "Claude suggests" panel under the task list. Nothing is sent before a click (or the
 //! daily switch), and a suggestion becomes a task only when the user picks it.
-use crate::commands::{AssistCmd, Command};
+use crate::commands::{AgentCmd, AssistCmd, Command};
 use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
 use crate::services::sessions::assist::AssistError;
@@ -9,6 +9,7 @@ use crate::ui::{wid, wid_n, PillStyle, Ui};
 use notchneik_core::assist::{duet_message, Suggestion};
 use notchneik_core::datetime::Date;
 use notchneik_core::geom::{palette, Color, Point, Rect};
+use notchneik_core::settings::AiTarget;
 use notchneik_core::todo::{fmt_day, fmt_time};
 use notchneik_core::{t, tf};
 
@@ -67,11 +68,11 @@ fn status(phase: AssistPhase) -> Option<&'static str> {
         AssistPhase::NothingNew => t!("Nothing more to suggest right now.", "Hiện không có gì cần gợi ý thêm."),
         AssistPhase::Error(AssistError::Missing) => t!(
             "Claude Code is not installed on this PC.",
-            "Máy này chưa cài Claude Code. Cài xong rồi thử lại."
+            "Chưa tìm thấy Claude Code trên máy này."
         ),
         AssistPhase::Error(AssistError::SignedOut) => t!(
-            "Claude Code is signed out. Open it, sign in, then retry.",
-            "Claude Code chưa đăng nhập. Mở Claude Code, đăng nhập rồi thử lại."
+            "Claude Code is signed out. Sign in once, then retry.",
+            "Claude Code chưa đăng nhập. Đăng nhập một lần rồi thử lại."
         ),
         AssistPhase::Error(AssistError::Limit) => t!(
             "Your Claude usage limit is reached. Try again later.",
@@ -197,6 +198,17 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     let mut offer_all = false;
     if let Some(msg) = status(st.ui.assist.phase) {
         ui.c.text(msg, list.inset(12.0, 0.0), &TextStyle::new(13.0).center().wrap());
+        let fix = match st.ui.assist.phase {
+            AssistPhase::Error(AssistError::SignedOut) => Some((t!("Sign in to Claude", "Đăng nhập Claude"), AgentCmd::SignIn)),
+            AssistPhase::Error(AssistError::Missing) => Some((t!("Set up", "Xem cách thiết lập"), AgentCmd::Open(AiTarget::Panel))),
+            _ => None,
+        };
+        if let Some((label, action)) = fix {
+            let r = Rect::from_center(Point::new(list.center().x, list.y + 14.0), 160.0, 28.0);
+            if ui.pill(wid("assist.fix"), r, label, None, PillStyle::Primary(accent)).clicked {
+                st.cmds.push(Command::Agents(action));
+            }
+        }
         if !running && n > 0 {
             let back = Rect::from_center(Point::new(list.center().x, list.bottom() - 14.0), 130.0, 28.0);
             if ui

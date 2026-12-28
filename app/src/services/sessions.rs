@@ -40,6 +40,11 @@ impl Session {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {
     Missing,
+    /// The desktop app is there, but not yet the command line tool it downloads on first use.
+    AppOnly,
+    SignedOut,
+    /// Codex runs on an API key or another service, which has no plan limits to ask for.
+    OwnService,
     Unavailable,
     Busy,
     UnknownDelivery,
@@ -129,6 +134,28 @@ fn on_path(file: &str) -> Option<PathBuf> {
         .filter(|dir| dir.is_absolute())
         .map(|dir| dir.join(file))
         .find(|p| p.is_file())
+}
+
+/// Everything a short command prints, or `None` when it takes longer than `secs`.
+fn output(cmd: &mut Command, secs: u64) -> Option<String> {
+    let mut child = cmd
+        .creation_flags(0x08000000)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let stdout = child.stdout.take()?;
+    let (tx, rx) = mpsc::sync_channel(1);
+    std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = stdout.take(256 * 1024).read_to_string(&mut text);
+        let _ = tx.send(text);
+    });
+    let text = rx.recv_timeout(Duration::from_secs(secs)).ok();
+    let _ = child.kill();
+    let _ = child.wait();
+    text
 }
 
 // Read newline-delimited messages on a bounded pipe. An unresponsive CLI cannot block the UI.

@@ -309,7 +309,7 @@ fn places() -> Places {
     }
 }
 
-fn known_folder(id: &GUID) -> Option<String> {
+pub(super) fn known_folder(id: &GUID) -> Option<String> {
     unsafe {
         let raw = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).ok()?;
         let path = raw.to_string().ok();

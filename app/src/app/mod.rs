@@ -131,10 +131,25 @@ const TIMER_TRIM: usize = 30;
 const TIMER_STRIP: usize = 31;
 /// Dán lần lượt: hết một loạt báo chép, hoặc thử đặt lại bảng nhớ tạm.
 const TIMER_QUEUE: usize = 32;
+/// Xem cửa sổ đang dùng có nằm dưới notch không: phóng to bằng nút không phát sự
+/// kiện rẻ nào, còn hook vị trí thì đánh thức app theo từng cú chuột.
+const TIMER_DODGE: usize = 33;
+/// Màn hình báo thay đổi trước khi vị trí của chúng ổn định: xem lại một lần nữa.
+const TIMER_DISPLAY: usize = 34;
+/// Con trỏ có nằm yên ở mép màn hình khi thanh đang ẩn vì toàn màn hình không.
+const TIMER_EDGE: usize = 40;
+/// Hết 5 phút cho dùng tạm một ứng dụng khi đang tập trung.
+const TIMER_FOCUS: usize = 41;
+const DISPLAY_SETTLE_MS: u32 = 1500;
+const DODGE_MS: u32 = 900;
+/// Chạm vào vạch nhỏ thì thanh hiện ra trước, giữ thêm ngần này mới mở bảng.
+const SLIM_OPEN_EXTRA_S: f64 = 0.35;
 /// Đủ lâu để không làm chậm lần mở lại ngay sau đó.
 const TRIM_MS: u32 = 5 * 60 * 1000;
 /// Thời lượng hiển thị một HUD; HUD cùng loại sẽ đặt lại thời gian (D92).
 const HUD_S: f64 = 1.5;
+/// Sau khi mở trang của Google, chờ địa chỉ lịch được chép trong ngần này giây.
+const CALENDAR_WAIT_S: f64 = 600.0;
 /// Thời lượng một thông báo (uống nước hoặc "Time's up") nếu không chạm vào.
 const PEEK_S: f64 = 20.0;
 /// Thời lượng một thông báo hệ thống (spec thông báo và HUD, 5.1; D91).
@@ -146,11 +161,8 @@ const PEEK_LEAVE_S: f64 = 3.0;
 
 /// Lò xo mở rộng vượt ngưỡng 3 %; bề mặt cửa sổ chừa sẵn 5 %.
 const OVERSHOOT: f32 = 1.05;
-/// Tần suất cập nhật mặt nạ nhấp chuột khi notch di chuyển (vì vô hình nên
-/// có thể chậm sau viền một hai khung hình).
-const MASK_INTERVAL: f64 = 1.0 / 30.0;
 /// Thời gian nội dung cũ biến mất (giây).
-const OUTGOING_FADE: f64 = 0.14;
+const OUTGOING_FADE: f64 = 0.18;
 /// Con trỏ quay lại notch rất nhanh sau khi rời đi (trong lúc vẫn đang thu
 /// nhỏ) thì mở lại ngay lập tức.
 const REOPEN_S: f64 = 0.3;
@@ -225,7 +237,7 @@ pub(crate) fn office_defaults() -> Settings {
     // DXGI must sample only the desktop behind the bar. Otherwise Liquid falls back to Smoke.
     s.hide_in_capture = true;
     s.shape = NotchShape::Floating;
-    s.scale = 1.15;
+    s.scale = notchneik_core::settings::SCALE_DEFAULT;
     s.default_page = DefaultPage::Dashboard;
     s.time_format = TimeFormat::H24;
     s.autostart = false;
@@ -593,6 +605,14 @@ pub struct App {
     /// Cửa sổ phụ có đang lắng nghe `WM_CLIPBOARDUPDATE` hay không (D142).
     clip_listening: bool,
     queue_clip: extras::QueueClip,
+    keeper: focus::Keeper,
+    edge: notchneik_core::edge::Edge,
+    edge_armed: bool,
+    /// Đang hiện trên một ứng dụng toàn màn hình vì con trỏ gọi ra từ mép.
+    over_full: bool,
+    /// Tới lúc này (đồng hồ đơn điệu), một địa chỉ lịch vừa chép sẽ được nối ngay:
+    /// người dùng vừa bấm mở trang của Google từ Cài đặt.
+    calendar_wait: Option<f64>,
     /// Hook bàn phím của gõ tắt và dán lần lượt, chỉ khi một trong hai đang bật.
     typing: Option<services::typing::Typing>,
     /// Lượt chụp màn hình sắp tới là để lấy mã màu.
@@ -634,6 +654,8 @@ pub struct App {
     tray: Option<Tray>,
     /// Dải thông tin trên taskbar, khi đang bật.
     strip: Option<strip::StripState>,
+    /// Thanh nhỏ trên các màn hình khác (`all_screens`).
+    twins: Vec<crate::twin::Twin>,
     tray_retries: u32,
     taskbar_created_msg: u32,
     /// Lần khởi chạy đầu tiên với tệp cài đặt này: khóa Run được đặt theo đúng cấu hình.
@@ -661,6 +683,8 @@ pub struct App {
     /// Theo dõi toàn màn hình và cửa sổ nền trước (D93, D94); None nếu
     /// Tắt cả cảnh báo mở ứng dụng và ẩn khi toàn màn hình, hoặc khởi chạy thất bại.
     fullscreen_watch: Option<services::fullscreen::FullscreenWatcher>,
+    /// Cửa sổ đang dùng nằm dưới chỗ của notch đóng.
+    covering: bool,
     /// Một pha Pomodoro đã kết thúc lúc toàn màn hình: phát chuông và mở khi thoát (D93).
     pomodoro_pending: bool,
     /// Số lần đã kiểm tra lại toàn màn hình kể từ khi notch bị ẩn (D93).
@@ -809,6 +833,11 @@ impl App {
             saver: Saver::default(),
             clip_listening: false,
             queue_clip: Default::default(),
+            keeper: Default::default(),
+            edge: Default::default(),
+            edge_armed: false,
+            over_full: false,
+            calendar_wait: None,
             typing: None,
             capture_pick: false,
             big_store_logged: false,
@@ -827,6 +856,7 @@ impl App {
             left_at: f64::NEG_INFINITY,
             tray: None,
             strip: None,
+            twins: Vec::new(),
             tray_retries: 0,
             taskbar_created_msg,
             first_run,
@@ -840,6 +870,7 @@ impl App {
             glass_dark_ink: false,
             skin: None,
             fullscreen_watch: None,
+            covering: false,
             pomodoro_pending: false,
             fullscreen_rechecks: 0,
             charger: ChargerWatch::default(),
@@ -925,6 +956,8 @@ impl App {
             }
         }
         self.hover.set_open_delay(self.st.settings.hover.open_delay_s());
+        self.refresh_twins();
+        self.sync_dodge();
         self.try_add_tray();
         // `NamiBar.exe --settings` khi chưa có tiến trình khác: khởi chạy và mở Cài đặt
         // (nếu đã có tiến trình khác, lệnh sẽ gửi sang đó; D141).
@@ -1284,7 +1317,9 @@ impl App {
 mod agents;
 mod assist;
 mod commands;
+mod edge;
 mod extras;
+mod focus;
 mod frame;
 mod helpers;
 mod interaction;
@@ -1295,5 +1330,6 @@ mod strip;
 #[cfg(test)]
 mod tests;
 mod tools;
+mod twins;
 
 use helpers::*;

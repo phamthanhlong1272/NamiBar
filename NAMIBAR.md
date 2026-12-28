@@ -1,4 +1,4 @@
-# NamiBar 0.4.0 cho Windows x64
+# NamiBar 0.5.1 cho Windows x64
 
 Mở **NamiBar.exe**, rồi đưa chuột lên thanh nổi. Hồ sơ mới đặt thanh ở giữa cạnh trên. Nút ghim bên phải giữ bảng mở trong lúc bạn làm việc. Bấm biểu tượng lưới trên thanh điều hướng để về **Trang chủ**.
 
@@ -21,7 +21,7 @@ Có nhiều màn hình thì kéo thanh thẳng sang màn hình khác. Muốn tha
 | Tách việc từ email, tin nhắn | Chép đoạn chữ, bấm **AI** rồi **Từ đoạn vừa chép**, xem lại và bấm **Gửi Claude tách việc**. |
 | Giao việc hôm nay cho Claude Duet | Bấm **AI** rồi **Giao Duet**, xem lại và bấm **Chép và mở Duet**. Trong Duet, bấm Ctrl+V rồi gửi. |
 | Xem phiên AI và hạn mức | Bấm ô **AI** trên Trang chủ hoặc phím Ctrl+Alt+I. |
-| Xem lịch hẹn Google Calendar | Vào **Cài đặt → Công việc & AI → Google Calendar**, bấm **Mở trang** để lấy địa chỉ iCal bí mật rồi dán vào ô. Lịch hẹn hiện cạnh việc trong **Hôm nay** và **Lịch**. |
+| Xem lịch hẹn Google Calendar | Vào **Cài đặt → Công việc & AI → Google Calendar**, bấm **Mở trang** rồi chép địa chỉ iCal bí mật. NamiBar tự nối khi bạn vừa chép. Lịch hẹn hiện cạnh việc trong **Hôm nay** và **Lịch**. |
 | Bắt đầu phiên tập trung | Bấm nút phát trên thẻ **Tập trung**. Bấm lần nữa để tạm dừng. Bấm vào số phút để mở trang Pomodoro. |
 | Tìm lại đoạn đã chép | Chọn **Nhớ tạm** và gõ một phần nội dung. Tìm kiếm phân biệt dấu tiếng Việt, bỏ qua hoa thường và tìm cả phần nằm ngoài dòng xem trước. |
 | Chuyển bảng sang Excel | Chọn chính dòng văn bản để chép lại các dấu tab và xuống dòng, rồi nhấn Ctrl+V trong Excel. NamiBar lưu văn bản thuần, không giữ định dạng, công thức hay kiểu ô của bảng gốc. |
@@ -30,14 +30,15 @@ Có nhiều màn hình thì kéo thanh thẳng sang màn hình khác. Muốn tha
 | Tìm mọi thứ bằng một ô | Bấm kính lúp trên Trang chủ, hoặc nhấn **Ctrl+Alt+F** ở bất cứ đâu, rồi gõ. Gõ không dấu vẫn tìm được. Dùng mũi tên và Enter để mở. Rê chuột vào một dòng để mở thư mục chứa, chép đường dẫn hoặc đưa lên Kệ tệp. |
 | Giữ tệp tạm | Kéo tệp vào thanh. Mở **Kệ tệp** để kéo tiếp sang ứng dụng khác. Gỡ thẻ khỏi kệ vẫn giữ nguyên tệp gốc. |
 | Đọc chữ trong ảnh | Bấm **Chụp OCR**, khoanh vùng, chọn **Đọc chữ**, soát kết quả rồi sao chép. |
-| Xem thêm | Bấm **Tiện ích** để xem lịch, hệ thống và các tiện ích cũ. Bấm hai mũi tên trên từng ô để đổi nội dung. |
+| Hiện đủ mục trên Trang chủ | Trang chủ mở ra ở dạng gọn. Bấm **Xem thêm** để hiện thông số máy, âm lượng, **Hẹn giờ**, **Yên tĩnh** và **Bảng điều khiển**. Bấm mũi tên lên ở góc dưới để thu gọn. NamiBar nhớ lựa chọn này. Nhạc đang mở, hẹn giờ và chế độ yên tĩnh đang bật vẫn hiện ở dạng gọn. |
+| Tiện ích | Bấm **Xem thêm**, rồi bấm **Tiện ích** để xem lịch, hệ thống và các tiện ích cũ. Bấm hai mũi tên trên từng ô để đổi nội dung. |
 | Thoát | Nhấp phải biểu tượng NamiBar ở khay hệ thống rồi chọn **Thoát**. |
 
 ![Lịch sử và lệnh sao chép một dòng](docs/namibar/clipboard.png)
 
 ## Bảng điều khiển
 
-Mở **Bảng điều khiển** ở chân Trang chủ. Cuộn chuột trong từng cột hoặc kéo thanh cuộn dọc. Màn hình hẹp dùng hai thẻ **Điều khiển** và **Thiết lập**. Nút **Tất cả cài đặt** và bánh răng trên thanh điều hướng mở cửa sổ đầy đủ.
+Trên Trang chủ, bấm **Xem thêm** rồi **Bảng điều khiển**. Cuộn chuột trong từng cột hoặc kéo thanh cuộn dọc. Màn hình hẹp dùng hai thẻ **Điều khiển** và **Thiết lập**. Nút **Tất cả cài đặt** và bánh răng trên thanh điều hướng mở cửa sổ đầy đủ.
 
 ![Các điều khiển và thiết lập nhanh](docs/namibar/controls.png)
 
@@ -67,7 +68,7 @@ Muốn tìm cả tệp trên máy, bấm **Bật tìm tệp**. NamiBar lập dan
 
 ## Claude gợi ý việc
 
-NamiBar hỏi [Claude Code](https://code.claude.com/docs/en/cli-reference) đã cài và đăng nhập trên máy. Mỗi lần hỏi dùng hạn mức của gói Claude, không dùng khóa API trong biến môi trường.
+NamiBar hỏi [Claude Code](https://code.claude.com/docs/en/cli-reference) đã cài và đăng nhập trên máy, kể cả bản đi kèm ứng dụng Claude. Mỗi lần hỏi dùng hạn mức của gói Claude, không dùng khóa API trong biến môi trường.
 
 - **Gợi ý hôm nay** gửi các việc đang mở, tên việc xong trong 3 ngày qua, tên các gợi ý đã bỏ, cùng dự án, tên phiên và yêu cầu cuối của tối đa 8 phiên Claude Code trong 3 ngày qua. Ghi chú chỉ được gửi khi bật **Đọc cả ghi chú**.
 - **Từ đoạn vừa chép** gửi đoạn chữ mới nhất trong Nhớ tạm (tối đa 6.000 ký tự) và các việc đang mở. NamiBar cho xem đoạn chữ trước khi gửi.
@@ -79,13 +80,18 @@ NamiBar hỏi [Claude Code](https://code.claude.com/docs/en/cli-reference) đã 
 - **Phiên AI** liệt kê các phiên Claude Code và Codex đang mở, kèm trạng thái đang làm, chờ bạn hoặc đã xong. Bấm một dòng để đưa cửa sổ của phiên đó ra trước. Phiên Codex không cho biết cửa sổ của mình nên có thể chỉ mở được ứng dụng Codex.
 - Thanh báo khi một phiên Claude Code cần bạn, khi một phiên làm xong sau ít nhất 10 giây và khi hạn mức qua 80% hoặc 95%. Codex không công bố lúc cần bạn nên chỉ có báo làm xong.
 - Hạn mức hiện theo cửa sổ 5 giờ và 7 ngày. NamiBar hỏi chính công cụ đã cài trên máy, không đọc mã đăng nhập.
+- Codex chạy qua khóa API hoặc dịch vụ riêng (như Cockpit Tools): phiên và báo làm xong vẫn hiện bình thường. Hạn mức lấy từ số Codex ghi lại sau lượt chạy gần nhất. Nếu dịch vụ đó dùng chung nhiều tài khoản, đây là số của tài khoản vừa trả lời, không phải tổng. NamiBar chỉ đọc tên dịch vụ trong `config.toml`, không đọc khóa.
 - Máy chủ thử và trình chạy kiểm thử do phiên AI mở nằm cuối danh sách, kể cả khi phiên đã đóng. Bấm **Dừng** hai lần để tắt. Mục này chỉ thấy những gì được mở khi NamiBar đang chạy.
+- Khi chưa có phiên nào mở, bảng cho biết từng công cụ còn thiếu gì và nút để làm tiếp. **Đăng nhập** của Claude mở một cửa sổ đen và trình duyệt: bấm đồng ý trên trình duyệt là xong. Bản Claude Code đi kèm ứng dụng Claude cần đăng nhập riêng một lần.
+- Không đọc được trò chuyện trên web claude.ai, ChatGPT, Gemini. Phiên và hạn mức của Gemini cũng chưa đọc được.
 - Các nút **Claude**, **Duet**, **ChatGPT**, **Codex** mở ứng dụng đã cài, nếu chưa có thì mở trang web. Duet trên Windows chỉ có bản web.
 - Đổi phím tắt, thứ phím tắt mở ra và tắt theo dõi trong **Cài đặt → Công việc & AI**.
 
 ## Google Calendar
 
-- Lấy địa chỉ trên máy tính: mở Google Calendar, vào **Cài đặt**, chọn lịch ở cột trái, tới **Tích hợp lịch** và chép **Địa chỉ bí mật ở định dạng iCal**.
+- Bấm **Nối Google Calendar** ở đầu trang **Lịch**, rồi bấm **Mở trang**. Trên trang của Google: bấm tên lịch dưới **Chế độ cài đặt cho lịch của tôi**, bấm **Tích hợp lịch**, chép **Địa chỉ bí mật ở định dạng iCal**.
+- Trong 10 phút sau khi bấm **Mở trang**, địa chỉ vừa chép được nối ngay. Quá thời gian đó thì bấm **Dán**.
+- Tài khoản công ty hoặc trường học không thấy địa chỉ này thì có thể quản trị viên đã tắt chia sẻ lịch.
 - Ai có địa chỉ này đều xem được lịch, nên chỉ dán vào NamiBar. NamiBar khóa địa chỉ bằng tài khoản Windows trước khi lưu, không hiện lại và không đưa vào mục **Nhớ tạm**. Nếu lỡ để lộ, bấm **Đặt lại** cạnh địa chỉ trong Google Calendar rồi dán địa chỉ mới.
 - NamiBar chỉ đọc lịch, không sửa hay xóa. Bấm vào một lịch hẹn để mở ngày đó trong Google Calendar.
 - Lịch được đọc lại 10 phút một lần. Google có thể đưa lịch hẹn mới ra địa chỉ này chậm hơn.
@@ -93,17 +99,19 @@ NamiBar hỏi [Claude Code](https://code.claude.com/docs/en/cli-reference) đã 
 
 ## Công cụ
 
-Bấm **Công cụ** ở chân Trang chủ. Không mục nào chạy nền khi chưa dùng.
+Bấm **Công cụ** ở chân Trang chủ. Không mục nào chạy nền khi chưa dùng. Không nhớ công cụ nằm ở đâu thì gõ tên vào ô tìm kiếm.
 
 - **Đổi tệp**: chọn tệp hoặc lấy từ **Kệ tệp**, rồi bấm định dạng muốn đổi sang. Hỗ trợ Word, Excel, PowerPoint, PDF, ảnh, video và âm thanh. Nhiều ảnh đổi sang PDF sẽ ghép thành một tệp. **Ảnh nhẹ** thu ảnh về cạnh dài tối đa 1.920 điểm ảnh để gửi mail. Kết quả nằm cạnh tệp gốc, tệp gốc giữ nguyên. Tệp Office, và việc đổi PDF sang Word hoặc văn bản, cần Microsoft Office cài trên máy. Tệp không được gửi lên mạng.
 - **Sổ tính**: mỗi dòng một phép tính, kết quả hiện bên phải, bấm vào để chép. Đặt tên rồi dùng lại ở dòng sau, ví dụ `đơn giá = 250000` rồi `đơn giá * 12`. Đổi đơn vị bằng `250 km sang dặm`. Nút **Chép chữ** đọc số tiền thành chữ. Dấu cộng mở sổ mới, tối đa sáu sổ, mỗi sổ 40 dòng, được lưu trên máy. Tỷ giá chỉ tải từ [Exchange Rate API](https://www.exchangerate-api.com) khi bấm **Lấy tỷ giá mới** và chỉ để tham khảo.
 - **Sửa chữ**: chép một đoạn bằng Ctrl+C rồi chọn cách sửa, như đổi hoa thường, bỏ dấu, gộp một dòng hoặc bỏ dòng trùng. Kết quả được chép sẵn để dán. Hai nút **Dịch** mở Google Dịch trên trình duyệt với đoạn chữ đó, nên đoạn chữ được gửi tới Google. Đoạn quá dài thì nhấn Ctrl+V vào trang vừa mở.
-- **Ghi âm**: ghi micro ra tệp M4A trong thư mục lưu video quay. Bật **Thu cả tiếng trên máy** khi họp trực tuyến. Trong lúc ghi, chấm đỏ trên thanh dùng để tạm dừng, lưu hoặc hủy.
-- **Thêm**: bốn công cụ nhỏ dưới đây.
+- **Thêm**: các công cụ ít dùng hơn dưới đây.
   - **Giữ máy thức**: màn hình và máy không tự tắt cho tới khi tắt mục này hoặc thoát NamiBar.
   - **Dán lần lượt**: bật lên, chép lần lượt từng ô hoặc đoạn chữ, rồi mỗi lần **Ctrl+V** sẽ dán một mục theo đúng thứ tự đã chép. Dán hết thì tự tắt. **Bỏ qua** bỏ mục sắp dán. Chỉ nhận chữ, tối đa 200 mục, không ghi ra đĩa. Dán bằng chuột phải thì hàng không chuyển sang mục kế.
   - **Gõ tắt**: gõ chữ tắt rồi dấu cách để ra cả đoạn văn mẫu, ví dụ `;tk`. Tối đa 50 mục, mỗi mục 1.000 ký tự. NamiBar từ chối chữ tắt mà bộ gõ Telex hoặc VNI sẽ biến đổi. Phím chỉ được theo dõi khi mục này đang bật, và không có gì đã gõ được lưu lại. Phần mềm diệt virus có thể hỏi về việc theo dõi phím.
+  - **Ghi âm**: ghi micro ra tệp M4A trong thư mục lưu video quay. Bật **Thu cả tiếng trên máy** khi họp trực tuyến. Trong lúc ghi, chấm đỏ trên thanh dùng để tạm dừng, lưu hoặc hủy.
   - **Lấy mã màu**: bấm một điểm trên màn hình để chép mã `#RRGGBB`. Phím mũi tên nhích từng điểm ảnh, Esc để hủy.
+  - **Sắp xếp tệp**: đưa các tệp lẻ trong Tải xuống, Màn hình nền, Tài liệu hoặc thư mục tự chọn vào thư mục con theo loại, theo tháng sửa cuối, hoặc cả hai. Xem trước rồi mới bấm. Thư mục con, lối tắt, tệp ẩn và tệp đang tải dở giữ nguyên. Tệp trùng tên được thêm số, không ghi đè. **Hoàn tác** trả lại lượt gần nhất, cho tới khi thoát NamiBar. Thư mục của Windows và phần mềm bị từ chối.
+  - **Chặn xao nhãng**: trong pha tập trung của Pomodoro, ứng dụng đã chọn tự thu nhỏ khi mở lên, không bị đóng. Thông báo có nút **Dùng 5 phút**. Ứng dụng Store chạy trong khung chung của Windows và ứng dụng chạy bằng quyền quản trị viên không chặn được.
 
 Dán lần lượt và Gõ tắt không hoạt động trong ứng dụng chạy bằng quyền quản trị viên, vì Windows chặn.
 
@@ -154,7 +162,7 @@ Mã thoát: 0 đã gửi hoặc đã chọn nút, 1 bấm vào thông báo hoặ
 ## Cài đặt nên biết
 
 - **Chung** cho phép chọn trang mặc định, sắp xếp hoặc tắt từng trang. Tên của Trang chủ trong danh sách cài đặt là **Tổng quan**.
-- **Giao diện** cho phép đổi vị trí, kích cỡ và hiệu ứng. Hồ sơ mới dùng kính lỏng và thanh nổi. Tỷ lệ mặc định là 150% khi cạnh dài của màn hình từ 3.600 pixel, các màn hình còn lại dùng 115%. Để khúc xạ nền, ứng dụng lấy mẫu vùng màn hình sau thanh ngay trên máy và yêu cầu Windows ẩn thanh khi chụp hoặc chia sẻ màn hình. Nếu tắt **Khi chụp và chia sẻ màn hình** hoặc phần cứng không hỗ trợ, ứng dụng dùng nền kính khói. Cách hiển thị khi chia sẻ còn phụ thuộc ứng dụng họp.
+- **Giao diện** cho phép đổi vị trí, kích cỡ và hiệu ứng. Hồ sơ mới dùng kính lỏng và thanh nổi. Tỷ lệ mặc định là 150% khi cạnh dài của màn hình từ 3.600 pixel, các màn hình còn lại dùng 110%. Để khúc xạ nền, ứng dụng lấy mẫu vùng màn hình sau thanh ngay trên máy và yêu cầu Windows ẩn thanh khi chụp hoặc chia sẻ màn hình. Nếu tắt **Khi chụp và chia sẻ màn hình** hoặc phần cứng không hỗ trợ, ứng dụng dùng nền kính khói. Cách hiển thị khi chia sẻ còn phụ thuộc ứng dụng họp.
 - **Thông báo và HUD** có công tắc **Báo sao chép, ẩn nội dung**. Khi thanh đóng, thông báo chỉ cho biết vừa chép văn bản hay hình ảnh. Ứng dụng tôn trọng cờ loại trừ của clipboard. Cần tránh sao chép bí mật từ ứng dụng không đặt cờ này.
 - **Quay/Chụp màn hình** hiển thị hai phím đang dùng. Khi tạo hồ sơ mới, NamiBar thử Ctrl+Alt+A để chụp ẩn thanh và Ctrl+Alt+S để chụp kèm thanh. Nếu bị chiếm, ứng dụng thử thêm Shift. Nếu cả hai lựa chọn cho một thao tác đều bận, phím đó để trống. Nút chụp trên Trang chủ vẫn dùng được.
 - **OCR trên máy mới** cần tải gói Việt / Anh / Latin trong Quay/Chụp màn hình. Gói này được lưu riêng trong hồ sơ người dùng. Sau khi tải, OCR xử lý ảnh cục bộ.
@@ -168,3 +176,8 @@ NamiBar lưu thiết lập, công việc và ghi chú trong `%APPDATA%\NamiBar`.
 Nếu thấy hai thanh cùng hiện, hãy thoát thanh còn lại ở khay hệ thống. NamiBar không tự tắt MuBar hay NotchNeik. Bản này không lấy bản cập nhật từ kho gốc.
 
 Mã nền là [NotchNeik v2.2.3](https://github.com/toolbykien/NotchNeik/tree/v2.2.3) phát hành theo [MIT](https://github.com/toolbykien/NotchNeik/blob/v2.2.3/LICENSE). NamiBar dùng bộ vẽ Windows của dự án, không cần trình giả lập Android. Phần đổi tệp và máy tính dựa trên [PixelPerch](https://github.com/Rover1218/PixelPerch) (MIT). Cú pháp lệnh `notify` và cách đọc pin AirPods theo [QNotch](https://github.com/Somafet/qnotch) (MIT). Giao thức tai nghe Sony theo [Earshot](https://github.com/HellzYeahh/earshot) và [SonyHeadphonesClient](https://github.com/mos9527/SonyHeadphonesClient) (đều MIT). Ảnh minh họa được kết xuất từ mã giao diện bằng Direct2D với dữ liệu mẫu và nền cố định.
+
+## Thông báo và toàn màn hình
+
+- **Trả lời trên thông báo**: nút chuông ở Trang chủ mở danh sách thông báo gần đây. Thông báo có kèm ô trả lời của Windows thì trả lời được ngay tại đó. Ứng dụng không cho trả lời từ bên ngoài sẽ được báo rõ và chữ vừa gõ vẫn còn. Danh sách chỉ nằm trong RAM, nội dung không ghi vào nhật ký.
+- **Gọi ra từ mép màn hình**: khi thanh đang ẩn vì ứng dụng toàn màn hình, để chuột nằm yên 0,3 giây ở mép có thanh thì thanh hiện ra, rời chuột thì ẩn lại. Tắt ở Cài đặt, Giao diện, Ẩn notch. Trò chơi chiếm độc quyền màn hình thì không hiện được.

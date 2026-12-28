@@ -16,6 +16,13 @@ fn art_morph_ease(t: f32) -> f32 {
     1.0 - u * u * u
 }
 
+fn same_place(a: &HitMask, b: &HitMask) -> bool {
+    match (a.notch, b.notch) {
+        (Some((a, ..)), Some((b, ..))) => (a.w - b.w).abs() < 1.0 && (a.h - b.h).abs() < 1.0 && (a.y - b.y).abs() < 1.0,
+        (a, b) => a.is_none() && b.is_none(),
+    }
+}
+
 fn is_music_mode(m: &Mode) -> bool {
     matches!(m, Mode::Open(PageKind::Music) | Mode::Lyrics)
 }
@@ -54,6 +61,7 @@ impl App {
             self.refresh_shelf();
         }
         self.shelf_visible = shelf_visible;
+        self.st.slim = self.slim_now();
         let target = self.target_mode();
         let floating = self.st.settings.shape == notchneik_core::settings::NotchShape::Floating;
         self.island.set_floating(floating, top_gap_for(&target, &self.st));
@@ -80,7 +88,7 @@ impl App {
             let new_content = activities::content_key(&target) != activities::content_key(&self.mode);
             let prev_body = self.island.body_rect_at(self.cx);
             let prev_lay = self.content_rect(&self.mode, prev_body);
-            let eligible = !self.st.settings.minimal
+            let eligible = !self.slim_at_rest()
                 && ((matches!(self.mode, Mode::Closed) && is_music_mode(&target))
                     || (is_music_mode(&self.mode) && matches!(target, Mode::Closed))
                     || (is_music_mode(&self.mode) && is_music_mode(&target)));
@@ -164,6 +172,19 @@ impl App {
         if self.expanded {
             let t = self.placed_body(self.island.target(), self.island.top_gap());
             let dock = Rect::new(t.x - 12.0, t.bottom(), t.w + 24.0, self.island.bottom_room());
+            drawn_px = px_union(drawn_px, px_rect(dock, scale, 1, sw, sh));
+        }
+        let bridge = self.edge_bridge();
+        if let Some(r) = bridge {
+            drawn_px = px_union(drawn_px, px_rect(r, scale, 1, sw, sh));
+        }
+        // While closing, the tab bar fades out where it stood.
+        let leaving_dock = (!self.expanded && !self.planner_open)
+            .then(|| self.outgoing.as_ref().filter(|o| matches!(o.0, Mode::Open(_) | Mode::Lyrics)))
+            .flatten()
+            .map(|o| (self.placed_body(o.2, top_gap_for(&o.0, &self.st)), o.3 * outgoing_left(now - o.1)));
+        if let Some((page, _)) = leaving_dock {
+            let dock = Rect::new(page.x - 12.0, page.bottom() - 12.0, page.w + 24.0, self.island.bottom_room() + 12.0);
             drawn_px = px_union(drawn_px, px_rect(dock, scale, 1, sw, sh));
         }
         let dirty = px_union(self.prev_canvas_px.unwrap_or(full), drawn_px);
@@ -308,6 +329,9 @@ impl App {
                         canvas.fill_rect(dock_r, Color::black(1.0 / 255.0));
                     }
                 }
+                if let Some(r) = bridge.filter(|_| !canvas.on_gpu()) {
+                    canvas.fill_rect(r, Color::black(1.0 / 255.0));
+                }
                 // Khi kính sẵn sàng, dùng kết cấu của nó; nếu không (kiểu khác,
                 // hoặc kính chưa có bản sao hay shader), vẽ thân bằng `Look` của
                 // kiểu đó: khi ấy Mờ và Lỏng trông giống Khói, không bao giờ bị
@@ -418,6 +442,24 @@ impl App {
                     if let Some(fps) = dock_ui.live_fps() {
                         out.4 = Some(out.4.map_or(fps, |f| f.max(fps)));
                     }
+                }
+                if let Some((page, alpha)) = leaving_dock.filter(|(_, a)| *a > 0.01) {
+                    // It follows the page towards the closed bar while it fades.
+                    let k = 1.0 - alpha;
+                    let at = Point::new(page.x + page.w * ax, page.y + page.h * ay);
+                    let xf = scale_about(at, 1.0 - 0.18 * k);
+                    let st = &mut self.st;
+                    // Kept inside the window: a layer that reaches past it would be stretched.
+                    let (x0, x1) = ((page.x - 12.0).max(0.0), (page.right() + 12.0).min(sw as f32 / scale));
+                    let y1 = (page.bottom() + pages::header::DOCK_AND_TIP).min(sh as f32 / scale);
+                    let area = Rect::new(x0, page.bottom(), x1 - x0, y1 - page.bottom());
+                    st.ui.header.show_leaving(st.page);
+                    canvas.layered(area, alpha, xf, |c| {
+                        let mut ghost_input = Input::default();
+                        let mut ghost_hits = Vec::new();
+                        pages::header::draw_dock(&mut Ui::new(c, &mut ghost_input, &mut ghost_hits, now), st, page);
+                    });
+                    st.ui.header.reset();
                 }
                 drawn = true;
                 out
@@ -572,13 +614,29 @@ impl App {
     }
 
     /// Renderer GPU: giữ mặt nạ nhấp chuột vô hình khớp với notch.
-    /// Khi đường viền đang chuyển động thì cập nhật theo nhịp [`MASK_INTERVAL`];
-    /// khi đứng yên thì khớp chính xác.
+    /// Mỗi lần đẩy phải vẽ và gửi cả bitmap cửa sổ, đủ để rớt khung hình. Nên khi
+    /// mở ra thì đẩy một lần theo kích thước đích, khi thu lại thì đợi gần tới nơi.
     pub(super) fn update_hit_mask(&mut self, now: f64) {
-        let mask = self.hit_mask();
+        let moving = !self.island.settled();
+        let shrinking = moving && !self.island.growing() && !self.island.arriving();
+        if shrinking && self.mask.is_some() {
+            return;
+        }
+        let mask = if moving {
+            let g = self.island.target();
+            let gap = self.island.top_gap();
+            HitMask {
+                notch: Some((self.placed_body(g, gap), g.r, self.island.shoulder())),
+                ..self.hit_mask()
+            }
+        } else {
+            self.hit_mask()
+        };
         let due = match &self.mask {
             None => true,
-            Some((m, at)) => *m != mask && (self.island.settled() || now - at >= MASK_INTERVAL),
+            // Đang chuyển động thì chỉ kích thước đích là đáng kể: vai và khe hở còn trôi.
+            Some((m, at)) if moving => m.rect != mask.rect || !same_place(m, &mask) && now - at >= 0.1,
+            Some((m, _)) => *m != mask,
         };
         if !due {
             return;
@@ -1041,7 +1099,16 @@ impl App {
 
     /// Notch đang mở hoặc toàn màn hình: lời nhắc chờ tới lượt, mọi thứ khác bị bỏ qua (D88).
     pub(super) fn blocked(&self) -> bool {
-        blocked_by(self.expanded, self.fullscreen)
+        blocked_by(self.expanded, self.fullscreen || self.over_full)
+    }
+
+    pub(super) fn show_bar(&mut self) {
+        unsafe {
+            let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
+        }
+        self.gfx.set_shown(true);
+        self.shown = true;
+        self.raise();
     }
 
     /// Vào hoặc thoát chế độ toàn màn hình (spec 6.2, D93). Khi vào sẽ đóng mọi
@@ -1050,6 +1117,8 @@ impl App {
     /// hiển thị Pomodoro bị hoãn cùng các thông báo đang chờ.
     pub(super) fn set_fullscreen(&mut self, on: bool) {
         self.fullscreen = on;
+        self.over_full = false;
+        self.sync_edge();
         self.sync_strip();
         if on {
             if self.planner_open {
@@ -1092,12 +1161,7 @@ impl App {
             self.fullscreen_rechecks = 0;
             self.arm_fullscreen_recheck();
         } else {
-            unsafe {
-                let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
-            }
-            self.gfx.set_shown(true);
-            self.shown = true;
-            self.raise();
+            self.show_bar();
             pinfo!("fullscreen: notch shown");
             if std::mem::take(&mut self.pomodoro_pending) {
                 self.pomodoro_alert();
@@ -1110,8 +1174,24 @@ impl App {
 
     /// Chỉ lắng nghe clipboard khi trang Clipboard đang bật (D142): Windows tự
     /// thông báo khi có người sao chép, không cần luồng hay thăm dò định kỳ.
+    /// Nối lịch bằng địa chỉ này, hoặc ngắt. Chỉ lưu bản đã khóa: không khóa được thì
+    /// thôi, không lưu dạng trần.
+    pub(super) fn connect_calendar(&mut self, link: Option<&str>) {
+        self.calendar_wait = None;
+        match link.map_or(Some(String::new()), crate::platform::secret::seal) {
+            Some(sealed) => {
+                let mut new = self.st.settings.clone();
+                new.google_calendar = sealed;
+                self.apply_settings(new);
+            }
+            None => pwarn!("calendar: the address could not be sealed; not saved"),
+        }
+        self.sync_clip_listener();
+        self.refresh_settings_window();
+    }
+
     pub(super) fn sync_clip_listener(&mut self) {
-        let want = needs(&self.st.settings).clipboard || self.st.paste_queue.on();
+        let want = needs(&self.st.settings).clipboard || self.st.paste_queue.on() || self.calendar_wait.is_some();
         if want != self.clip_listening && services::clipboard::listen(self.helper, want) {
             self.clip_listening = want;
             pinfo!("clipboard: listener {}", if want { "on" } else { "off" });
@@ -1136,7 +1216,24 @@ impl App {
         if !self.clip_listening || self.queue_put_this() {
             return;
         }
+        if self.calendar_wait.is_some_and(|until| clock::mono() >= until) {
+            self.calendar_wait = None;
+            self.sync_clip_listener();
+        }
         let read = services::clipboard::read_for_history(self.helper);
+        if let services::clipboard::HistoryRead::Text(t) = &read {
+            if self.calendar_wait.is_some() {
+                if let Some(link) = notchneik_core::gcal::check_link(t) {
+                    self.connect_calendar(Some(&link));
+                    self.offer_system(PeekKind::ToolDone {
+                        title: notchneik_core::t!("Google Calendar connected", "Đã nhận địa chỉ Google Calendar").into(),
+                        detail: notchneik_core::t!("Reading your events", "Đang đọc lịch hẹn của bạn").into(),
+                        ok: true,
+                    });
+                    return;
+                }
+            }
+        }
         self.queue_copied(match &read {
             services::clipboard::HistoryRead::Text(t) => Some(t),
             _ => None,
@@ -1658,21 +1755,17 @@ impl App {
                             s.refresh_weather();
                         }
                     }
-                    SettingsAction::ConnectCalendar(link) => {
-                        // Chỉ lưu bản đã khóa. Không khóa được thì thôi, không lưu dạng trần.
-                        let sealed = match &link {
-                            Some(l) => crate::platform::secret::seal(&l.0),
-                            None => Some(String::new()),
-                        };
-                        match sealed {
-                            Some(sealed) => {
-                                let mut new = self.st.settings.clone();
-                                new.google_calendar = sealed;
-                                self.apply_settings(new);
+                    SettingsAction::DisconnectCalendar => self.connect_calendar(None),
+                    SettingsAction::PasteCalendar => {
+                        let link = services::clipboard::read_text(self.helper).and_then(|t| notchneik_core::gcal::check_link(&t));
+                        match link {
+                            Some(link) => self.connect_calendar(Some(&link)),
+                            None => {
+                                if let Some(w) = &mut self.settings_win {
+                                    w.calendar_refused_paste();
+                                }
                             }
-                            None => pwarn!("calendar: the address could not be sealed; not saved"),
                         }
-                        self.refresh_settings_window();
                     }
                     SettingsAction::RefreshCalendar => {
                         if let Some(s) = &self.services {
@@ -1680,6 +1773,8 @@ impl App {
                         }
                     }
                     SettingsAction::OpenCalendarSettings => {
+                        self.calendar_wait = Some(clock::mono() + CALENDAR_WAIT_S);
+                        self.sync_clip_listener();
                         crate::shell::open_url("https://calendar.google.com/calendar/r/settings");
                     }
                     SettingsAction::RefreshDevices => {

@@ -322,7 +322,10 @@ pub fn pick_record_folder_async(initial_dir: PathBuf, sink: EventSink) {
         }
         let com_ok = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
         let _guard = Guard(com_ok);
-        if let Some(path) = show_folder_dialog(&initial_dir) {
+        if let Some(path) = show_folder_dialog(
+            &initial_dir,
+            notchneik_core::t!("Choose video save folder", "Chọn thư mục lưu video"),
+        ) {
             sink.send(AppEvent::RecordFolderPicked(path));
         }
     });
@@ -331,12 +334,21 @@ pub fn pick_record_folder_async(initial_dir: PathBuf, sink: EventSink) {
     }
 }
 
-fn show_folder_dialog(initial_dir: &Path) -> Option<String> {
+/// Windows' own dialog for choosing a folder. Blocks: call it on a thread of its own.
+pub(super) fn ask_folder(title: &str) -> Option<String> {
+    let com_ok = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
+    let path = show_folder_dialog(Path::new(""), title);
+    if com_ok {
+        unsafe { CoUninitialize() };
+    }
+    path
+}
+
+fn show_folder_dialog(initial_dir: &Path, title: &str) -> Option<String> {
     unsafe {
         let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
         let opts = dialog.GetOptions().ok()?;
         let _ = dialog.SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
-        let title = notchneik_core::t!("Choose video save folder", "Chọn thư mục lưu video");
         let _ = dialog.SetTitle(&HSTRING::from(title));
         if initial_dir.is_dir() {
             if let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(initial_dir.as_os_str()), None) {

@@ -32,6 +32,7 @@ impl App {
             return;
         }
         self.st.ui.tools.open = true;
+        self.st.ui.notices.close();
         self.set_page(PageKind::Dashboard);
         self.st.ui.tools.rename.show(list);
         self.request_frame();

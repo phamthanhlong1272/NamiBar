@@ -68,7 +68,7 @@ pub(super) fn guide(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings)
             "Nhấn {keys} rồi kéo chọn vùng cần chụp"
         )
     };
-    let everyday: [Tip; 6] = [
+    let everyday: [Tip; 8] = [
         (
             Icon::Tray,
             t!("Hold files on the Shelf", "Gom tệp lên Kệ"),
@@ -91,6 +91,22 @@ pub(super) fn guide(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings)
             t!(
                 "Shelf, Select, pick files or folders, then Rename. It can be undone",
                 "Vào Kệ, bấm Chọn, chọn tệp hoặc thư mục rồi bấm Đổi tên. Hoàn tác được"
+            ),
+        ),
+        (
+            Icon::Folder,
+            t!("Tidy up a folder", "Dọn thư mục Tải xuống"),
+            t!(
+                "Tools, More, Sort files. You see the result first and can undo it",
+                "Vào Công cụ, Thêm, Sắp xếp tệp. Xem trước rồi mới xếp, hoàn tác được"
+            ),
+        ),
+        (
+            Icon::Timer,
+            t!("Focus without distractions", "Tập trung, không bị làm phiền"),
+            t!(
+                "Tools, More, Block distractions: tick the apps to minimise",
+                "Vào Công cụ, Thêm, Chặn xao nhãng rồi chọn ứng dụng cần thu nhỏ"
             ),
         ),
         (
@@ -133,8 +149,8 @@ pub(super) fn guide(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings)
             Icon::Mic,
             t!("Record a meeting", "Ghi âm cuộc họp"),
             t!(
-                "Home, Tools, Record. The red dot stays until you stop",
-                "Trang chủ, Công cụ, Ghi âm. Chấm đỏ còn hiện là còn đang ghi"
+                "Home, Tools, More, Record sound. The red dot stays until you stop",
+                "Trang chủ, Công cụ, Thêm, Ghi âm. Chấm đỏ còn hiện là còn đang ghi"
             ),
         ),
         (

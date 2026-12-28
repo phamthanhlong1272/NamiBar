@@ -1,4 +1,4 @@
-# NamiBar 0.4.0 · Windows x64
+# NamiBar 0.5.1 · Windows x64
 
 [Tải NamiBar cho Windows x64](https://github.com/phamthanhlong1272/NamiBar/releases/latest) · [Hướng dẫn sử dụng](NAMIBAR.md) · [Kết quả kiểm tra](docs/namibar/AUDIT.md)
 
@@ -6,7 +6,19 @@ Giải nén rồi mở **NamiBar.exe**. Nếu thanh che tab trình duyệt, ch�
 
 Đây là nhánh độc lập phát triển từ NotchNeik v2.2.3 theo [giấy phép MIT](LICENSE). NamiBar dùng hồ sơ riêng và không cài bản cập nhật từ kho gốc.
 
-Chọn **Bảng điều khiển** trên Trang chủ để điều chỉnh loa, mic, độ sáng, âm lượng từng ứng dụng và thông báo. Chọn **Ghi chú AI** để tìm phiên Codex hoặc Claude Code và xem trước ghi chú.
+Trên Trang chủ, bấm **Xem thêm** rồi **Bảng điều khiển** để điều chỉnh loa, mic, độ sáng, âm lượng từng ứng dụng và thông báo. Chọn **Ghi chú AI** để tìm phiên Codex hoặc Claude Code và xem trước ghi chú.
+
+Bản 0.5.1 làm gọn Trang chủ: chỉ còn các mục hay dùng, bấm **Xem thêm** để hiện đủ.
+
+Bản 0.5.0 thêm:
+
+- **Hiện trên mọi màn hình** (tùy chọn): mỗi màn hình có một thanh nhỏ, đưa chuột vào là thanh mở tại đó.
+
+Bản 0.4.1 sửa theo góp ý khi dùng thử:
+
+- **Không che nội dung**: thanh tự thu thành vạch nhỏ ở mép khi nằm trên cửa sổ đang dùng, đưa chuột vào để hiện lại.
+- **Thanh nhỏ ở cạnh trái, phải**: luôn dựng dọc, kể cả khi phát nhạc hoặc ghi màn hình.
+- **Chuyển động thu gọn** mượt hơn; cỡ mặc định 110%.
 
 Bản 0.4.0 thêm:
 

@@ -1,4 +1,5 @@
 //! NamiBar's home view. Only display actions backed by the user's enabled pages.
+//! It starts short; "Show more" adds system figures, volume, timer and the control center.
 use super::{clipboard::ClipTab, PageKind};
 use crate::commands::{Command, MediaCmd, PomodoroCmd};
 use crate::gfx::{TextStyle, Weight};
@@ -34,6 +35,40 @@ fn label(size: f32) -> TextStyle {
     TextStyle::new(size).weight(Weight::Semibold).color(palette::TEXT)
 }
 
+const INFO_Y: f32 = 173.0;
+const NOW_H: f32 = 55.0;
+const SOUND_H: f32 = 47.0;
+const ROW_H: f32 = 39.0;
+
+/// What the panel in the middle of Home shows: media or system figures, volume and timer.
+/// The short Home keeps only what is going on, so that it can be stopped there.
+fn info_parts(st: &AppState) -> (bool, bool) {
+    if st.settings.home_full {
+        return (true, true);
+    }
+    let d = &st.ui.dashboard;
+    let media = st.media.is_some() && st.settings.pages.music;
+    (media, d.timer_end.is_some() || d.timer_done || d.choosing_timer || d.quiet)
+}
+
+fn info_height(parts: (bool, bool)) -> f32 {
+    match parts {
+        (true, true) => NOW_H + SOUND_H - 1.0,
+        (true, false) => NOW_H,
+        (false, true) => SOUND_H,
+        (false, false) => 0.0,
+    }
+}
+
+fn shortcuts_y(st: &AppState) -> f32 {
+    let h = info_height(info_parts(st));
+    INFO_Y + if h > 0.0 { h + 8.0 } else { 0.0 }
+}
+
+pub(super) fn height(st: &AppState) -> f32 {
+    shortcuts_y(st) + ROW_H + 15.0
+}
+
 pub(super) fn header(ui: &mut Ui, st: &mut AppState, body: Rect) {
     let cy = body.y + 22.0;
     let x = body.x + 21.0;
@@ -49,17 +84,24 @@ pub(super) fn header(ui: &mut Ui, st: &mut AppState, body: Rect) {
     }
     crate::settings_window::draw_brand_emblem(ui, Rect::new(x, cy - 11.0, 22.0, 22.0));
     ui.c.text("NamiBar", Rect::new(x + 28.0, cy - 11.0, 68.0, 22.0), &label(14.5));
-    let widgets = st.ui.dashboard.widgets || st.ui.controls.open || st.ui.tools.open;
-    let r = Rect::new(body.right() - 114.0, cy - 15.0, 98.0, 30.0);
-    let resp = ui.interact(wid("office.widgets"), r, CursorKind::Hand);
-    ui.c.fill_rrect(r, 15.0, Color::white(if resp.hovered { 0.17 } else { 0.07 }));
-    let (icon, text) = if widgets {
-        (Icon::ChevronLeft, t!("Home", "Trang chủ"))
-    } else {
-        (Icon::Grid, t!("Widgets", "Tiện ích"))
-    };
-    ui.c.icon(icon, Rect::new(r.x + 11.0, cy - 7.0, 14.0, 14.0), palette::TEXT);
-    ui.c.text(text, Rect::new(r.x + 31.0, r.y, r.w - 33.0, r.h), &label(12.5));
+    let widgets = st.ui.dashboard.widgets || st.ui.controls.open || st.ui.tools.open || st.ui.notices.open;
+    let button = widgets || st.settings.home_full;
+    let w = if button { 98.0 } else { 0.0 };
+    // Without the button the round ones move to the edge.
+    let r = Rect::new(body.right() - if button { 114.0 } else { 10.0 }, cy - 15.0, w, 30.0);
+    let mut clicked = false;
+    if button {
+        let resp = ui.interact(wid("office.widgets"), r, CursorKind::Hand);
+        clicked = resp.clicked;
+        ui.c.fill_rrect(r, 15.0, Color::white(if resp.hovered { 0.17 } else { 0.07 }));
+        let (icon, text) = if widgets {
+            (Icon::ChevronLeft, t!("Home", "Trang chủ"))
+        } else {
+            (Icon::Grid, t!("Widgets", "Tiện ích"))
+        };
+        ui.c.icon(icon, Rect::new(r.x + 11.0, cy - 7.0, 14.0, 14.0), palette::TEXT);
+        ui.c.text(text, Rect::new(r.x + 31.0, r.y, r.w - 33.0, r.h), &label(12.5));
+    }
     if st.settings.pages.search {
         let find = Rect::new(r.x - 36.0, cy - 15.0, 30.0, 30.0);
         let hit = ui.interact(wid("office.search"), find, CursorKind::Hand);
@@ -69,9 +111,15 @@ pub(super) fn header(ui: &mut Ui, st: &mut AppState, body: Rect) {
             st.cmd(Command::SetPage(PageKind::Search));
         }
     }
-    if resp.clicked {
+    if st.settings.notices.app_notifications && !st.ui.notices.open {
+        let step = if st.settings.pages.search { 72.0 } else { 36.0 };
+        super::notices::bell(ui, st, Rect::new(r.x - step, cy - 15.0, 30.0, 30.0));
+    }
+    if clicked {
         st.ui.controls.open = false;
         st.ui.tools.close();
+        st.ui.notices.close();
+        ui.blur();
         st.ui.dashboard.widgets = !widgets;
     }
 }
@@ -271,14 +319,17 @@ pub(super) fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
             st.cmd(command);
         }
     }
-    draw_info(ui, st, Rect::new(body.x + 16.0, body.y + 173.0, body.w - 32.0, 101.0));
-    super::controls::shortcuts(ui, st, Rect::new(body.x + 16.0, body.y + 282.0, body.w - 32.0, 39.0));
+    let parts = info_parts(st);
+    let bottom = shortcuts_y(st);
+    let info = Rect::new(body.x + 16.0, body.y + INFO_Y, body.w - 32.0, info_height(parts));
+    if info.h > 0.0 {
+        draw_info(ui, st, info, parts);
+    }
+    super::controls::shortcuts(ui, st, Rect::new(body.x + 16.0, body.y + bottom, body.w - 32.0, ROW_H));
 }
 
 // The secondary panel is part of the island, so crossing its edge never dismisses the bar.
-pub(super) fn draw_info(ui: &mut Ui, st: &mut AppState, r: Rect) {
-    use crate::ui::PillStyle;
-    let mint = accent(ui, MINT);
+fn draw_info(ui: &mut Ui, st: &mut AppState, r: Rect, (now, sound): (bool, bool)) {
     let sky = accent(ui, SKY);
     let surface_tint = st
         .media
@@ -288,6 +339,26 @@ pub(super) fn draw_info(ui: &mut Ui, st: &mut AppState, r: Rect) {
         .unwrap_or(sky);
     ui.c.fill_rrect_gradient(r, 18.0, surface_tint.with_alpha(0.15), Color::white(0.045), true);
     ui.c.stroke_rrect(r.inset(0.5, 0.5), 17.5, Color::white(0.12), 1.0);
+    if now {
+        draw_now(ui, st, r);
+    }
+    if now && sound {
+        ui.c.line(
+            Point::new(r.x + 12.0, r.y + 54.0),
+            Point::new(r.right() - 12.0, r.y + 54.0),
+            Color::white(0.12),
+            1.0,
+        );
+    }
+    if sound {
+        draw_sound(ui, st, r, r.bottom() - 40.0);
+    }
+}
+
+/// What is playing, or how busy the PC is.
+fn draw_now(ui: &mut Ui, st: &mut AppState, r: Rect) {
+    use crate::ui::PillStyle;
+    let (mint, sky) = (accent(ui, MINT), accent(ui, SKY));
     let x = r.x + 12.0;
     let art = Rect::new(x, r.y + 9.0, 38.0, 38.0);
     let title = Rect::new(art.right() + 10.0, r.y + 8.0, r.w - 188.0, 21.0);
@@ -370,13 +441,14 @@ pub(super) fn draw_info(ui: &mut Ui, st: &mut AppState, r: Rect) {
             st.cmd(Command::SetPage(PageKind::Music));
         }
     }
-    ui.c.line(
-        Point::new(x, r.y + 54.0),
-        Point::new(r.right() - 12.0, r.y + 54.0),
-        Color::white(0.12),
-        1.0,
-    );
-    let y = r.y + 61.0;
+}
+
+/// Volume, timer and quiet mode.
+fn draw_sound(ui: &mut Ui, st: &mut AppState, r: Rect, y: f32) {
+    use crate::ui::PillStyle;
+    let mint = accent(ui, MINT);
+    let x = r.x + 12.0;
+    let small = TextStyle::new(12.0).color(palette::TEXT_DIM);
     if st.ui.dashboard.choosing_timer {
         ui.c.text(t!("Timer", "Hẹn giờ"), Rect::new(x + 4.0, y, 69.0, 32.0), &label(13.0));
         for (i, m) in [5u32, 15, 30, 60].into_iter().enumerate() {

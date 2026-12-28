@@ -28,6 +28,7 @@ mod settings_window;
 mod sim;
 mod state;
 mod strip;
+mod twin;
 mod ui;
 
 use windows::core::w;

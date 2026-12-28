@@ -374,7 +374,7 @@ fn display_and_position(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
     }
 
     // Một thẻ Bento gọn duy nhất cho các thiết lập màn hình & vị trí.
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 5]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 7]);
     let mut main = s.monitor == MonitorChoice::Primary;
     switch_row(
         ui,
@@ -417,10 +417,38 @@ fn display_and_position(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
         &mut s.follow_screen,
     );
 
+    switch_row(
+        ui,
+        ctl,
+        rows[2],
+        "set.monitor.all",
+        Some((Icon::Monitor, palette::AURORA_VIOLET)),
+        t!("Show on every screen", "Hiện trên mọi màn hình"),
+        Some(t!(
+            "A small bar with the time on each screen; point at one and the bar opens there",
+            "Màn hình nào cũng có thanh nhỏ kèm giờ; đưa chuột vào là thanh mở ngay tại đó"
+        )),
+        &mut s.all_screens,
+    );
+
+    switch_row(
+        ui,
+        ctl,
+        rows[3],
+        "set.dodge",
+        Some((Icon::Minus, palette::AURORA_CYAN)),
+        t!("Move out of the way", "Tự né cửa sổ đang dùng"),
+        Some(t!(
+            "Over a browser tab or page, the bar shrinks to a small handle; point at it to bring it back",
+            "Khi nằm trên tab hay trang web, thanh thu thành vạch nhỏ ở mép; đưa chuột vào để hiện lại"
+        )),
+        &mut s.dodge,
+    );
+
     let pct = notchneik_core::i18n::percent((s.scale * 100.0).round() as u32);
     let scale_slot = row(
         ui,
-        rows[2],
+        rows[4],
         Some((Icon::Sliders, palette::AURORA_VIOLET)),
         t!("Notch size", "Kích thước notch"),
         Some(&pct),
@@ -433,7 +461,7 @@ fn display_and_position(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
 
     let pos_slot = row(
         ui,
-        rows[3],
+        rows[5],
         Some((Icon::Grid, palette::AURORA_CYAN)),
         t!("Anchor edge", "Vị trí neo"),
         Some(t!(
@@ -457,7 +485,7 @@ fn display_and_position(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
     let off_sub = format!("X: {} dp · Y: {} dp", s.offset_x, s.offset_y);
     let reset_slot = row(
         ui,
-        rows[4],
+        rows[6],
         Some((Icon::Reset, palette::AURORA_INDIGO)),
         t!("Reset drag offset", "Đặt lại vị trí kéo thả"),
         Some(&off_sub),
@@ -511,8 +539,8 @@ pub(super) fn appearance(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Sett
         Some((Icon::Minus, palette::AURORA_SKY)),
         t!("Minimal", "Tối giản"),
         Some(t!(
-            "The closed notch shrinks to a thin line",
-            "Notch khi đóng thu gọn thành một vạch mảnh"
+            "Always a small handle on the edge; point at it to bring the bar back",
+            "Luôn thu thành vạch nhỏ ở mép; đưa chuột vào để hiện lại"
         )),
         &mut s.minimal,
     );
@@ -559,7 +587,8 @@ pub(super) fn appearance(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Sett
     }
 
     p.header(ui, ctl, t!("Hide the notch", "Ẩn notch"));
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine, RowKind::TwoLine]);
+    let kinds = [RowKind::TwoLine; 3];
+    let rows = p.card(ui, ctl, &kinds[..if s.hide_fullscreen { 3 } else { 2 }]);
     switch_row(
         ui,
         ctl,
@@ -583,6 +612,21 @@ pub(super) fn appearance(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Sett
         Some(t!("Games, videos and presentations", "Trò chơi, video và bản trình chiếu")),
         &mut s.hide_fullscreen,
     );
+    if s.hide_fullscreen {
+        switch_row(
+            ui,
+            ctl,
+            rows[2],
+            "set.edge",
+            None,
+            t!("Show it from the screen edge", "Gọi ra từ mép màn hình"),
+            Some(t!(
+                "Rest the pointer on the edge for a moment",
+                "Để chuột nằm yên ở mép một chút, thanh sẽ hiện ra"
+            )),
+            &mut s.edge_reveal,
+        );
+    }
     if s.style.is_glass() && !s.hide_in_capture {
         p.note(
             ui,

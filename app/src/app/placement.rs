@@ -5,7 +5,7 @@ use notchneik_core::spring::Spring;
 use windows::Win32::Graphics::Gdi::{MonitorFromPoint, MONITOR_DEFAULTTONEAREST};
 
 pub(super) fn placed(area: Rect, g: Geom, anchor: NotchAnchor, shift: Point, gap: f32) -> Rect {
-    let inset = 12.0;
+    let inset = side_inset(g.w);
     let dock = 48.0 * ((g.h - 60.0) / 85.0).clamp(0.0, 1.0);
     let x = match anchor.column() {
         0 => area.x + inset,
@@ -23,6 +23,12 @@ pub(super) fn placed(area: Rect, g: Geom, anchor: NotchAnchor, shift: Point, gap
         g.w,
         g.h,
     )
+}
+
+/// Gap to the side of the screen: none for the handle, so that a pointer thrown at the edge
+/// lands on it, small for the upright pill, full for everything wider.
+fn side_inset(w: f32) -> f32 {
+    4.0 * ((w - 12.0) / 24.0).clamp(0.0, 1.0) + 8.0 * ((w - 50.0) / 26.0).clamp(0.0, 1.0)
 }
 
 /// Smallest open page plus its gap, dock and margins must fit: the user's size
@@ -49,6 +55,8 @@ pub(super) fn opening_zone(target: Rect) -> Rect {
     Rect::new(target.x, target.y, target.w, target.h + DOCK_STRIP)
 }
 
+/// Reaches from the closed bar to the screen edge it sits at (dp).
+const EDGE_BRIDGE: f32 = 13.0;
 /// Gap plus tab bar below an open panel (dp).
 pub(super) const DOCK_STRIP: f32 = 48.0;
 /// How long the area of the previous page keeps the bar open after the page shrinks away.
@@ -191,7 +199,8 @@ impl App {
         let o = self.surface_origin();
         let at = Point::new(p.x + o.x, p.y + o.y);
         let pill = self.free_place(self.geom_for(&Mode::Closed), top_gap_for(&Mode::Closed, &self.st));
-        pill.contains(at)
+        let b = if self.slim_at_rest() { EDGE_BRIDGE } else { 0.0 };
+        pill.inset(-b, -b).contains(at)
             || self.page_hold.in_grace(at, clock::mono())
             || (!self.island.settled() && opening_zone(self.target_hover_rect()).contains(p))
     }
@@ -270,6 +279,79 @@ impl App {
         self.request_frame();
     }
 
+    /// Dropped close to the left or right side: sit on it, as the upright pill.
+    pub(super) fn snap_to_side(&mut self) {
+        let cfg = &mut self.st.settings;
+        if cfg.anchor.column() != 1 && cfg.offset_x.abs() <= SNAP_REACH {
+            cfg.offset_x = 0;
+        }
+    }
+
+    /// The closed bar rests as a handle on the edge: chosen as "Minimal", or because it
+    /// would cover the window in use.
+    pub(super) fn slim_at_rest(&self) -> bool {
+        (self.st.settings.minimal || self.covering) && !self.st.recording.active
+    }
+
+    pub(super) fn slim_now(&self) -> bool {
+        self.slim_at_rest() && !self.hovering && !self.expanded && self.drag_island.is_none()
+    }
+
+    /// The handle sits on the very edge and the bar it turns into does not: this strip
+    /// between them keeps the pointer on the bar.
+    pub(super) fn edge_bridge(&self) -> Option<Rect> {
+        if !self.hovering || self.expanded || self.peek.is_some() || !self.slim_at_rest() {
+            return None;
+        }
+        let r = self.placed_body(self.island.target(), self.island.top_gap());
+        let b = EDGE_BRIDGE;
+        Some(match (activities::beside_edge(&self.st), self.st.settings.anchor.column()) {
+            (true, 0) => Rect::new(r.x - b, r.y, r.w + b, r.h),
+            (true, _) => Rect::new(r.x, r.y, r.w + b, r.h),
+            _ if self.st.settings.anchor.row() == 2 => Rect::new(r.x, r.y, r.w, r.h + b),
+            _ => Rect::new(r.x, r.y - b, r.w, r.h + b),
+        })
+    }
+
+    /// Start or stop looking at what is under the closed bar.
+    pub(super) fn sync_dodge(&mut self) {
+        unsafe {
+            if self.st.settings.dodge || self.st.settings.all_screens {
+                SetTimer(self.hwnd, TIMER_DODGE, DODGE_MS, None);
+            } else {
+                let _ = KillTimer(self.hwnd, TIMER_DODGE);
+            }
+        }
+        self.check_covering();
+    }
+
+    pub(super) fn check_covering(&mut self) {
+        use services::fullscreen::Front;
+        self.sync_twins();
+        if self.expanded || self.fullscreen || self.drag_island.is_some() {
+            return;
+        }
+        let covering = self.st.settings.dodge
+            && match services::fullscreen::front_window() {
+                Front::Unsure => return,
+                Front::Desktop => false,
+                Front::Window(r) => overlaps(self.closed_place_px(), r),
+            };
+        if covering != self.covering {
+            self.covering = covering;
+            self.request_frame();
+        }
+    }
+
+    /// Where the closed bar sits at its full size (screen px).
+    pub(super) fn closed_place_px(&mut self) -> RECT {
+        let slim = std::mem::replace(&mut self.st.slim, false);
+        let g = geom_for_mode(&Mode::Closed, &self.st, false);
+        let gap = top_gap_for(&Mode::Closed, &self.st);
+        self.st.slim = slim;
+        on_screen_px(&self.st.settings, &self.monitor, self.gfx.scale(), g, gap)
+    }
+
     /// Dragged onto another screen: the bar takes that screen's scaling and stays there.
     /// The place chosen by hand wins over following the screen in use.
     fn cross_to_monitor_at(&mut self, cursor: POINT) -> bool {
@@ -290,6 +372,27 @@ impl App {
         self.use_monitor(info);
         true
     }
+}
+
+/// Place of an outline on the screen `m` (screen px), for the user's position settings.
+pub(super) fn on_screen_px(cfg: &Settings, m: &MonitorInfo, s: f32, g: Geom, gap: f32) -> RECT {
+    let (x, y) = (m.work.left as f32, m.top() as f32);
+    let area = Rect::new(0.0, 0.0, (m.work.right as f32 - x) / s, (m.work.bottom as f32 - y) / s);
+    let oy = if cfg.shape == NotchShape::Floating { cfg.offset_y } else { 0 };
+    let r = placed(area, g, cfg.anchor, Point::new(cfg.offset_x as f32, oy as f32), gap);
+    RECT {
+        left: (x + r.x * s).round() as i32,
+        top: (y + r.y * s).round() as i32,
+        right: (x + r.right() * s).round() as i32,
+        bottom: (y + r.bottom() * s).round() as i32,
+    }
+}
+
+/// Distance from the side (dp) within which a dropped bar goes all the way.
+const SNAP_REACH: i32 = 48;
+
+pub(super) fn overlaps(a: RECT, b: RECT) -> bool {
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 }
 
 /// Top left corner (screen px) that keeps the same spot of the bar under the cursor
@@ -327,6 +430,49 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn the_handle_touches_the_edge_and_the_bar_stays_within_reach_of_it() {
+        let area = Rect::new(0.0, 0.0, 1600.0, 900.0);
+        let at = |g, a, gap| placed(area, g, a, Point::new(0.0, 0.0), gap);
+        let (line, bar) = (activities::SLIM, Geom::new(150.0, 30.0, 15.0));
+        assert_eq!(at(line, NotchAnchor::TopCenter, 0.0).y, 0.0);
+        assert_eq!(at(line, NotchAnchor::BottomLeft, 0.0).bottom(), 900.0);
+        assert!(at(bar, NotchAnchor::TopCenter, 8.0).y <= EDGE_BRIDGE);
+        assert!(at(bar, NotchAnchor::BottomLeft, 8.0).bottom() + EDGE_BRIDGE >= 900.0);
+        let (line, bar) = (activities::SIDE_SLIM, activities::SIDE_PILL);
+        assert_eq!(at(line, NotchAnchor::MiddleLeft, 0.0).x, 0.0);
+        assert_eq!(at(line, NotchAnchor::MiddleRight, 0.0).right(), 1600.0);
+        assert!(at(bar, NotchAnchor::MiddleLeft, 8.0).x <= EDGE_BRIDGE);
+        assert_eq!(at(Geom::new(460.0, 336.0, 32.0), NotchAnchor::MiddleLeft, 8.0).x, 12.0);
+    }
+
+    #[test]
+    fn each_screen_has_its_own_place_for_the_bar() {
+        let r = |left, top, right, bottom| RECT { left, top, right, bottom };
+        let second = MonitorInfo {
+            handle: 2,
+            rect: r(1920, 0, 4480, 1440),
+            work: r(1920, 0, 4480, 1380),
+            dpi: 144,
+        };
+        let mut cfg = Settings::default();
+        cfg.shape = NotchShape::Floating;
+        let bar = Geom::new(150.0, 30.0, 15.0);
+        assert_eq!(on_screen_px(&cfg, &second, 1.5, bar, 8.0), r(3088, 12, 3313, 57));
+        cfg.anchor = NotchAnchor::BottomRight;
+        let at = on_screen_px(&cfg, &second, 1.5, bar, 8.0);
+        assert_eq!((at.right, at.bottom), (4480 - 18, 1380 - 12));
+    }
+
+    #[test]
+    fn only_a_window_under_the_bar_is_in_the_way() {
+        let r = |left, top, right, bottom| RECT { left, top, right, bottom };
+        let bar = r(885, 8, 1035, 38);
+        assert!(overlaps(bar, r(0, 0, 1920, 1032)), "maximized");
+        assert!(!overlaps(bar, r(0, 38, 1920, 1032)), "starts right below");
+        assert!(!overlaps(bar, r(-1920, 0, 0, 1080)), "other screen");
+    }
+
     #[test]
     fn dropping_the_header_round_trips_without_dpi_jumps() {
         let area = Rect::new(0.0, 0.0, 2133.0, 1140.0);

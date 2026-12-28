@@ -98,9 +98,13 @@ pub enum PeekKind {
     },
     /// Thông báo toast từ ứng dụng Windows khác.
     AppNotice {
+        /// Mã trong `recent_notices`.
+        id: u64,
         app: String,
         title: String,
         body: String,
+        /// Trả lời được ngay.
+        reply: bool,
     },
 }
 
@@ -361,6 +365,7 @@ pub struct PageUiState {
     pub dashboard: crate::pages::dashboard::DashboardUi,
     pub search: crate::pages::search::SearchUi,
     pub tools: crate::pages::tools::ToolsUi,
+    pub notices: crate::pages::notices::NoticesUi,
 }
 
 /// Số thông báo gần nhất được giữ để tìm lại.
@@ -444,6 +449,8 @@ pub struct AppState {
     pub landrop: Option<LanDropUi>,
     /// Trạng thái giữ tên bài và crossfade mượt trên notch đóng.
     pub closed_title: ClosedTitleState,
+    /// Notch đóng đang thu thành vạch nhỏ ở mép (Tối giản, hoặc đang né cửa sổ).
+    pub slim: bool,
     /// Tiến trình tải gói mô hình OCR đang chạy (dùng chung cho Cài đặt và CaptureWindow).
     pub ocr_download: Option<crate::services::ocr::OcrDownloadProgress>,
     /// Trạng thái tiến trình phụ chụp màn hình quyền Admin.
@@ -463,6 +470,8 @@ pub struct AppState {
     /// Thông báo Windows vừa hiện, mới nhất trước, để ô tìm kiếm tìm lại được.
     /// Chỉ nằm trong bộ nhớ: không ghi ra đĩa, thoát là mất.
     pub recent_notices: std::collections::VecDeque<(u64, notchneik_core::app_notify::AppNotice)>,
+    /// Mã của thông báo cuối cùng; không dùng lại dù danh sách đã xóa.
+    notice_id: u64,
 }
 
 /// Việc đọc Google Calendar đang ở đâu, để hiện trong Cài đặt.
@@ -567,6 +576,7 @@ impl AppState {
             update: Default::default(),
             landrop: None,
             closed_title: ClosedTitleState::default(),
+            slim: false,
             ocr_download: None,
             capture_helper_state: crate::services::capture_helper::CaptureHelperState::Off,
             weather: None,
@@ -576,14 +586,19 @@ impl AppState {
             recording: RecordingState::default(),
             recognize: RecognizeState::default(),
             recent_notices: Default::default(),
+            notice_id: 0,
         }
     }
 
     /// Nhớ một thông báo vừa đến, bỏ bớt cái cũ nhất khi đầy.
-    pub fn keep_notice(&mut self, n: notchneik_core::app_notify::AppNotice) {
-        let id = self.recent_notices.front().map_or(1, |(id, _)| id + 1);
-        self.recent_notices.push_front((id, n));
+    pub fn keep_notice(&mut self, mut n: notchneik_core::app_notify::AppNotice) -> u64 {
+        self.notice_id += 1;
+        n.at = self.wall as i64;
+        self.recent_notices.push_front((self.notice_id, n));
         self.recent_notices.truncate(MAX_NOTICES);
+        let kept = &self.recent_notices;
+        self.ui.notices.sent.retain(|id, _| kept.iter().any(|(k, _)| k == id));
+        self.notice_id
     }
 
     pub fn cmd(&mut self, c: Command) {

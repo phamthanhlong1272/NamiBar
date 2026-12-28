@@ -8,9 +8,11 @@ pub mod controls;
 pub mod dashboard;
 pub mod devices;
 pub mod extras;
+pub mod focus;
 pub mod header;
 pub mod lyrics;
 pub mod music;
+pub mod notices;
 mod office;
 pub mod planner;
 pub mod pomodoro;
@@ -19,6 +21,7 @@ pub mod rename;
 pub mod search;
 pub mod sessions;
 pub mod shelf;
+pub mod sorting;
 pub mod todo;
 pub mod tools;
 pub mod water;
@@ -170,8 +173,9 @@ pub const SEARCH_H: f32 = 340.0;
 pub fn open_height(page: PageKind, st: &AppState) -> f32 {
     match page {
         PageKind::Dashboard if st.ui.controls.open => st.ui.controls.height,
-        PageKind::Dashboard if st.ui.tools.open => tools::TOOLS_H,
-        PageKind::Dashboard if !st.ui.dashboard.widgets => OFFICE_H,
+        PageKind::Dashboard if st.ui.tools.open => tools::height(&st.ui.tools),
+        PageKind::Dashboard if st.ui.notices.open => notices::NOTICES_H,
+        PageKind::Dashboard if !st.ui.dashboard.widgets => office::height(st),
         PageKind::Clipboard if matches!(st.ui.clipboard.tab, clipboard::ClipTab::Sessions | clipboard::ClipTab::Agents) => SESSION_H,
         PageKind::Clipboard => CLIP_H,
         PageKind::Search => SEARCH_H,

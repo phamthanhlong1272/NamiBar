@@ -569,8 +569,9 @@ fn geometry_follows_the_spec() {
     assert_eq!(geom_for_mode(&Mode::Peek(charger), &st, false), Geom::new(310.0, 60.0, 19.0));
     assert_eq!(geom_for_mode(&Mode::Closed, &st, true), Geom::new(162.0, 34.0, 16.0));
     let mut minimal = AppState::new(Settings::default(), Store::default());
-    minimal.settings.minimal = true;
-    assert_eq!(geom_for_mode(&Mode::Closed, &minimal, true), Geom::new(150.0, 6.0, 3.0));
+    minimal.slim = true;
+    assert_eq!(geom_for_mode(&Mode::Closed, &minimal, true), activities::SLIM);
+    assert_eq!(geom_for_mode(&Mode::Rest, &minimal, true), activities::SLIM);
 }
 
 #[test]
@@ -772,9 +773,14 @@ fn floating_pill_geometry_mask_and_surface() {
         percent: None,
     };
     assert_eq!(geom_for_mode(&Mode::Peek(charger), &st, false), Geom::new(310.0, 60.0, 26.0));
-    st.settings.minimal = true;
+    st.slim = true;
     assert_eq!(top_gap_for(&Mode::Closed, &st), crate::island::FLOATING_MINIMAL_TOP_GAP);
-    assert_eq!(geom_for_mode(&Mode::Closed, &st, false), Geom::new(150.0, 6.0, 3.0));
+    assert_eq!(geom_for_mode(&Mode::Closed, &st, false), activities::SLIM);
+    assert_eq!(
+        geom_for_mode(&Mode::Hud(HudKind::CapsLock(true)), &st, false).h,
+        36.0,
+        "messages still show in full"
+    );
 
     let mut i = Island::new(Geom::new(150.0, 30.0, 15.0));
     i.snap_floating(true, crate::island::FLOATING_TOP_GAP);
@@ -831,14 +837,27 @@ fn a_bar_beside_the_edge_is_an_upright_pill() {
     }
     st.settings.anchor = NotchAnchor::MiddleRight;
     let lifted = geom_for_mode(&Mode::Closed, &st, true);
-    assert_eq!((lifted.w, lifted.h), (48.0, 110.0), "grows along its long side");
-    // Dragged into the page, or a song title to read: back to the wide pill.
+    assert_eq!((lifted.w, lifted.h), (42.0, 100.0), "grows along its long side");
+    // Titles, a recording and the mascot do not lay it down.
+    st.closed_title.shown = "Test Song".into();
+    assert_eq!(geom_for_mode(&Mode::Closed, &st, false), activities::SIDE_PILL);
+    st.closed_title.shown.clear();
+    st.recording.active = true;
+    assert_eq!(geom_for_mode(&Mode::Closed, &st, false), activities::SIDE_PILL);
+    st.recording.active = false;
+    assert_eq!(geom_for_mode(&Mode::Rest, &st, false), activities::SIDE_PILL);
+    // Anywhere along the side counts, except the corner itself.
+    st.settings.anchor = NotchAnchor::TopRight;
+    st.settings.offset_y = 200;
+    assert_eq!(geom_for_mode(&Mode::Closed, &st, false), activities::SIDE_PILL);
+    st.settings.offset_y = 8;
+    assert_eq!(geom_for_mode(&Mode::Closed, &st, false), wide);
+    st.settings.anchor = NotchAnchor::MiddleRight;
+    st.settings.offset_y = 0;
+    // Dragged into the page: back to the wide pill.
     st.settings.offset_x = -200;
     assert_eq!(geom_for_mode(&Mode::Closed, &st, false), wide);
     st.settings.offset_x = 0;
-    st.closed_title.shown = "Test Song".into();
-    assert_eq!(geom_for_mode(&Mode::Closed, &st, false).h, 30.0);
-    st.closed_title.shown.clear();
-    st.settings.minimal = true;
-    assert_eq!(geom_for_mode(&Mode::Closed, &st, true), Geom::new(6.0, 110.0, 3.0));
+    st.slim = true;
+    assert_eq!(geom_for_mode(&Mode::Closed, &st, true), activities::SIDE_SLIM);
 }

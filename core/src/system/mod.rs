@@ -13,5 +13,6 @@ pub mod shell_app;
 pub mod store;
 pub mod sysnews;
 pub mod telemetry;
+pub mod toast_reply;
 pub mod updater;
 pub mod weather;

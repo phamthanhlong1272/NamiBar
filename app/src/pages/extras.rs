@@ -1,4 +1,4 @@
-//! Trang "Thêm" của bảng Công cụ: giữ máy thức, dán lần lượt, gõ tắt, lấy mã màu.
+//! Trang "Thêm" của bảng Công cụ: giữ máy thức, dán lần lượt, gõ tắt và các công cụ ít dùng.
 
 use super::tools::{bold, card, dim, mint, sky};
 use crate::commands::{Command, ToolCmd};
@@ -12,6 +12,8 @@ use notchneik_core::{t, tf};
 
 const ROW_H: f32 = 48.0;
 const GAP: f32 = 6.0;
+/// Hàng thứ năm.
+pub(super) const EXTRA_H: f32 = ROW_H + GAP;
 /// Dấu xuống dòng nhìn thấy được trong ô nhập một dòng.
 const BREAK: &str = "⏎";
 
@@ -112,21 +114,54 @@ pub(super) fn draw(ui: &mut Ui, st: &mut AppState, r: Rect) {
         }
     }
 
-    let a = row(3);
+    let w = (r.w - GAP) / 2.0;
+    let half = |i: usize, side: usize| Rect::new(r.x + side as f32 * (w + GAP), row(i).y, w, ROW_H);
+    let door = |ui: &mut Ui, id: &str, b: Rect, (icon, tint): (Icon, Color), title: &str, sub: &str, right: f32| {
+        let hit = ui.interact(wid(id), b, CursorKind::Hand);
+        line(ui, b, icon, tint, title, sub, right);
+        if hit.hovered {
+            ui.c.fill_rrect(b, 14.0, Color::white(0.05));
+        }
+        hit.clicked
+    };
+
+    let recording = st.recording.voice;
+    let sub = if recording {
+        t!("Recording…", "Đang ghi…")
+    } else {
+        t!("Mic, computer sound", "Từ micro và tiếng trên máy")
+    };
+    let mic = (Icon::Mic, if recording { palette::RED } else { green });
+    if door(ui, "more.voice", half(3, 0), mic, t!("Record sound", "Ghi âm"), sub, 12.0) {
+        st.ui.tools.tab = super::tools::Tab::Voice;
+    }
+
+    let a = half(3, 1);
     let color = st.ui.tools.more.color;
     let copied = ui.now < st.ui.tools.more.color_until;
     let sub = match color {
         Some(c) if copied => {
             ui.request_live_fps(4.0);
             let c = hex(c);
-            tf!("{c} copied, paste with Ctrl+V", "Đã chép {c}, dán bằng Ctrl+V")
+            tf!("{c} copied", "Đã chép {c}")
         }
         Some(c) => hex(c),
-        None => t!("Click any point, its code is copied", "Bấm vào điểm bất kỳ, mã màu được chép").to_string(),
+        None => t!("Click a point on screen", "Bấm một điểm bất kỳ").to_string(),
     };
-    line(ui, a, Icon::Palette, blue, t!("Pick a colour", "Lấy mã màu"), &sub, 120.0);
+    let right = if color.is_some() { 40.0 } else { 12.0 };
+    if door(
+        ui,
+        "more.color",
+        a,
+        (Icon::Palette, blue),
+        t!("Pick a colour", "Lấy mã màu"),
+        &sub,
+        right,
+    ) {
+        st.cmd(Command::Tool(ToolCmd::PickColor));
+    }
     if let Some(c) = color {
-        let dot = Rect::new(a.right() - 118.0, a.center().y - 10.0, 20.0, 20.0);
+        let dot = Rect::new(a.right() - 34.0, a.center().y - 10.0, 20.0, 20.0);
         ui.c.fill_rrect(dot, 6.0, Color::hex(c));
         ui.c.stroke_rrect(dot.inset(0.5, 0.5), 5.5, Color::white(0.35), 1.0);
         if ui.interact(wid("more.color.copy"), dot, CursorKind::Hand).clicked {
@@ -134,12 +169,29 @@ pub(super) fn draw(ui: &mut Ui, st: &mut AppState, r: Rect) {
             st.ui.tools.more.color_until = ui.now + 2.5;
         }
     }
-    let b = Rect::new(a.right() - 90.0, a.center().y - 13.0, 76.0, 26.0);
-    if ui
-        .pill(wid("more.color"), b, t!("Pick", "Lấy màu"), None, PillStyle::Primary(blue))
-        .clicked
-    {
-        st.cmd(Command::Tool(ToolCmd::PickColor));
+
+    let blocking = st.settings.pomodoro.sends_away();
+    let focus = if blocking {
+        let n = st.settings.pomodoro.away_list.len();
+        tf!("On for {n} apps", "Đang bật cho {n} ứng dụng")
+    } else {
+        t!("Minimise apps while focusing", "Thu nhỏ app khi tập trung").to_string()
+    };
+    let tidy = t!("Tidy up Downloads", "Dọn thư mục Tải xuống");
+    if door(
+        ui,
+        "more.sort",
+        half(4, 0),
+        (Icon::Folder, green),
+        t!("Sort files", "Sắp xếp tệp"),
+        tidy,
+        12.0,
+    ) {
+        st.cmd(Command::Tool(ToolCmd::OpenSort));
+    }
+    let title = t!("Block distractions", "Chặn xao nhãng");
+    if door(ui, "more.focus", half(4, 1), (Icon::Timer, blue), title, &focus, 12.0) {
+        st.cmd(Command::Tool(ToolCmd::OpenFocus));
     }
 }
 

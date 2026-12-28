@@ -1,7 +1,7 @@
 //! Các mục Nhạc, Pomodoro, Nước và Công việc.
 
 use super::*;
-use crate::settings_window::{CalendarLink, CalendarPanel, SettingsAction};
+use crate::settings_window::{CalendarPanel, SettingsAction};
 use crate::state::CalStatus;
 use crate::ui::PillStyle;
 use notchneik_core::todo::fmt_time;
@@ -557,7 +557,7 @@ fn google_calendar(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, connected: bool, c
             ctl.c(),
         );
         if link_button(ui, ctl, wid("set.gcal.off"), slot, t!("Disconnect", "Ngắt")) {
-            ctl.action = Some(SettingsAction::ConnectCalendar(None));
+            ctl.action = Some(SettingsAction::DisconnectCalendar);
         }
         return;
     }
@@ -565,51 +565,47 @@ fn google_calendar(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, connected: bool, c
         ui,
         rows[0],
         Some((Icon::Calendar, palette::AURORA_SKY)),
-        t!("1. Get the address", "1. Lấy địa chỉ lịch"),
-        Some(t!("Opens Google Calendar's settings", "Mở phần cài đặt của Google Calendar")),
+        t!("1. Open Google Calendar", "1. Mở Google Calendar"),
+        Some(t!("Then follow the steps below", "Rồi làm theo các bước ghi bên dưới")),
         110.0,
         ctl.c(),
     );
     if link_button(ui, ctl, wid("set.gcal.get"), slot, t!("Open", "Mở trang")) {
+        cal.wrong = false;
         ctl.action = Some(SettingsAction::OpenCalendarSettings);
     }
-    let sub = if cal.typed.trim().is_empty() {
-        t!("Connects as soon as it is pasted", "Dán xong là tự kết nối")
+    let sub = if cal.wrong {
+        t!(
+            "What you copied is not the secret address",
+            "Đoạn vừa chép chưa phải địa chỉ bí mật"
+        )
     } else {
-        t!("Not a secret iCal address from Google", "Đây chưa phải địa chỉ iCal bí mật")
+        t!("Usually connects by itself once copied", "Thường tự nối ngay khi bạn chép xong")
     };
     let slot = row(
         ui,
         rows[1],
         None,
-        t!("2. Paste it here", "2. Dán vào đây"),
+        t!("2. Copy the address, then come back", "2. Chép địa chỉ rồi quay lại"),
         Some(sub),
-        FIELD_W,
+        110.0,
         ctl.c(),
     );
-    let look = field_look(ctl);
-    let field = Rect::new(slot.right() - FIELD_W, slot.center().y - 13.0, FIELD_W, 26.0);
-    ui.text_field_with(
-        wid("set.gcal.link"),
-        field,
-        &mut cal.typed,
-        "https://calendar.google.com/…",
-        1024,
-        &look,
-    );
-    if let Some(link) = notchneik_core::gcal::check_link(&cal.typed) {
-        cal.typed.clear();
-        ctl.action = Some(SettingsAction::ConnectCalendar(Some(CalendarLink(link))));
-        ui.blur();
+    if link_button(ui, ctl, wid("set.gcal.paste"), slot, t!("Paste", "Dán")) {
+        ctl.action = Some(SettingsAction::PasteCalendar);
     }
-    p.note(
-        ui,
-        ctl,
+    for step in [
         t!(
-            "On Google's page: pick your calendar on the left, scroll to Integrate calendar and copy \"Secret address in iCal format\". NamiBar only reads the calendar. Anyone with this address can see it, so do not share it.",
-            "Trên trang của Google: chọn lịch của bạn ở cột trái, kéo xuống Tích hợp lịch rồi chép \"Địa chỉ bí mật ở định dạng iCal\". NamiBar chỉ đọc lịch. Ai có địa chỉ này đều xem được lịch, nên đừng gửi cho người khác."
+            "On the page: 1) under \"Settings for my calendars\" on the left, click your calendar; 2) click \"Integrate calendar\"; 3) copy \"Secret address in iCal format\".",
+            "Trên trang đó: 1) cột trái, dưới \"Chế độ cài đặt cho lịch của tôi\", bấm tên lịch của bạn; 2) bấm \"Tích hợp lịch\"; 3) chép mục \"Địa chỉ bí mật ở định dạng iCal\"."
         ),
-    );
+        t!(
+            "NamiBar only reads the calendar. Anyone with this address can see it, so do not share it. No such address on a work account? Your administrator may have turned sharing off.",
+            "NamiBar chỉ đọc lịch. Ai có địa chỉ này đều xem được lịch, nên đừng gửi cho người khác. Tài khoản công ty không thấy mục này thì có thể quản trị viên đã tắt chia sẻ lịch."
+        ),
+    ] {
+        p.note(ui, ctl, step);
+    }
 }
 
 pub(super) fn todo(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, recording: &mut Option<u8>, calendar: &mut CalendarPanel) {
@@ -696,15 +692,16 @@ pub(super) fn todo(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, 
         recording,
     );
     use notchneik_core::settings::AiTarget;
-    const TARGETS: [AiTarget; 5] = [
+    const TARGETS: [AiTarget; 6] = [
         AiTarget::Panel,
         AiTarget::Claude,
         AiTarget::Duet,
         AiTarget::ChatGpt,
         AiTarget::Codex,
+        AiTarget::Gemini,
     ];
     let slot = row(ui, rows[1], None, t!("It opens", "Phím này mở"), None, 190.0, ctl.c());
-    let labels = [t!("AI panel", "Bảng AI"), "Claude", "Claude Duet", "ChatGPT", "Codex"];
+    let labels = [t!("AI panel", "Bảng AI"), "Claude", "Claude Duet", "ChatGPT", "Codex", "Gemini"];
     let now = TARGETS.iter().position(|x| *x == ai.hotkey_opens).unwrap_or(0);
     if let Some(i) = segmented(ui, ctl, wid("set.ai.opens"), slot, &labels, now) {
         ai.hotkey_opens = TARGETS[i];

@@ -1,4 +1,4 @@
-# NamiBar 0.4.0 · Kiểm tra giao diện văn phòng
+# NamiBar 0.5.1 · Kiểm tra giao diện văn phòng
 
 ## 1. Khi người dùng chỉ có vài giây
 
@@ -8,7 +8,7 @@
 |---|---|
 | ![Bản gốc trong môi trường mẫu](upstream.png) | ![Bản NamiBar](office.png) |
 
-Trang chủ mở rộng dùng vùng nội dung 460 × 336 đơn vị độc lập với độ phân giải. Bảng điều khiển dùng tối đa 760 × 646 và chuyển thành hai thẻ khi thiếu chiều ngang. Ở trên là việc cần làm tiếp theo và đồng hồ tập trung. Ở dưới là bốn thao tác. Các widget cũ vẫn ở nút **Tiện ích**. Nếu tắt trang trong cài đặt, lối tắt tương ứng sẽ biến mất và các nút còn lại tự dàn đều.
+Trang chủ mở rộng dùng vùng nội dung 460 × 336 đơn vị độc lập với độ phân giải. Bảng điều khiển dùng tối đa 760 × 646 và chuyển thành hai thẻ khi thiếu chiều ngang. Ở trên là việc cần làm tiếp theo và đồng hồ tập trung. Ở dưới là bốn thao tác. Từ bản 0.5.1, Trang chủ mở ra ở dạng gọn (cao 227). **Xem thêm** hiện lại thông số máy, âm lượng, hẹn giờ, Bảng điều khiển và nút **Tiện ích** (cao 336), lựa chọn được nhớ trong `home_full`. Dạng gọn vẫn hiện nhạc, hẹn giờ và chế độ yên tĩnh khi đang chạy. Công cụ ít dùng nằm ở **Công cụ → Thêm** và tìm được bằng ô tìm kiếm. Nếu tắt trang trong cài đặt, lối tắt tương ứng sẽ biến mất và các nút còn lại tự dàn đều.
 
 Bảng điều khiển tham khảo ảnh menu được cung cấp, [trang giới thiệu MuBar](https://codekhoqua.github.io/mubar/) và cấu hình của bản 2.6.0. Phần xử lý và hiển thị được viết bằng Rust và Direct2D trong NamiBar. Kho công khai MuBar chỉ công bố trang giới thiệu khi kiểm tra. Khi sao chép, thông báo chỉ cho biết loại dữ liệu. Khi đang mở bảng, toàn màn hình hoặc có lời nhắc ưu tiên, thông báo sao chép nhường chỗ.
 
@@ -50,11 +50,15 @@ Cùng một đoạn nhiều dòng có thể cần giữ nguyên hàng cột, ho�
 - Màn hình chụp hủy trạng thái giữ chuột khi Windows thu hồi quyền kéo. Vùng bắt tay cầm tính theo DPI màn hình, đồng thời để trống tâm ảnh nhỏ để di chuyển vùng chọn.
 - Khi đổi trang ở mép dưới hoặc giữa màn hình, hàng tab giữ nguyên vị trí dưới con trỏ. Thanh chỉ về chỗ cũ sau khi đóng.
 - Vùng nhận bấm của hàng tab chỉ rộng bằng chính nó. Biểu tượng nằm hai bên vẫn bấm được.
-- Ở giữa cạnh trái hoặc phải, thanh thu gọn chuyển sang dạng dựng dọc 44 × 98.
+- Ở giữa cạnh trái hoặc phải, thanh thu gọn chuyển sang dạng dựng dọc 38 × 88.
 - Nếu thanh tác vụ đang tự ẩn, thanh chừa sẵn dải mà thanh tác vụ sẽ hiện ra.
 - Trên màn hình thấp hoặc phóng to nhiều, cỡ thanh tự giảm để trang và hàng tab nằm trọn trong màn hình.
-- Cỡ mặc định là 115%, nên chữ phụ 10,5 hiện ở khoảng 12. Bản cũ để nguyên 100% được nâng lên một lần; cỡ người dùng tự chọn khác 100% thì giữ nguyên. Chỉnh từng bước 5% ở Thiết lập nhanh.
+- **Tự né cửa sổ đang dùng** (mặc định bật): thanh thu gọn nằm trên cửa sổ đang dùng thì co thành vạch sáng ở mép. Chạm vạch thì thanh nhỏ hiện ra, giữ thêm 0,35 giây hoặc bấm mới mở bảng. **Tối giản** dùng cùng vạch này nhưng luôn bật.
+- Thanh ở cạnh trái, phải luôn là viên nhỏ dựng dọc, kể cả khi phát nhạc hoặc ghi màn hình. Thả thanh gần cạnh thì nó tự áp vào cạnh.
+- Mở ra: chiều ngang đi trước, nảy rất nhẹ. Thu lại: mọi chiều chung một nhịp, không nảy; bảng và hàng tab cùng mờ dần. Vùng nhận chuột không gửi lại theo từng khung hình lúc đang chuyển động.
+- Cỡ mặc định là 110%, nên chữ phụ 11 hiện ở khoảng 12. Bản cũ để nguyên 100% hoặc 115% mặc định được đổi một lần; cỡ người dùng tự chọn khác 100% thì giữ nguyên. Chỉnh từng bước 5% ở Thiết lập nhanh.
 - Kéo thanh qua cạnh màn hình thì thanh sang màn hình đó, nhận độ phóng to của nó và giữ nguyên điểm đang nắm. Lựa chọn màn hình được lưu lại.
+- Tùy chọn "Hiện trên mọi màn hình" (mặc định tắt): các màn hình khác có thanh nhỏ kèm giờ. Chỉ vào thanh nào thì thanh thật chuyển tới đó rồi mở. Chỉ có một thanh thật nên dịch vụ nền không bị nhân đôi. Ý tưởng tham khảo từ [Pilune](https://github.com/JunnDung/pilune), mã tự viết.
 - Tùy chọn "Theo màn hình đang dùng" (mặc định tắt) chuyển thanh theo cửa sổ đang làm việc khi thanh đang đóng. Thanh không chen vào màn hình có ứng dụng toàn màn hình. Tự kéo thanh sang màn hình khác sẽ tắt tùy chọn này.
 
 ## 5. Ghi chú theo phiên

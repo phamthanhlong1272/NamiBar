@@ -91,7 +91,7 @@ impl App {
         if s.alert.as_ref().is_some_and(|(_, until)| clock::mono() >= *until) {
             s.alert = None;
         }
-        let show = s.room.is_some() && !self.fullscreen;
+        let show = s.room.is_some() && !self.fullscreen && !self.over_full;
         let line = show.then(|| match &s.alert {
             Some((line, _)) => line.clone(),
             None => strip::idle(&self.st),
@@ -119,6 +119,14 @@ impl App {
             };
             if let Some(cmd) = agent {
                 return self.agents_cmd(cmd);
+            }
+            if let Some(PeekKind::AppNotice { id, .. }) = &self.peek {
+                let id = *id;
+                self.open_notice(id, false);
+                if self.expanded && !self.hovering {
+                    self.arm_tray_auto_close();
+                }
+                return;
             }
             if let Some(PeekKind::Notice(n)) = &self.peek {
                 // Câu hỏi có nút thì trả lời trên thanh.

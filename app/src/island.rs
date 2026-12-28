@@ -23,18 +23,17 @@ pub const HIT_MARGIN: f32 = 12.0;
 pub const DETACHED_DOCK_ROOM: f32 = 78.0;
 /// Khoảng hở từ mép trên màn hình xuống đỉnh viên thuốc ở chế độ nổi (dp).
 pub const FLOATING_TOP_GAP: f32 = 8.0;
-/// Khoảng hở khi ở chế độ tối giản (vạch mảnh nổi) trong kiểu viên thuốc nổi (dp).
-pub const FLOATING_MINIMAL_TOP_GAP: f32 = 4.0;
+/// Vạch nhỏ nằm sát mép: đẩy chuột hết cỡ vào mép là trúng (dp).
+pub const FLOATING_MINIMAL_TOP_GAP: f32 = 0.0;
 
-/// Tinh chỉnh các lò xo (độ cứng, độ giảm chấn). Khi mở rộng, mở ngang trước
-/// rồi mới hạ xuống: chiều cao đi sau chiều rộng một chút. Khi thu nhỏ thì
-/// giảm chấn gần tới hạn, để viên thuốc nhỏ không bị bẹp quá kích thước của nó.
-/// Các góc bo không bao giờ dao động.
-const GROW_W: (f32, f32) = (420.0, 30.0); // zeta 0.73
-const GROW_H: (f32, f32) = (300.0, 26.0); // zeta 0.75
-const SHRINK_W: (f32, f32) = (330.0, 33.0); // zeta 0.91
-const SHRINK_H: (f32, f32) = (420.0, 38.0); // zeta 0.93
-const RADIUS: (f32, f32) = (420.0, 41.0); // tới hạn
+/// Tinh chỉnh các lò xo (độ cứng, độ giảm chấn). Khi mở rộng, chiều cao đi sau
+/// chiều rộng một chút và nảy rất nhẹ. Khi thu nhỏ, mọi chiều dùng chung một lò
+/// xo tới hạn: viền co đều về đích, không khựng và không bẹp. Các góc bo đi cùng
+/// nhịp với viền và không bao giờ dao động.
+const GROW_W: (f32, f32) = (330.0, 28.5); // zeta 0.78
+const GROW_H: (f32, f32) = (270.0, 26.3); // zeta 0.80
+const SHRINK: (f32, f32) = (340.0, 36.9); // tới hạn
+const RADIUS: (f32, f32) = (340.0, 36.9); // tới hạn
 /// Độ mờ đục nội dung: giảm chấn tới hạn, tau khoảng 38 ms.
 const CONTENT: (f32, f32) = (700.0, 52.9);
 /// Hiệu ứng "nuốt" của Shelf: cú đẩy vào trong cho các lò xo rộng và cao,
@@ -42,7 +41,9 @@ const CONTENT: (f32, f32) = (700.0, 52.9);
 const GULP_KICK: (f32, f32) = (-240.0, -180.0);
 /// Độ trễ trước khi nội dung mới bắt đầu hiện ra (giây).
 const FADE_DELAY_GROW: f64 = 0.03;
-const FADE_DELAY_SHRINK: f64 = 0.05;
+const FADE_DELAY_SHRINK: f64 = 0.11;
+/// Bán kính nhỏ nhất của thanh nổi khi viền còn đủ lớn (dp).
+const ROUND_WHILE_MOVING: f32 = 15.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Geom {
@@ -144,7 +145,7 @@ impl Island {
     fn tune(&mut self) -> bool {
         let g = self.target;
         let growing = g.w * g.h > self.w.value * self.h.value;
-        let (tw, th) = if growing { (GROW_W, GROW_H) } else { (SHRINK_W, SHRINK_H) };
+        let (tw, th) = if growing { (GROW_W, GROW_H) } else { (SHRINK, SHRINK) };
         self.w.retune(tw.0, tw.1);
         self.h.retune(th.0, th.1);
         self.r.retune(RADIUS.0, RADIUS.1);
@@ -206,12 +207,23 @@ impl Island {
             && self.content.is_settled_eps(0.002)
     }
 
+    /// Đang mở rộng ra, hay viền gần như đã tới đích.
+    pub fn growing(&self) -> bool {
+        self.target.w * self.target.h > self.w.value * self.h.value
+    }
+
+    pub fn arriving(&self) -> bool {
+        (self.w.value - self.target.w).abs() < 4.0 && (self.h.value - self.target.h).abs() < 4.0
+    }
+
     pub fn current(&self) -> Geom {
-        Geom {
-            w: self.w.value.max(20.0),
-            h: self.h.value.max(4.0),
-            r: self.r.value.max(0.0),
+        let (w, h) = (self.w.value.max(4.0), self.h.value.max(4.0));
+        let mut r = self.r.value.max(0.0);
+        if self.floating {
+            // Trên đường thu về vạch nhỏ, viền còn to thì góc vẫn phải tròn.
+            r = r.max((w.min(h) * 0.5).min(ROUND_WHILE_MOVING));
         }
+        Geom { w, h, r }
     }
 
     pub fn content_alpha(&self) -> f32 {

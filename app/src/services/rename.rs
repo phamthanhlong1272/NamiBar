@@ -19,7 +19,7 @@ pub struct Done {
     pub undone: bool,
 }
 
-fn mv(from: &str, to: &str) -> Result<(), Why> {
+pub(super) fn mv(from: &str, to: &str) -> Result<(), Why> {
     // Không có MOVEFILE_REPLACE_EXISTING: tên đã có thì báo lỗi.
     unsafe { MoveFileExW(&HSTRING::from(from), &HSTRING::from(to), MOVE_FILE_FLAGS(0)) }.map_err(|e| Why::from_code(e.code().0 & 0xFFFF))
 }

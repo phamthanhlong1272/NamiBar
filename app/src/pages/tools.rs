@@ -26,6 +26,17 @@ use std::sync::Arc;
 
 /// Chiều cao của bảng (dp).
 pub const TOOLS_H: f32 = 312.0;
+/// Cao hơn ở trang "Thêm" vì trang đó có năm hàng.
+pub fn height(t: &ToolsUi) -> f32 {
+    let whole = t.rename.open() || t.sort.open || t.focus.open;
+    TOOLS_H
+        + if t.tab == Tab::More && !whole {
+            super::extras::EXTRA_H
+        } else {
+            0.0
+        }
+}
+
 pub(super) const PAD: f32 = 16.0;
 pub(super) const SIDE: f32 = PAGE_W - 2.0 * PAD;
 pub(super) const TABS_Y: f32 = 46.0;
@@ -39,6 +50,7 @@ pub enum Tab {
     Convert,
     Calc,
     Text,
+    /// Mở từ trang Thêm.
     Voice,
     More,
 }
@@ -90,6 +102,8 @@ pub struct ToolsUi {
     /// Đổi tên các mục trên Kệ; đang mở thì thay cả bảng.
     pub rename: super::rename::RenameUi,
     pub more: super::extras::MoreUi,
+    pub sort: super::sorting::SortUi,
+    pub focus: super::focus::FocusUi,
 }
 
 impl ToolsUi {
@@ -100,13 +114,15 @@ impl ToolsUi {
 
     /// Thanh đóng lại: về Trang chủ ở lần mở sau, trừ khi còn việc dang dở.
     pub fn leave(&mut self) {
-        if !self.picking && self.job.is_none() && !self.unseen {
+        if !self.picking && self.job.is_none() && !self.unseen && !self.sort.working && !self.sort.choosing {
             self.open = false;
             self.done = None;
             self.none_fit = false;
         }
         self.rename.leave();
         self.more.leave();
+        self.sort.leave();
+        self.focus.open = false;
     }
 
     pub fn close(&mut self) {
@@ -114,6 +130,8 @@ impl ToolsUi {
         self.open = false;
         self.rename.leave();
         self.more.leave();
+        self.sort.leave();
+        self.focus.open = false;
     }
 
     pub fn begin(&mut self, to: To) -> u64 {
@@ -249,6 +267,14 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         super::rename::draw(ui, st, body);
         return;
     }
+    if st.ui.tools.sort.open {
+        super::sorting::draw(ui, st, body);
+        return;
+    }
+    if st.ui.tools.focus.open {
+        super::focus::draw(ui, st, body);
+        return;
+    }
     let (blue, green) = (sky(ui), mint(ui));
     let x = body.x + PAD;
     let y = body.y + TABS_Y;
@@ -256,15 +282,16 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         (Tab::Convert, "tools.tab.convert", t!("Convert", "Đổi tệp")),
         (Tab::Calc, "tools.tab.calc", t!("Calculate", "Sổ tính")),
         (Tab::Text, "tools.tab.text", t!("Text", "Sửa chữ")),
-        (Tab::Voice, "tools.tab.voice", t!("Record", "Ghi âm")),
         (Tab::More, "tools.tab.more", t!("More", "Thêm")),
     ];
     let mut at = x;
-    let w = (SIDE - 20.0) / 5.0;
+    let w = (SIDE - 15.0) / 4.0;
     // Có gì đang bật ở trang Thêm thì nhìn từ trang nào cũng thấy.
-    let busy = st.ui.tools.awake || st.paste_queue.on();
+    let busy = st.ui.tools.awake || st.paste_queue.on() || st.recording.voice;
     for (tab, id, title) in tabs {
-        let style = if st.ui.tools.tab == tab {
+        let current = st.ui.tools.tab;
+        // Ghi âm mở ra từ trang Thêm.
+        let style = if current == tab || (tab == Tab::More && current == Tab::Voice) {
             PillStyle::Primary(blue)
         } else if tab == Tab::More && busy {
             PillStyle::Primary(green)

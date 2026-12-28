@@ -1,11 +1,19 @@
 //! Chuẩn hóa và khử trùng lặp thông báo ứng dụng Windows (toast banner).
 
 /// Thông báo ứng dụng đã được làm sạch để hiển thị trên Notch.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AppNotice {
     pub app: String,
     pub title: String,
     pub body: String,
+    /// Mã của ứng dụng đã gửi, để mở lại hoặc trả lời nó. Rỗng khi không rõ.
+    pub aumid: String,
+    /// Đối số ứng dụng cần để mở đúng chỗ khi bấm vào thông báo.
+    pub launch: Option<String>,
+    /// Ô trả lời, nếu thông báo có.
+    pub reply: Option<crate::toast_reply::Reply>,
+    /// Lúc đến, giây Unix.
+    pub at: i64,
 }
 
 const MAX_APP_CHARS: usize = 40;
@@ -79,7 +87,7 @@ fn unescape_xml(raw: &str) -> String {
     out
 }
 
-fn extract_xml_attr(tag: &str, name: &str) -> Option<String> {
+pub(crate) fn extract_xml_attr(tag: &str, name: &str) -> Option<String> {
     let lc = tag.to_ascii_lowercase();
     let needle = format!("{name}=");
     let mut from = 0;
@@ -117,7 +125,7 @@ fn extract_inner_xml_text(raw: &str) -> String {
     out
 }
 
-fn find_tag_icase(haystack: &str, tag_prefix: &str, from: usize) -> Option<usize> {
+pub(crate) fn find_tag_icase(haystack: &str, tag_prefix: &str, from: usize) -> Option<usize> {
     let h = haystack.as_bytes();
     let p = tag_prefix.as_bytes();
     if p.is_empty() || from + p.len() > h.len() {
@@ -304,7 +312,12 @@ pub fn normalize_notice(app: &str, title: &str, body: &str) -> Option<AppNotice>
     if title.is_empty() && body.is_empty() {
         return None;
     }
-    Some(AppNotice { app, title, body })
+    Some(AppNotice {
+        app,
+        title,
+        body,
+        ..Default::default()
+    })
 }
 
 /// Bộ lọc khử trùng lặp trong cửa sổ thời gian `window_s` giây.

@@ -375,10 +375,10 @@ fn draw_history(ui: &mut Ui, st: &mut AppState, body: Rect, row: Rect, after_tab
         } else {
             (COPIED, palette::TEXT)
         };
-        ui.c.text(&msg, label_r, &TextStyle::new(10.5).color(color).right());
+        ui.c.text(&msg, label_r, &TextStyle::new(11.0).color(color).right());
         ui.request_live_fps(4.0);
     } else if label_r.w >= 25.0 {
-        let style = TextStyle::new(10.5).color(palette::TEXT_DIM).right();
+        let style = TextStyle::new(11.0).color(palette::TEXT_DIM).right();
         let count = count_label(n);
         if ui.c.measure(&count, &style, 100.0).0 <= label_r.w {
             ui.c.text(&count, label_r, &style);
@@ -418,7 +418,7 @@ fn draw_notes(ui: &mut Ui, st: &mut AppState, body: Rect, row: Rect, after_tabs_
         ui.c.text(
             &notes_count_label(n),
             info_r,
-            &TextStyle::new(10.5).color(palette::TEXT_DIM).right(),
+            &TextStyle::new(11.0).color(palette::TEXT_DIM).right(),
         );
     }
 
@@ -451,7 +451,7 @@ fn draw_notes(ui: &mut Ui, st: &mut AppState, body: Rect, row: Rect, after_tabs_
     if n == 0 {
         cu.note_scroll = 0;
         let text = Rect::new(list.x, list.center().y - 8.0, list.w, 16.0);
-        ui.c.text(&NOTES_EMPTY, text, &TextStyle::new(10.5).color(palette::TEXT_FAINT).center());
+        ui.c.text(&NOTES_EMPTY, text, &TextStyle::new(11.0).color(palette::TEXT_FAINT).center());
         st.cmds.extend(cmds);
         return;
     }

@@ -256,7 +256,7 @@ fn lists(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today: D
         ui.c.text(
             &count_text,
             badge,
-            &TextStyle::new(10.5).weight(Weight::Semibold).color(palette::AURORA_CYAN).center(),
+            &TextStyle::new(11.0).weight(Weight::Semibold).color(palette::AURORA_CYAN).center(),
         );
     }
     let full = st.store.todo.open_count() >= MAX_OPEN;
@@ -586,7 +586,7 @@ fn editor(ui: &mut Ui, st: &mut AppState, e: &EditorRects, body: Rect, today: Da
     ui.c.text(
         &NOTE,
         at(e.note_label),
-        &TextStyle::new(10.5).weight(Weight::Semibold).color(palette::TEXT_DIM),
+        &TextStyle::new(11.0).weight(Weight::Semibold).color(palette::TEXT_DIM),
     );
     let note = ui.text_field(wid("planner.edit.note"), at(e.note), &mut p.note_buf, &NOTE_PLACEHOLDER, MAX_NOTE);
     if note.changed {
@@ -1002,6 +1002,13 @@ fn top_bar(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today:
         l.view_week.right() - l.view_month.x + 6.0,
         l.view_month.h + 6.0,
     );
+    if st.settings.google_calendar.is_empty() {
+        let r = Rect::new(seg_r.x - 166.0, seg_r.y, 156.0, seg_r.h);
+        let label = notchneik_core::t!("Add Google Calendar", "Nối Google Calendar");
+        if ui.pill(wid("planner.gcal"), r, label, None, PillStyle::Neutral).clicked {
+            cmds.push(Command::SetUpCalendar);
+        }
+    }
     ui.c.fill_rrect(seg_r, seg_r.h / 2.0, Color::white(0.06));
     ui.c.stroke_rrect(seg_r.inset(0.5, 0.5), (seg_r.h - 1.0) / 2.0, Color::white(0.10), 1.0);
     for (view, rect, text, key) in [
@@ -1057,7 +1064,7 @@ fn calendar(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today
         } else {
             palette::TEXT_DIM
         };
-        let weekday = TextStyle::new(10.0).weight(Weight::Semibold).color(col).center();
+        let weekday = TextStyle::new(10.5).weight(Weight::Semibold).color(col).center();
         ui.c.text(name, at(r), &weekday);
     }
     let active_date = match st.ui.planner.editing {

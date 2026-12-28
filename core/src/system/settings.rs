@@ -8,7 +8,7 @@ use crate::glass_prefs::GlassPrefs;
 use crate::todo::lenient;
 use serde::{Deserialize, Serialize};
 
-pub const SETTINGS_VERSION: u32 = 7;
+pub const SETTINGS_VERSION: u32 = 8;
 
 /// Cài đặt của một loại kính, từng trường một: trường nào không đọc được sẽ
 /// lấy mặc định của Kính mờ (`LIQUID = false`) hoặc Kính lỏng (D133).
@@ -198,8 +198,8 @@ pub fn compute_surface_origin(
     let (sw, sh) = surf;
     let mw = (mr - ml).max(sw);
     let raw_x = match anchor.column() {
-        0 => ml + 12,
-        2 => mr - sw - 12,
+        0 => ml,
+        2 => mr - sw,
         _ => ml + (mw - sw) / 2,
     } + offset_px.0;
     let raw_y = match anchor.row() {
@@ -608,6 +608,26 @@ pub struct PomodoroSettings {
     pub short_name: String,
     #[serde(deserialize_with = "or_string")]
     pub long_name: String,
+    /// Trong pha tập trung, tự thu nhỏ các ứng dụng ở `away_list`.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub away: bool,
+    #[serde(deserialize_with = "lenient")]
+    pub away_list: Vec<AwayApp>,
+}
+
+/// Một ứng dụng gây xao nhãng: tên tệp chạy viết thường và tên để hiển thị.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AwayApp {
+    pub exe: String,
+    pub name: String,
+}
+
+impl PomodoroSettings {
+    /// Có việc cần làm với `away_list` khi đang tập trung.
+    pub fn sends_away(&self) -> bool {
+        self.away && !self.away_list.is_empty()
+    }
 }
 
 /// Độ dài tối đa cho tên một giai đoạn Pomodoro.
@@ -628,6 +648,8 @@ impl Default for PomodoroSettings {
             focus_name: String::new(),
             short_name: String::new(),
             long_name: String::new(),
+            away: false,
+            away_list: Vec::new(),
         }
     }
 }
@@ -723,6 +745,8 @@ pub enum AiTarget {
     Codex,
     /// Chỉ có bản web trên Windows.
     Duet,
+    /// Mở trang web.
+    Gemini,
 }
 
 /// Phím tắt AI mặc định.
@@ -860,6 +884,12 @@ pub struct Settings {
     pub scale: f32,
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub hide_fullscreen: bool,
+    /// Trang chủ hiện đủ mọi mục thay vì bản gọn.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub home_full: bool,
+    /// Đang ẩn vì toàn màn hình thì đặt chuột ở mép màn hình một lát để hiện lại.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub edge_reveal: bool,
     /// Ẩn notch khỏi ảnh chụp màn hình, quay màn hình và chia sẻ màn hình với
     /// mọi kiểu giao diện (v3, D117). Hiệu ứng kính chỉ chạy khi bật tùy chọn này (D118).
     #[serde(deserialize_with = "or_bool::<_, false>")]
@@ -874,6 +904,11 @@ pub struct Settings {
     /// Notch tự chuyển sang màn hình có cửa sổ đang dùng; `monitor` là nơi bắt đầu.
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub follow_screen: bool,
+    /// Màn hình nào cũng có thanh nhỏ; thanh thật nhảy tới màn hình được chỉ vào.
+    pub all_screens: bool,
+    /// Notch đóng thu thành vạch nhỏ ở mép khi nằm trên cửa sổ đang dùng.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub dodge: bool,
     #[serde(deserialize_with = "lenient")]
     pub pomodoro: PomodoroSettings,
     #[serde(deserialize_with = "lenient")]
@@ -1032,7 +1067,11 @@ impl Default for Settings {
             minimal: false,
             scale: SCALE_DEFAULT,
             follow_screen: false,
+            all_screens: false,
+            dodge: true,
             hide_fullscreen: true,
+            home_full: false,
+            edge_reveal: true,
             hide_in_capture: false,
             follow_rusty_skin: false,
             monitor: MonitorChoice::Primary,
@@ -1095,8 +1134,8 @@ impl Default for Settings {
 }
 
 pub const SCALE_MIN: f32 = 0.8;
-/// Đưa chữ phụ (10.5 dp) lên khoảng 12 dp, cỡ nhỏ nhất Windows khuyên dùng.
-pub const SCALE_DEFAULT: f32 = 1.15;
+/// Đưa chữ phụ (11 dp) lên khoảng 12 dp, cỡ nhỏ nhất Windows khuyên dùng.
+pub const SCALE_DEFAULT: f32 = 1.1;
 pub const SCALE_MAX: f32 = 1.6;
 pub const MUSIC_BORDER_MIN: f32 = 0.0;
 pub const MUSIC_BORDER_MAX: f32 = 5.0;
@@ -1241,6 +1280,10 @@ impl Settings {
     pub fn sanitized(mut self) -> Self {
         // Trước bản 7, 1.0 là giá trị mặc định và chữ bị nhỏ.
         if self.settings_version < 7 && self.scale == 1.0 {
+            self.scale = SCALE_DEFAULT;
+        }
+        // Bản 7 mặc định 1.15: bảng mở ra quá to.
+        if self.settings_version == 7 && self.scale == 1.15 {
             self.scale = SCALE_DEFAULT;
         }
         self.settings_version = SETTINGS_VERSION;
@@ -1870,6 +1913,8 @@ b	c"
         assert_eq!(load(r#"{"settings_version":6,"scale":0.9}"#), 0.9);
         assert_eq!(load(r#"{"settings_version":6,"scale":1.3}"#), 1.3);
         assert_eq!(load(r#"{"settings_version":7,"scale":1.0}"#), 1.0, "chosen after the change");
+        assert_eq!(load(r#"{"settings_version":7,"scale":1.15}"#), SCALE_DEFAULT);
+        assert_eq!(load(r#"{"settings_version":8,"scale":1.15}"#), 1.15);
     }
 
     #[test]
@@ -1951,13 +1996,10 @@ b	c"
             compute_surface_origin(mon, (400, 100), NotchAnchor::TopCenter, (0, 0), false),
             (760, 0)
         );
-        assert_eq!(
-            compute_surface_origin(mon, (400, 100), NotchAnchor::TopLeft, (0, 0), false),
-            (12, 0)
-        );
+        assert_eq!(compute_surface_origin(mon, (400, 100), NotchAnchor::TopLeft, (0, 0), false), (0, 0));
         assert_eq!(
             compute_surface_origin(mon, (400, 100), NotchAnchor::TopRight, (0, 0), false),
-            (1508, 0)
+            (1520, 0)
         );
         assert_eq!(
             compute_surface_origin(mon, (400, 100), NotchAnchor::TopLeft, (-999, 50), true),
@@ -1969,7 +2011,7 @@ b	c"
         assert_eq!(unknown.anchor, NotchAnchor::TopCenter);
         for (i, a) in NotchAnchor::ALL.into_iter().enumerate() {
             let pos = compute_surface_origin((-1920, -1080, 0, 0), (400, 100), a, (0, 0), true);
-            assert_eq!(pos, ([-1908, -1160, -412][i % 3], [-1080, -590, -100][i / 3]));
+            assert_eq!(pos, ([-1920, -1160, -400][i % 3], [-1080, -590, -100][i / 3]));
         }
     }
 
@@ -2051,7 +2093,7 @@ b	c"
 
     #[test]
     fn a_file_from_a_newer_version_is_recognised() {
-        let s: Settings = serde_json::from_str(r#"{"settings_version":8,"future_field":true}"#).unwrap();
+        let s: Settings = serde_json::from_str(r#"{"settings_version":9,"future_field":true}"#).unwrap();
         assert!(s.from_a_newer_version());
         assert!(!Settings::default().from_a_newer_version());
         // Làm sạch không xóa bằng chứng trước khi ứng dụng quyết định không ghi.

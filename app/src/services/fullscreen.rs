@@ -28,7 +28,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{E_UNEXPECTED, HMODULE, HWND, LPARAM, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS};
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONULL, MONITOR_DEFAULTTOPRIMARY,
 };
@@ -595,6 +595,72 @@ fn evaluate(w: &Watch, hint: Option<HMONITOR>) -> Verdict {
     }
     w.culprit.set(Tracked::NONE);
     Verdict::off()
+}
+
+/// Cửa sổ người dùng đang làm việc, để notch biết mình có đang che nó không.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Front {
+    /// Của ta, menu, thanh tác vụ, hoặc đang chuyển cửa sổ: giữ nguyên như trước.
+    Unsure,
+    Desktop,
+    Window(RECT),
+}
+
+pub fn front_window() -> Front {
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_invalid() {
+            return Front::Unsure;
+        }
+        let class = class_name(hwnd);
+        if matches!(class.as_str(), "Progman" | "WorkerW") || IsIconic(hwnd).as_bool() {
+            return Front::Desktop;
+        }
+        let mut pid = 0;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid == GetCurrentProcessId()
+            || !IsWindowVisible(hwnd).as_bool()
+            || SHELL_CLASSES.contains(&class.as_str())
+            || POPUP_CLASSES.contains(&class.as_str())
+        {
+            return Front::Unsure;
+        }
+        let mut r = RECT::default();
+        // Khung nhìn thấy được: GetWindowRect còn tính cả viền bóng vô hình.
+        let size = std::mem::size_of::<RECT>() as u32;
+        if DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &mut r as *mut RECT as *mut _, size).is_err()
+            && GetWindowRect(hwnd, &mut r).is_err()
+        {
+            return Front::Unsure;
+        }
+        Front::Window(r)
+    }
+}
+
+/// Ứng dụng toàn màn hình `hwnd` vẫn đang phủ `mon`.
+pub fn fills(hwnd: HWND, mon: &RECT) -> bool {
+    let mut r = RECT::default();
+    let mut pid = 0;
+    unsafe {
+        if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() || GetWindowRect(hwnd, &mut r).is_err() {
+            return false;
+        }
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        contains(&r, mon) && pid != GetCurrentProcessId() && !is_ordinary_window(hwnd) && !is_cloaked(hwnd)
+    }
+}
+
+/// A game owns the whole screen: Windows can't show anything over it.
+pub fn exclusive() -> bool {
+    unsafe { SHQueryUserNotificationState() }.is_ok_and(|q| q == QUNS_RUNNING_D3D_FULL_SCREEN)
+}
+
+/// Cửa sổ đang dùng, nếu nó phủ kín `mon`.
+pub fn front_filling(mon: &RECT) -> Option<HWND> {
+    let hwnd = unsafe { GetForegroundWindow() };
+    let class = class_name(hwnd);
+    let shell = SHELL_CLASSES.contains(&class.as_str()) || matches!(class.as_str(), "Progman" | "WorkerW");
+    (!hwnd.is_invalid() && !shell && fills(hwnd, mon)).then_some(hwnd)
 }
 
 /// Màn hình có cửa sổ người dùng đang làm việc. Bỏ qua cửa sổ của ta, của shell

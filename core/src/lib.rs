@@ -19,12 +19,13 @@ pub mod ui;
 pub use media::{lrc, lrclib, lyrics_cache, lyrics_lookup, netease, nowplaying, recognize, shazam, sponsorblock, timeline, urlenc};
 pub use productivity::{
     agents, assist, calc, cliphist, convert, datetime, finder, gcal, lunar, money_words, notes, paste_queue, pomodoro, recur, rename,
-    sheets, shelf, snippets, text_tools, todo, units, water,
+    sheets, shelf, snippets, sorting, text_tools, todo, units, water,
 };
 pub use system::{
-    activity, addon, alerts, app_notify, i18n, memo, notify, search_roots, settings, shell_app, store, sysnews, telemetry, updater, weather,
+    activity, addon, alerts, app_notify, i18n, memo, notify, search_roots, settings, shell_app, store, sysnews, telemetry, toast_reply,
+    updater, weather,
 };
 pub use ui::{
-    equalizer, frametime, geom, glass, glass_prefs, hdr, hover, look, lyrics_layout, mascot, music_layout, planner_layout, qrcode,
+    edge, equalizer, frametime, geom, glass, glass_prefs, hdr, hover, look, lyrics_layout, mascot, music_layout, planner_layout, qrcode,
     rusty_skin, settings_layout, settings_theme, shelf_layout, spring, svgpath, textedit,
 };
