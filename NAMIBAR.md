@@ -4,6 +4,19 @@ Mở **NamiBar.exe**, rồi đưa chuột lên thanh nổi. Hồ sơ mới đặ
 
 ![Trang chủ với dữ liệu mẫu](docs/namibar/office.png)
 
+## Bản chỉnh sửa ngày 29/12/2026
+
+- **Chụp màn hình**. Vào Thiết lập nhanh và bật **Hiện khi chụp và chia sẻ màn hình** nếu muốn người khác thấy thanh. Nút **Chụp ảnh** trong Bảng điều khiển vẫn chủ động ẩn thanh. Xem hai tổ hợp thực tế ở **Cài đặt → Quay/Chụp màn hình**. Bấm **A** để vẽ mũi tên, **N** để đánh số, **H** để tô sáng, **B** để làm mờ và **T** để thêm chữ. **Enter** sao chép, **Ctrl+S** lưu và **Esc** hủy.
+- **Bảng điều khiển → Ảnh chụp gần đây** xuất hiện sau khi chép, lưu hoặc đưa ảnh chụp lên kệ. Dùng hai mũi tên hoặc con lăn để xem lại. Bấm phần trăm để đổi giữa 100%, 75%, 50% và 25%, rồi chọn PNG hoặc JPEG. Giữ tối đa 20 ảnh trong RAM, với tổng dữ liệu PNG tối đa 48 MB. Ảnh lớn hơn giới hạn không được thêm. **Xóa danh sách** cần xác nhận trong ba giây, không đụng tệp đã lưu hoặc bộ nhớ tạm.
+- **Nhớ tạm**. Lọc bằng `#ảnh`, `#chữ`, `#ghim`, `#link` hoặc `#màu`. Rê lên dòng chữ rồi chọn **Sửa** để chuyển nội dung sang bộ công cụ Dev khi trang Tìm kiếm được bật. Giữ được 50 mục ghim. Khi bật lưu lịch sử, văn bản ghim được mã hóa theo tài khoản Windows. Bản cũ không đọc được phần mã hóa này. Ảnh, chữ chưa ghim và bản sao lưu trước nâng cấp không được bảo vệ theo cách đó.
+- **Ctrl+Alt+F → Cửa sổ**. Gõ một phần tiêu đề, chọn bằng mũi tên lên xuống và Enter. Bấm biểu tượng làm mới để đọc lại cửa sổ đang mở. **Alt+Tab** vẫn thuộc Windows.
+- **Ctrl+Alt+F → Dev**. Dán dữ liệu rồi chọn thao tác JSON, Base64, URL hoặc chỉnh dòng. Dán nhiều dòng thay toàn bộ ô. **Chép kết quả** lấy toàn bộ kết quả, kể cả phần nằm ngoài khung xem trước. JSON được phân tích và xuất lại nên thứ tự khóa và định dạng số có thể thay đổi. Giữ bản gốc khi xử lý dữ liệu quan trọng.
+- **Bảng AI → Hỏi AI**. Chọn Claude hoặc Codex đã đăng nhập, nhập tối đa 1.000 ký tự rồi bấm **Gửi**. Từng câu hỏi độc lập, có dùng hạn mức. NamiBar không tự đính kèm lịch, clipboard, tệp hay hội thoại cũ. Lăn chuột để xem trả lời dài, bấm **Chép trả lời** hoặc **Xóa**. Nếu CLI chưa sẵn sàng, kiểm tra cài đặt và đăng nhập. Thời gian đợi tối đa 90 giây.
+- **Lời nhạc**. Lăn chuột để xem câu khác rồi bấm **Theo bài hát** để trở về câu đang phát. Bấm dòng có mốc thời gian để tua nếu trình phát hỗ trợ.
+- **Thông báo**. Rê vào dòng có thể trả lời, bấm **Trả lời**, nhập chữ và bấm **Gửi** hoặc Enter. Tùy ứng dụng, có thông báo chỉ xem được.
+- **Cài đặt → Giao diện → Màn hình và vị trí**. Chọn màn hình bên trái và một trong chín điểm bên phải. Ô tìm cài đặt nhận tiếng Việt không dấu, ví dụ `an thanh` và `chu de taskbar`.
+- **Công cụ Windows**. Tìm `Quản lý tác vụ`, `Dọn dẹp ổ đĩa` hoặc `Ứng dụng khởi động` bằng Ctrl+Alt+F. NamiBar mở trang Windows tương ứng, không tự dọn máy.
+
 ## Tránh che tab Chrome
 
 Mở **Thiết lập nhanh → Vị trí NamiBar**. Bảng 3 × 3 có chín điểm neo. **Giữa trái** hoặc **Giữa phải** giúp chừa hàng tab cho trình duyệt. Vị trí giữa và dưới dùng kiểu nổi. Chọn kiểu cổ điển sẽ đưa thanh về cạnh trên.
@@ -37,6 +50,8 @@ Có nhiều màn hình thì kéo thanh thẳng sang màn hình khác. Muốn tha
 ![Lịch sử và lệnh sao chép một dòng](docs/namibar/clipboard.png)
 
 ## Bảng điều khiển
+
+Bấm **Chụp ảnh** cạnh **Tai nghe** để khoanh vùng và chỉnh sửa. Nút này ẩn thanh khi chụp. Để chụp cả thanh, xem phím **Chụp kèm notch** trong **Cài đặt → Quay/Chụp màn hình**.
 
 Trên Trang chủ, bấm **Xem thêm** rồi **Bảng điều khiển**. Cuộn chuột trong từng cột hoặc kéo thanh cuộn dọc. Màn hình hẹp dùng hai thẻ **Điều khiển** và **Thiết lập**. Nút **Tất cả cài đặt** và bánh răng trên thanh điều hướng mở cửa sổ đầy đủ.
 
@@ -135,6 +150,10 @@ NamiBar chỉ mở đường điều khiển trong chốc lát mỗi 5 phút, v�
 
 ## Nhận thông báo từ chương trình khác
 
+**Chủ đề taskbar** nằm trong **Cài đặt → Thông báo và HUD**. Chọn **Theo mùa** để hiện bông tuyết trong tháng 12 và hoa mai từ 23 tháng Chạp đến hết mùng 7 tháng Giêng âm lịch. Chọn **Giáng sinh** hoặc **Tết** để giữ chủ đề quanh năm. **Không** là mặc định, giữ nền cũ. Chủ đề chỉ áp dụng cho dải NamiBar khi bật **Hiện trên taskbar**.
+
+**Màu dải taskbar** có bốn lựa chọn. Mặc định dùng nền theo chủ đề, Nord xanh lạnh, Mocha tím hồng và Tokyo Night xanh tím. Chọn màu riêng vẫn giữ hoa mai hoặc bông tuyết của chủ đề đang bật.
+
 **Dải trên taskbar** nằm ngay cạnh đồng hồ Windows, hiện thông báo vừa tới, bài hoặc câu hát đang phát, phiên tập trung và việc sắp tới. Bấm vào để mở đúng trang, bấm chuột phải để mở menu. Dải chỉ dùng phần taskbar còn trống nên không che biểu tượng nào; khi taskbar hết chỗ, đặt dọc hoặc tự ẩn thì dải cũng ẩn. Tắt ở **Cài đặt**, mục **Thông báo và HUD**, công tắc **Hiện trên taskbar**.
 
 Lệnh `NamiBar.exe notify` hiện thông báo trên thanh, có thể kèm nút và chờ câu trả lời:
@@ -162,7 +181,7 @@ Mã thoát: 0 đã gửi hoặc đã chọn nút, 1 bấm vào thông báo hoặ
 ## Cài đặt nên biết
 
 - **Chung** cho phép chọn trang mặc định, sắp xếp hoặc tắt từng trang. Tên của Trang chủ trong danh sách cài đặt là **Tổng quan**.
-- **Giao diện** cho phép đổi vị trí, kích cỡ và hiệu ứng. Hồ sơ mới dùng kính lỏng và thanh nổi. Tỷ lệ mặc định là 150% khi cạnh dài của màn hình từ 3.600 pixel, các màn hình còn lại dùng 110%. Để khúc xạ nền, ứng dụng lấy mẫu vùng màn hình sau thanh ngay trên máy và yêu cầu Windows ẩn thanh khi chụp hoặc chia sẻ màn hình. Nếu tắt **Khi chụp và chia sẻ màn hình** hoặc phần cứng không hỗ trợ, ứng dụng dùng nền kính khói. Cách hiển thị khi chia sẻ còn phụ thuộc ứng dụng họp.
+- **Giao diện** cho phép đổi vị trí, kích cỡ và hiệu ứng. Hồ sơ mới dùng kính lỏng và thanh nổi. Tỷ lệ mặc định là 150% khi cạnh dài của màn hình từ 3.600 pixel, các màn hình còn lại dùng 110%. Để khúc xạ nền, ứng dụng lấy mẫu vùng màn hình sau thanh ngay trên máy và yêu cầu Windows ẩn thanh khi chụp hoặc chia sẻ màn hình. Để thanh xuất hiện trong ảnh, bật **Thiết lập nhanh → Hiện khi chụp và chia sẻ màn hình**. Đây là chiều ngược lại của công tắc **Ẩn khi chụp và chia sẻ màn hình** trong Giao diện. Nếu tắt công tắc ẩn hoặc phần cứng không hỗ trợ, ứng dụng dùng nền kính khói. Cách hiển thị khi chia sẻ còn phụ thuộc ứng dụng họp.
 - **Thông báo và HUD** có công tắc **Báo sao chép, ẩn nội dung**. Khi thanh đóng, thông báo chỉ cho biết vừa chép văn bản hay hình ảnh. Ứng dụng tôn trọng cờ loại trừ của clipboard. Cần tránh sao chép bí mật từ ứng dụng không đặt cờ này.
 - **Quay/Chụp màn hình** hiển thị hai phím đang dùng. Khi tạo hồ sơ mới, NamiBar thử Ctrl+Alt+A để chụp ẩn thanh và Ctrl+Alt+S để chụp kèm thanh. Nếu bị chiếm, ứng dụng thử thêm Shift. Nếu cả hai lựa chọn cho một thao tác đều bận, phím đó để trống. Nút chụp trên Trang chủ vẫn dùng được.
 - **OCR trên máy mới** cần tải gói Việt / Anh / Latin trong Quay/Chụp màn hình. Gói này được lưu riêng trong hồ sơ người dùng. Sau khi tải, OCR xử lý ảnh cục bộ.
