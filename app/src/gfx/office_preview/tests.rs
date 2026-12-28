@@ -1349,3 +1349,208 @@ fn calendar_events_sit_among_the_tasks() {
     assert!(shoot("cal-settings-on", "00ff", read, "").0.is_none());
     shoot("cal-settings-bad", "00ff", CalStatus::Refused, "");
 }
+
+/// Tai nghe Sony: pin từng bên và nút chống ồn, cho cả đời máy mới (WF) và cũ (WH-1000XM4).
+#[test]
+fn sony_card_shows_levels_and_switches_noise() {
+    use notchneik_core::devices::sony::{NoiseMode, Status};
+    use notchneik_core::devices::{Battery, DeviceId, DeviceKind, DeviceReading, Source};
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    let mut input = Input::default();
+    st.page = PageKind::Devices;
+    st.settings.devices.enabled = true;
+    let mut add = |id: &str, source, name: &str, kind, percent| {
+        let r = DeviceReading {
+            id: DeviceId(id.into()),
+            source,
+            name: name.into(),
+            kind,
+            battery: Some(Battery { percent, charging: None }),
+            asleep: false,
+        };
+        st.devices.upsert(r, 100.0);
+    };
+    add("wf", Source::Vendor, "WF-1000XM5", DeviceKind::Headset, 70);
+    add("mouse", Source::Bluetooth, "MX Master 3S", DeviceKind::Mouse, 55);
+    add("kb", Source::Bluetooth, "Keychron K3", DeviceKind::Keyboard, 90);
+    let (wf, wh) = (DeviceId("wf".into()), DeviceId("wh".into()));
+    st.sony.entry(wf.clone()).or_default().status = Status::sample_earbuds();
+    let hits = render(&mut st, &mut input, false, 2, "sony-wf");
+    for id in ["devices.nc.on", "devices.nc.ambient", "devices.nc.off"] {
+        assert!(hits.iter().any(|h| h.id == wid(id)), "{id}");
+    }
+    click(&mut st, &mut input, wid("devices.nc.on"));
+    assert!(st.cmds.contains(&Command::SonyNoise(wf.clone(), NoiseMode::Cancelling)));
+    // Bấm lại nút đang chọn thì không gửi gì.
+    st.cmds.clear();
+    click(&mut st, &mut input, wid("devices.nc.on"));
+    assert!(st.cmds.is_empty());
+    render(&mut st, &mut input, true, 2, "sony-wf-light");
+    st.sony.get_mut(&wf).unwrap().unreachable = true;
+    let hits = render(&mut st, &mut input, false, 2, "sony-unreachable");
+    assert!(!hits.iter().any(|h| h.id == wid("devices.nc.on")));
+    // Tai chụp: một mức pin.
+    st.devices.clear();
+    st.sony.clear();
+    st.devices.upsert(
+        DeviceReading {
+            id: wh.clone(),
+            source: Source::Vendor,
+            name: "WH-1000XM4".into(),
+            kind: DeviceKind::Headset,
+            battery: Some(Battery {
+                percent: 90,
+                charging: None,
+            }),
+            asleep: false,
+        },
+        100.0,
+    );
+    st.sony.entry(wh).or_default().status = Status::sample_headphones();
+    render(&mut st, &mut input, false, 2, "sony-wh");
+}
+
+#[test]
+fn rename_panel_goes_from_recipe_to_undo() {
+    use crate::commands::ToolCmd;
+    use crate::services::rename::Done;
+    use notchneik_core::rename::{items, Report, Why};
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = tools_fixture();
+    let mut input = Input::default();
+    let at = |n: &str| format!("D:\\Hồ sơ\\{n}");
+    st.ui.tools.rename.show(items([(at("Báo giá tháng 12.docx"), false)]));
+    render(&mut st, &mut input, false, 2, "rename-one");
+    let names = [
+        "IMG_0412.jpg",
+        "IMG_0413.jpg",
+        "Hóa đơn.pdf",
+        "IMG_0415.jpg",
+        "Hợp đồng",
+        "IMG_0417.jpg",
+    ];
+    let six = || items(names.iter().map(|n| (at(n), !n.contains('.'))));
+    st.ui.tools.rename.show(six());
+    render(&mut st, &mut input, false, 2, "rename-empty");
+    // Chưa có gì đổi thì nút không làm gì.
+    click(&mut st, &mut input, wid("rename.go"));
+    assert!(st.cmds.is_empty());
+    st.ui.tools.rename.recipe.find = "IMG_".into();
+    st.ui.tools.rename.recipe.replace = "Kho ".into();
+    click(&mut st, &mut input, wid("rename.marks"));
+    click(&mut st, &mut input, wid("rename.date"));
+    render(&mut st, &mut input, false, 2, "rename-many");
+    render(&mut st, &mut input, true, 2, "rename-many-light");
+    click(&mut st, &mut input, wid("rename.go"));
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Tool(ToolCmd::Rename)]);
+    let today = notchneik_core::datetime::Date::of(&st.local);
+    assert!(st.ui.tools.rename.plan(today).is_some());
+    st.ui.tools.rename.recipe.before = "a/b".into();
+    assert!(st.ui.tools.rename.plan(today).is_none());
+    render(&mut st, &mut input, false, 2, "rename-problem");
+    st.ui.tools.rename.finished(Done {
+        report: Report {
+            moves: vec![(at("IMG_0412.jpg"), at("Kho 0412.jpg"))],
+            renamed: 5,
+            failed: vec![("Hóa đơn.pdf".into(), Why::Busy)],
+        },
+        undone: false,
+    });
+    render(&mut st, &mut input, false, 2, "rename-done");
+    click(&mut st, &mut input, wid("rename.undo"));
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Tool(ToolCmd::UndoRename)]);
+    // Lần sau vẫn hoàn tác được từ bảng nhập.
+    st.ui.tools.leave();
+    assert!(!st.ui.tools.rename.open());
+    st.ui.tools.open = true;
+    st.ui.tools.rename.show(six());
+    render(&mut st, &mut input, false, 2, "rename-again");
+    click(&mut st, &mut input, wid("rename.undo_last"));
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Tool(ToolCmd::UndoRename)]);
+}
+
+#[test]
+fn more_tools_can_be_switched_and_snippets_saved() {
+    use crate::commands::ToolCmd;
+    use crate::pages::tools::Tab;
+    use crate::ui::KeyInput;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = tools_fixture();
+    let mut input = Input::default();
+    click(&mut st, &mut input, wid("tools.tab.more"));
+    assert_eq!(st.ui.tools.tab, Tab::More);
+    render(&mut st, &mut input, false, 2, "more-off");
+    for (id, cmd) in [
+        ("tools.awake", ToolCmd::KeepAwake(true)),
+        ("more.queue", ToolCmd::PasteQueue(true)),
+        ("more.color", ToolCmd::PickColor),
+    ] {
+        click(&mut st, &mut input, wid(id));
+        assert_eq!(std::mem::take(&mut st.cmds), [Command::Tool(cmd)]);
+    }
+    // Chưa có mục nào: bật gõ tắt là mở chỗ thêm mục.
+    click(&mut st, &mut input, wid("more.snippets.on"));
+    assert!(st.cmds.is_empty());
+    render(&mut st, &mut input, false, 2, "snippets-empty");
+    let mut fill = |st: &mut AppState, id: &str, keys: Vec<KeyInput>| {
+        let hits = render(st, &mut input, false, 1, "");
+        let at = hits.iter().find(|h| h.id == wid(id)).unwrap().rect.center();
+        (input.mouse, input.press_pos) = (Some(at), Some(at));
+        (input.pressed_id, input.just_pressed, input.down) = (Some(wid(id)), true, true);
+        render(st, &mut input, false, 1, "");
+        (input.pressed_id, input.down) = (None, false);
+        input.keys = keys;
+        render(st, &mut input, false, 1, "");
+    };
+    fill(&mut st, "snip.key", ";tk".chars().map(KeyInput::Char).collect());
+    fill(
+        &mut st,
+        "snip.text",
+        vec![KeyInput::Paste("Công ty Nami\r\nSTK 0123456789\r\n".into())],
+    );
+    click(&mut st, &mut input, wid("snip.save"));
+    assert_eq!(std::mem::take(&mut st.cmds), [Command::Tool(ToolCmd::SnippetsChanged)]);
+    assert!(st.store.snippets.on);
+    assert_eq!(st.store.snippets.items[0].text, "Công ty Nami\nSTK 0123456789");
+    let _ = st.store.snippets.save(";kt", "Kính gửi anh chị,", None);
+    click(&mut st, &mut input, wid_n("snip.row", 0));
+    render(&mut st, &mut input, false, 2, "snippets-edit");
+    click(&mut st, &mut input, wid_n("snip.del", 1));
+    assert_eq!(st.store.snippets.items.len(), 1);
+    click(&mut st, &mut input, wid("snip.save"));
+    render(&mut st, &mut input, false, 2, "snippets-problem");
+    click(&mut st, &mut input, wid("snip.back"));
+    st.ui.tools.awake = true;
+    st.paste_queue.start();
+    for s in ["Nguyễn Văn An", "250000", "Hà Nội"] {
+        st.paste_queue.add(s);
+    }
+    st.ui.tools.more.color = Some(0x2E86DE);
+    render(&mut st, &mut input, false, 2, "more-on");
+    render(&mut st, &mut input, true, 2, "more-on-light");
+}
+
+#[test]
+fn chosen_shelf_items_can_be_renamed() {
+    use crate::commands::ShelfCmd;
+    let _vi = notchneik_core::i18n::scoped(notchneik_core::i18n::Lang::Vi);
+    let mut st = fixture();
+    let mut input = Input::default();
+    st.store.shelf.clear();
+    let files = ["D:\\a\\Báo giá.docx".to_string(), "D:\\a\\Ảnh kho.jpg".to_string()];
+    st.store.shelf.add(&files, st.local);
+    st.page = PageKind::Shelf;
+    click(&mut st, &mut input, wid("shelf.select"));
+    click(&mut st, &mut input, wid("shelf.select_all"));
+    let hits = render(&mut st, &mut input, false, 2, "shelf-chosen");
+    let find = |id: &str| hits.iter().find(|h| h.id == wid(id)).unwrap().rect;
+    let (first, last) = (find("shelf.rename"), find("shelf.done"));
+    assert!(first.x >= 16.0 && first.right() < last.x, "{first:?} {last:?}");
+    st.cmds.clear();
+    click(&mut st, &mut input, wid("shelf.rename"));
+    assert!(st
+        .cmds
+        .iter()
+        .any(|c| matches!(c, Command::Shelf(ShelfCmd::Rename(ids)) if ids.len() == 2)));
+}

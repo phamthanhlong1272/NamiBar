@@ -100,11 +100,17 @@ pub enum AppEvent {
     Update(notchneik_core::updater::UpdateStatus),
     /// Đổi tệp (bảng Công cụ): tệp vừa chọn, tiến độ, kết quả.
     Convert(crate::services::convert::News),
+    /// Một lượt đổi tên trên Kệ (hoặc hoàn tác) đã xong.
+    Renamed(crate::services::rename::Done),
+    /// Người dùng vừa dán mục đầu hàng của phần dán lần lượt.
+    QueuePasted,
     /// Hộp AirPods vừa mở gần máy: tên dòng máy và mức pin từng phần.
     AirPods {
         name: String,
         levels: String,
     },
+    /// Pin từng bên và chống ồn của một tai nghe Sony.
+    Sony(crate::services::sony::News),
     /// Thông báo từ chương trình khác, kèm cửa sổ đang chờ trả lời.
     #[allow(dead_code)]
     Notify(notchneik_core::notify::Notice, Option<isize>),

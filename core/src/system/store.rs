@@ -45,6 +45,8 @@ pub struct Store {
     pub assist: crate::assist::Assist,
     /// Các sổ tính của bảng Công cụ.
     pub sheets: crate::sheets::Sheets,
+    /// Gõ tắt đoạn văn mẫu.
+    pub snippets: crate::snippets::Snippets,
 }
 
 impl Default for Store {
@@ -58,6 +60,7 @@ impl Default for Store {
             notes: crate::notes::Notes::default(),
             assist: crate::assist::Assist::default(),
             sheets: crate::sheets::Sheets::default(),
+            snippets: crate::snippets::Snippets::default(),
         }
     }
 }
@@ -75,6 +78,7 @@ impl Store {
         self.todo.sanitize();
         self.shelf.sanitize();
         self.notes.sanitize();
+        self.snippets.sanitize();
         self.assist.sanitize();
         self.sheets.sanitize();
         self

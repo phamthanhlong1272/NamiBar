@@ -76,6 +76,8 @@ pub enum PeekKind {
     Headphones {
         name: String,
         battery: Option<u8>,
+        /// Pin từng bên ("Trái 80% · …"), rỗng nếu không có.
+        levels: String,
     },
     /// Một thiết bị không dây khác (chuột, bàn phím, tay cầm…) vừa kết nối.
     DeviceConnected {
@@ -364,6 +366,16 @@ pub struct PageUiState {
 /// Số thông báo gần nhất được giữ để tìm lại.
 pub const MAX_NOTICES: usize = 50;
 
+/// Phần riêng của một tai nghe Sony trên trang Thiết bị.
+#[derive(Clone, Debug, Default)]
+pub struct SonyState {
+    pub status: notchneik_core::devices::sony::Status,
+    /// Lượt nối gần nhất không thành.
+    pub unreachable: bool,
+    /// Chế độ vừa bấm, chờ tai nghe xác nhận.
+    pub wanted: Option<notchneik_core::devices::sony::NoiseMode>,
+}
+
 pub struct AppState {
     pub settings: Settings,
     pub store: Store,
@@ -406,6 +418,8 @@ pub struct AppState {
     pub mascot: Option<notchneik_core::mascot::Mascot>,
     /// Pin của các thiết bị, gộp từ các nguồn của chúng.
     pub devices: notchneik_core::devices::DeviceBook,
+    /// Tai nghe Sony đang kết nối.
+    pub sony: std::collections::BTreeMap<notchneik_core::devices::DeviceId, SonyState>,
     /// Những thiết bị đã thông báo pin yếu.
     pub low_battery: notchneik_core::devices::alert::LowBatteryWatch,
     /// Thời điểm yêu cầu lượt đọc pin gần nhất (giây đơn điệu).
@@ -413,6 +427,8 @@ pub struct AppState {
     /// Ảnh thu nhỏ của Shelf theo đường dẫn: đường dẫn có mặt ngay từ khi yêu cầu,
     /// mang giá trị None trong lúc chờ hoặc nếu không có ảnh thu nhỏ (D84).
     pub shelf_thumbs: std::collections::HashMap<String, Option<Image>>,
+    /// Các mục chờ dán lần lượt; không bao giờ ghi ra đĩa.
+    pub paste_queue: notchneik_core::paste_queue::PasteQueue,
     /// Lịch sử clipboard (D142): nằm trong bộ nhớ; chỉ lưu vào `clipboard.json`
     /// khi bật `keep_clipboard`.
     pub clips: notchneik_core::cliphist::ClipHistory,
@@ -540,8 +556,10 @@ impl AppState {
             mascot: None,
             devices: Default::default(),
             low_battery: Default::default(),
+            sony: Default::default(),
             devices_round_s: None,
             shelf_thumbs: std::collections::HashMap::new(),
+            paste_queue: Default::default(),
             clips: Default::default(),
             clip_images: std::collections::HashMap::new(),
             hide_music_art: false,

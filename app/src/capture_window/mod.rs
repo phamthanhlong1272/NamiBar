@@ -16,12 +16,14 @@ use std::collections::HashMap;
 use windows::core::Result;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, InvalidateRect, PAINTSTRUCT};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, ReleaseCapture, SetCapture, VK_CONTROL, VK_SHIFT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetKeyState, ReleaseCapture, SetCapture, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_UP,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    BringWindowToTop, DestroyWindow, GetCursorPos, LoadCursorW, SetCursor, SetForegroundWindow, SetWindowPos, ShowWindow, HWND_TOPMOST,
-    IDC_ARROW, IDC_CROSS, IDC_HAND, IDC_IBEAM, IDC_SIZEALL, IDC_SIZENESW, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZEWE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_SHOWWINDOW, SW_SHOW, WM_CANCELMODE, WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_RBUTTONDOWN, WM_SETCURSOR,
+    BringWindowToTop, DestroyWindow, GetCursorPos, LoadCursorW, SetCursor, SetCursorPos, SetForegroundWindow, SetWindowPos, ShowWindow,
+    HWND_TOPMOST, IDC_ARROW, IDC_CROSS, IDC_HAND, IDC_IBEAM, IDC_SIZEALL, IDC_SIZENESW, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZEWE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_SHOWWINDOW, SW_SHOW, WM_CANCELMODE, WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_RBUTTONDOWN, WM_SETCURSOR,
 };
 
 /// Hành động trả về cho `App` sau khi người dùng tương tác trên overlay chụp màn hình.
@@ -38,6 +40,8 @@ pub enum CaptureAction {
     },
     DownloadOcrPack(OcrLangPack),
     CopyText(String),
+    /// Màu `0xRRGGBB` của điểm vừa bấm.
+    PickColor(u32),
     Close,
 }
 
@@ -86,6 +90,8 @@ pub struct CaptureWindow {
     pub state: EditorState,
     drag: Option<DragMode>,
     pub mouse_inside: bool,
+    /// Chỉ để lấy mã màu: không vùng chọn, không thanh công cụ.
+    pick: bool,
     pub loupe_enabled: bool,
     blur_cache: HashMap<BlurCacheKey, Image>,
     last_ui_rects: Vec<Rect>,
@@ -117,6 +123,7 @@ impl CaptureWindow {
         ocr_lang_setting: String,
         show_shelf_btn: bool,
         ocr_download: Option<OcrDownloadProgress>,
+        pick: bool,
     ) -> Result<Self> {
         let hwnd = create_capture_window(screen.origin_x, screen.origin_y, screen.width as i32, screen.height as i32)?;
         let dpi = (screen.scale_factor * 96.0).round().max(96.0);
@@ -138,7 +145,9 @@ impl CaptureWindow {
             let _ = BringWindowToTop(hwnd);
             let _ = SetForegroundWindow(hwnd);
         }
-        ocr::prewarm_async(&ocr_lang_setting);
+        if !pick {
+            ocr::prewarm_async(&ocr_lang_setting);
+        }
         let s = (dpi / 96.0).max(0.5);
         let input = Input {
             mouse: Some(Point::new(cx / s, cy / s)),
@@ -153,6 +162,7 @@ impl CaptureWindow {
             state,
             drag: None,
             mouse_inside: true,
+            pick,
             loupe_enabled: true,
             blur_cache: HashMap::new(),
             last_ui_rects: Vec::new(),
@@ -320,7 +330,51 @@ impl CaptureWindow {
         }
     }
 
+    /// Ở chế độ lấy mã màu, bấm chuột và bàn phím chỉ có hai nghĩa: lấy màu, hoặc thôi.
+    fn handle_pick(&mut self, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
+        const STEP: [(u16, i32, i32); 4] = [(VK_LEFT.0, -1, 0), (VK_RIGHT.0, 1, 0), (VK_UP.0, 0, -1), (VK_DOWN.0, 0, 1)];
+        match msg {
+            WM_LBUTTONDOWN | WM_LBUTTONUP | WM_MOUSEWHEEL | WM_CHAR => {}
+            WM_RBUTTONDOWN => self.pending_action = Some(CaptureAction::Close),
+            WM_KEYDOWN => match wp.0 as u16 {
+                k if k == VK_ESCAPE.0 => self.pending_action = Some(CaptureAction::Close),
+                k if k == VK_RETURN.0 => self.pick_here(),
+                k => {
+                    // Phím mũi tên nhích từng điểm ảnh.
+                    let mut at = POINT::default();
+                    if let Some((_, dx, dy)) = STEP.iter().find(|s| s.0 == k) {
+                        unsafe {
+                            if GetCursorPos(&mut at).is_ok() {
+                                let _ = SetCursorPos(at.x + dx, at.y + dy);
+                            }
+                        }
+                    }
+                }
+            },
+            _ => return None,
+        }
+        if msg == WM_LBUTTONUP {
+            // Lấy màu khi thả chuột, để cú bấm không lọt xuống cửa sổ bên dưới.
+            let p = self.dip(lp);
+            let (w, h) = self.vp();
+            self.state.cursor_img = self.state.log_to_img(p.x, p.y, w, h);
+            self.pick_here();
+        }
+        Some(LRESULT(0))
+    }
+
+    fn pick_here(&mut self) {
+        if let Some(rgb) = canvas::color_at(&self.screen, self.state.cursor_img) {
+            self.pending_action = Some(CaptureAction::PickColor(rgb));
+        }
+    }
+
     pub fn handle(&mut self, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
+        if self.pick {
+            if let Some(done) = self.handle_pick(msg, wp, lp) {
+                return Some(done);
+            }
+        }
         match msg {
             WM_ERASEBKGND => Some(LRESULT(1)),
             WM_CLOSE => {
@@ -1111,7 +1165,7 @@ impl CaptureWindow {
             let ocr_copied_flash = self.ocr_copied_at.is_some_and(|t| now - t < 1.2);
             if let Ok(mut canvas) = self.gfx.begin(full) {
                 let mut ui = Ui::new(&mut canvas, &mut self.input, &mut self.hits, now);
-                canvas::draw(&mut ui, &self.screen, &self.state, &self.blur_cache, vp_w, vp_h);
+                canvas::draw(&mut ui, &self.screen, &self.state, &self.blur_cache, !self.pick, vp_w, vp_h);
 
                 if self.state.selection.is_some() && self.state.draft_selection.is_none() {
                     let out = toolbar::draw(
@@ -1138,7 +1192,11 @@ impl CaptureWindow {
                     ocr_text_box = out.ocr_text_box;
                     ocr_text_inner = out.ocr_text_inner;
                 } else if self.state.draft_selection.is_none() {
-                    let hint = notchneik_core::t!("Drag to select · Esc to cancel", "Kéo chuột để chọn vùng · Esc để hủy");
+                    let hint = if self.pick {
+                        notchneik_core::t!("Click to copy the colour · Esc to cancel", "Bấm để chép mã màu · Esc để hủy")
+                    } else {
+                        notchneik_core::t!("Drag to select · Esc to cancel", "Kéo chuột để chọn vùng · Esc để hủy")
+                    };
                     let st = TextStyle::new(13.0).weight(Weight::Semibold).center();
                     let w = (ui.c.measure(hint, &st, 420.0).0 + 32.0).max(210.0);
                     let pill = Rect::from_center(Point::new(vp_w * 0.5, 36.0), w, 32.0);
@@ -1158,7 +1216,15 @@ impl CaptureWindow {
                         }
                         _ => self.state.cursor_img,
                     };
-                    canvas::draw_loupe(&mut ui, &self.screen, &self.state, anchor, vp_w, vp_h, &ui_rects);
+                    canvas::draw_loupe(
+                        &mut ui,
+                        &self.screen,
+                        &self.state,
+                        anchor,
+                        vp_w,
+                        vp_h,
+                        (!self.pick).then_some(&ui_rects[..]),
+                    );
                 }
                 let _ = self.gfx.end();
             }

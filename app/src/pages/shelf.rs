@@ -24,6 +24,7 @@ const SELECTED: Text = Text::new("selected", "đã chọn");
 const SELECTED_ONE: Text = Text::new("selected", "đã chọn");
 const REMOVE: Text = Text::new("Remove", "Bỏ");
 const CONVERT: Text = Text::new("Convert", "Đổi tệp");
+const RENAME: Text = Text::new("Rename", "Đổi tên");
 const DONE: Text = Text::new("Done", "Xong");
 const FOLDER: Text = Text::new("Folder", "Thư mục");
 const MISSING: Text = Text::new("Missing", "Không thấy");
@@ -328,6 +329,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
             for (id, label, make) in [
                 ("shelf.convert", CONVERT.get(), ShelfCmd::Convert as fn(Vec<u64>) -> ShelfCmd),
                 ("shelf.zip", "ZIP", ShelfCmd::Zip),
+                ("shelf.rename", RENAME.get(), ShelfCmd::Rename),
             ] {
                 let r = pill_r(ui, left - PILL_GAP, label);
                 if ui
@@ -379,14 +381,17 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         left = qr_r.x;
     }
     let label_r = Rect::new(row.x, row.y, (left - PILL_GAP - row.x).max(0.0), row.h);
+    let chosen = st.ui.shelf.selection.ids().len();
     let (label, color) = match hovered {
+        // Các nút chiếm gần hết hàng: chỉ còn chỗ cho con số.
+        _ if sel_on && chosen > 0 => (chosen.to_string(), ACCENT),
         Some(i) => {
             let item = &st.store.shelf.items[i];
             let m = meta(item, info(st, item));
             let name = path_name(&item.path);
             (if m.is_empty() { name } else { format!("{name} · {m}") }, palette::TEXT)
         }
-        None if sel_on => (selected_label(st.ui.shelf.selection.ids().len()), ACCENT),
+        None if sel_on => (selected_label(0), ACCENT),
         None if n == 1 => (ONE_ITEM.to_string(), palette::TEXT_DIM),
         None => (format!("{n} {ITEMS}"), palette::TEXT_DIM),
     };

@@ -720,6 +720,7 @@ impl App {
                 self.finish_begin_capture();
             }
             TIMER_STRIP => self.end_strip_alert(),
+            TIMER_QUEUE => self.queue_timer(),
             TIMER_LYRICS => {
                 unsafe {
                     let _ = KillTimer(self.hwnd, TIMER_LYRICS);
@@ -1200,6 +1201,8 @@ impl App {
                 }
             }
             AppEvent::Convert(news) => self.convert_news(news),
+            AppEvent::Renamed(done) => self.renamed(done),
+            AppEvent::QueuePasted => self.queue_pasted(),
             AppEvent::Rates(found) => {
                 self.st.ui.tools.rates_result(found.is_some());
                 self.st.rates = found.or_else(|| self.st.rates.take());
@@ -1347,7 +1350,11 @@ impl App {
             } => {
                 let calm = quiet(clock::mono(), self.resumed_at, RESUME_QUIET_S);
                 if headphones_news(connected, audio, calm) {
-                    self.offer_system(PeekKind::Headphones { name, battery });
+                    self.offer_system(PeekKind::Headphones {
+                        name,
+                        battery,
+                        levels: String::new(),
+                    });
                 } else if connected && !audio && !calm {
                     let kind = services::bluetooth::kind_from(false, &name);
                     if battery.is_some() || kind != notchneik_core::devices::DeviceKind::Other {
@@ -1377,12 +1384,13 @@ impl App {
             }
             // Khi tính năng này tắt thì không ghi nhận thêm gì (một luồng dừng chậm
             // vẫn có thể gửi sự kiện tới).
-            AppEvent::Device(_) | AppEvent::DeviceGone { .. } if !self.st.settings.devices.enabled => {}
+            AppEvent::Device(_) if !self.st.settings.devices.enabled => {}
             AppEvent::Device(r) => {
                 let now = clock::mono();
                 let id = r.id.clone();
                 let was_known = self.st.devices.get(&id).is_some();
-                let announce_source = r.source != notchneik_core::devices::Source::Bluetooth;
+                // Tai nghe Sony đã có thông báo riêng.
+                let announce_source = r.source != notchneik_core::devices::Source::Bluetooth && !self.st.sony.contains_key(&id);
                 let (name, kind, battery, asleep) = (r.name.clone(), r.kind, r.battery.map(|b| b.percent), r.asleep);
                 if self.st.devices.upsert(r, now) {
                     self.check_low_battery(&id, now);
@@ -1394,7 +1402,28 @@ impl App {
                     self.offer_system(PeekKind::DeviceConnected { name, kind, battery });
                 }
             }
+            AppEvent::Sony(n) => {
+                let s = self.st.sony.entry(n.id).or_default();
+                s.wanted = None;
+                s.unreachable = n.status.is_none();
+                if let Some(status) = n.status {
+                    let levels = status.summary();
+                    s.status = status;
+                    // Báo kết nối đã hiện với mức pin chung: thay bằng mức từng bên.
+                    if n.just_connected && !levels.is_empty() && !quiet(clock::mono(), self.resumed_at, RESUME_QUIET_S) {
+                        self.offer_system(PeekKind::Headphones {
+                            name: n.name,
+                            battery: None,
+                            levels,
+                        });
+                    }
+                }
+                self.request_frame();
+            }
             AppEvent::DeviceGone { id, source } => {
+                if source == notchneik_core::devices::Source::Vendor {
+                    self.st.sony.remove(&id);
+                }
                 if self.st.devices.gone(&id, source) {
                     self.refresh_settings_window();
                     self.request_frame();
