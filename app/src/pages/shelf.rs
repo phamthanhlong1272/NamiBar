@@ -461,7 +461,7 @@ fn draw_landrop_panel(ui: &mut Ui, row: Rect, strip: Rect, ld: &crate::state::La
         ui.c.text(
             &format!("{} {}", ld.received, LAN_RECEIVED),
             rx_r,
-            &TextStyle::new(9.5).color(palette::TEXT_DIM),
+            &TextStyle::new(10.5).color(palette::TEXT_DIM),
         );
     }
 }

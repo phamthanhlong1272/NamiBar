@@ -511,7 +511,7 @@ pub(super) fn system_log_name(kind: &PeekKind) -> &'static str {
 
 /// Có phần nào cần biết cửa sổ tiền cảnh vừa đổi hay có ứng dụng toàn màn hình.
 pub(super) fn needs_foreground(s: &Settings) -> bool {
-    s.hide_fullscreen || s.notices.app_open || s.notices.taskbar
+    s.hide_fullscreen || s.notices.app_open || s.notices.taskbar || s.follow_screen
 }
 
 /// Thông báo có phải là lời nhắc (uống nước hoặc "Time's up") kèm nút bấm và hàng đợi không.
@@ -735,7 +735,7 @@ pub(super) fn settings_effects(old: &Settings, new: &Settings, page: PageKind) -
     };
     Effects {
         page_moves_to,
-        monitor_changed: old.monitor != new.monitor,
+        monitor_changed: old.monitor != new.monitor || old.follow_screen != new.follow_screen,
         scale_changed: old.scale != new.scale,
         pomodoro_stop: old.pages.pomodoro && !new.pages.pomodoro,
         task_alerts_off: (old.pages.todo && old.todo.alerts) && !(new.pages.todo && new.todo.alerts),

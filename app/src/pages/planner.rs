@@ -1132,7 +1132,7 @@ fn calendar(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today
                 &TextStyle::new(DAY_SIZE).weight(weight).color(color).center(),
             );
             let lunar_r = Rect::new(r.x, r.y + (r.h * 0.44).max(14.0), r.w, 11.0);
-            ui.c.text(&l_label, lunar_r, &TextStyle::new(8.5).color(l_color).center());
+            ui.c.text(&l_label, lunar_r, &TextStyle::new(9.5).color(l_color).center());
         } else {
             let number = Rect::new(r.x, r.y, r.w, r.h - DOT_FROM_BOTTOM);
             ui.c.text(

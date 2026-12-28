@@ -1,6 +1,7 @@
 //! Máy trạng thái di chuột, kéo-thả kệ tệp, tiêu điểm nhập liệu/IME, màn hình và xử lý chuột.
 
 use super::*;
+use windows::Win32::Graphics::Gdi::HMONITOR;
 
 impl App {
     // ------------------------------------------------------------ hover
@@ -278,6 +279,7 @@ impl App {
         // Những gì đang chờ notch đóng sẽ hiện ra lúc này (D53, D75).
         self.show_next_alert();
         self.schedule_rest();
+        self.follow_screen();
         self.request_frame();
     }
 
@@ -568,7 +570,38 @@ impl App {
     // ------------------------------------------------------------ màn hình và chuột
 
     pub(super) fn refresh_monitor(&mut self) {
-        let m = window::pick_monitor(&self.st.settings.monitor);
+        // Đang đi theo màn hình đang dùng hoặc đang kéo: ở nguyên màn hình hiện
+        // tại nếu nó còn được cắm.
+        let stay = self.st.settings.follow_screen || self.drag_island.is_some();
+        let here = HMONITOR(self.monitor.handle as *mut core::ffi::c_void);
+        let m = stay
+            .then(|| window::monitor_info(here))
+            .flatten()
+            .unwrap_or_else(|| window::pick_monitor(&self.st.settings.monitor));
+        self.use_monitor(m);
+    }
+
+    /// Chuyển sang màn hình của cửa sổ đang dùng, nếu tùy chọn này bật và notch
+    /// đang rảnh.
+    pub(super) fn follow_screen(&mut self) {
+        if !self.st.settings.follow_screen || self.expanded || self.drag_island.is_some() || self.capture_win.is_some() {
+            return;
+        }
+        let Some(hmon) = services::fullscreen::monitor_in_use() else {
+            return;
+        };
+        if hmon.0 as isize == self.monitor.handle {
+            return;
+        }
+        let Some(m) = window::monitor_info(hmon) else { return };
+        self.use_monitor(m);
+        // Khi đang ẩn, cửa sổ chưa dời đi nên phải chỉ rõ màn hình mới.
+        if let Some(w) = &self.fullscreen_watch {
+            w.report_on(hmon);
+        }
+    }
+
+    pub(super) fn use_monitor(&mut self, m: window::MonitorInfo) {
         if m != self.monitor {
             pinfo!("monitor: {:?} dpi {}", m.rect, m.dpi);
             self.monitor = m;

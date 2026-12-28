@@ -177,6 +177,9 @@ impl App {
         if e.monitor_changed {
             self.refresh_monitor();
         }
+        if !old.follow_screen && new.follow_screen {
+            self.follow_screen();
+        }
         if e.scale_changed {
             self.set_dpi(self.monitor.dpi);
         }

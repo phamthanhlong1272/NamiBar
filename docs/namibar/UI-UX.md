@@ -53,6 +53,9 @@ Cùng một đoạn nhiều dòng có thể cần giữ nguyên hàng cột, ho�
 - Ở giữa cạnh trái hoặc phải, thanh thu gọn chuyển sang dạng dựng dọc 44 × 98.
 - Nếu thanh tác vụ đang tự ẩn, thanh chừa sẵn dải mà thanh tác vụ sẽ hiện ra.
 - Trên màn hình thấp hoặc phóng to nhiều, cỡ thanh tự giảm để trang và hàng tab nằm trọn trong màn hình.
+- Cỡ mặc định là 115%, nên chữ phụ 10,5 hiện ở khoảng 12. Bản cũ để nguyên 100% được nâng lên một lần; cỡ người dùng tự chọn khác 100% thì giữ nguyên. Chỉnh từng bước 5% ở Thiết lập nhanh.
+- Kéo thanh qua cạnh màn hình thì thanh sang màn hình đó, nhận độ phóng to của nó và giữ nguyên điểm đang nắm. Lựa chọn màn hình được lưu lại.
+- Tùy chọn "Theo màn hình đang dùng" (mặc định tắt) chuyển thanh theo cửa sổ đang làm việc khi thanh đang đóng. Thanh không chen vào màn hình có ứng dụng toàn màn hình. Tự kéo thanh sang màn hình khác sẽ tắt tùy chọn này.
 
 ## 5. Ghi chú theo phiên
 

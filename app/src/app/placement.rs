@@ -1,7 +1,8 @@
 //! Anchor the visible pill, not the fixed-size transparent renderer window.
 use super::*;
-use notchneik_core::settings::{NotchAnchor, NotchShape};
+use notchneik_core::settings::{MonitorChoice, NotchAnchor, NotchShape};
 use notchneik_core::spring::Spring;
+use windows::Win32::Graphics::Gdi::{MonitorFromPoint, MONITOR_DEFAULTTONEAREST};
 
 pub(super) fn placed(area: Rect, g: Geom, anchor: NotchAnchor, shift: Point, gap: f32) -> Rect {
     let inset = 12.0;
@@ -240,10 +241,19 @@ impl App {
         if unsafe { GetCursorPos(&mut cursor) }.is_err() {
             return;
         }
+        let from = self.gfx.scale();
+        let crossed = self.cross_to_monitor_at(cursor);
+        let s = self.gfx.scale();
+        let (start, x, y) = if crossed {
+            let (x, y) = regrab(cursor, (start, x, y), from, s);
+            self.drag_island = Some((cursor, x, y));
+            (cursor, x, y)
+        } else {
+            (start, x, y)
+        };
         let dx = cursor.x - start.x;
         let dy = cursor.y - start.y;
-        let s = self.gfx.scale();
-        if (dx.abs().max(dy.abs()) as f32) < 3.0 * s {
+        if !crossed && (dx.abs().max(dy.abs()) as f32) < 3.0 * s {
             return;
         }
         let desired = Point::new(
@@ -259,6 +269,37 @@ impl App {
         cfg.offset_y = oy;
         self.request_frame();
     }
+
+    /// Dragged onto another screen: the bar takes that screen's scaling and stays there.
+    /// The place chosen by hand wins over following the screen in use.
+    fn cross_to_monitor_at(&mut self, cursor: POINT) -> bool {
+        let hmon = unsafe { MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST) };
+        if hmon.is_invalid() || hmon.0 as isize == self.monitor.handle {
+            return false;
+        }
+        let Some(info) = window::monitor_info(hmon) else { return false };
+        let Some(d) = window::displays().into_iter().find(|d| d.handle == info.handle) else {
+            return false;
+        };
+        self.st.settings.follow_screen = false;
+        self.st.settings.monitor = if d.primary {
+            MonitorChoice::Primary
+        } else {
+            MonitorChoice::Device { id: d.id, name: d.name }
+        };
+        self.use_monitor(info);
+        true
+    }
+}
+
+/// Top left corner (screen px) that keeps the same spot of the bar under the cursor
+/// after the scale changes from `from` to `to`.
+fn regrab(cursor: POINT, (start, x, y): (POINT, i32, i32), from: f32, to: f32) -> (i32, i32) {
+    let k = to / from.max(0.01);
+    (
+        cursor.x - ((start.x - x) as f32 * k).round() as i32,
+        cursor.y - ((start.y - y) as f32 * k).round() as i32,
+    )
 }
 
 #[cfg(test)]
@@ -300,6 +341,15 @@ mod tests {
             let actual = placed(area, g, a, Point::new(x as f32, y as f32), 8.0);
             assert!((p.x - actual.x).abs() <= 0.51 && (p.y - actual.y).abs() <= 0.51);
         }
+    }
+
+    #[test]
+    fn crossing_to_another_screen_keeps_the_grabbed_spot() {
+        let start = POINT { x: 1000, y: 40 };
+        let cursor = POINT { x: -300, y: 500 };
+        assert_eq!(regrab(cursor, (start, 900, 20), 1.0, 1.0), (-400, 480));
+        assert_eq!(regrab(cursor, (start, 900, 20), 1.0, 1.5), (-450, 470));
+        assert_eq!(regrab(cursor, (start, 900, 20), 2.0, 1.0), (-350, 490));
     }
 
     #[test]

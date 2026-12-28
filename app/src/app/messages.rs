@@ -1276,6 +1276,7 @@ impl App {
                 }
             }
             AppEvent::Fullscreen(on) => {
+                self.follow_screen();
                 if !self.st.settings.hide_fullscreen {
                     return;
                 }
@@ -1288,6 +1289,7 @@ impl App {
             }
             AppEvent::TaskbarRoom(room) => self.strip_room(room),
             AppEvent::Foreground => {
+                self.follow_screen();
                 if !self.fullscreen {
                     self.strip_changed_around();
                     self.raise();
