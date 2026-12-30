@@ -2,7 +2,7 @@
 
 **A floating toolbar for Windows 10 and 11.** Turn down music during a call, find a line you copied earlier, or send a note to the right AI session without leaving your work.
 
-[**Download for Windows x64**](https://github.com/phamthanhlong1272/NamiBar/releases/download/v0.6.0/NamiBar-0.6.0-x64.zip) · [Watch the 15-second tour](https://github.com/phamthanhlong1272/NamiBar/releases/download/v0.6.0/NamiBar-tour-en.mp4) · [Quick start](GUIDE.en.md) · [MIT license](LICENSE)
+[**Download for Windows x64**](https://github.com/phamthanhlong1272/NamiBar/releases/download/v0.6.0/NamiBar-0.6.0-x64.zip) · [Watch the 15-second tour](https://github.com/phamthanhlong1272/NamiBar/releases/download/v0.6.0/NamiBar-tour-en.mp4) · [Quick start](GUIDE.en.md)
 
 [![NamiBar for Windows, showing the English home panel](docs/promo/introduction.png)](https://github.com/phamthanhlong1272/NamiBar/releases/latest)
 
@@ -35,12 +35,4 @@ The screenshots and tour use the app’s English interface with sample data. [Do
 
 Local file indexing and saving clipboard history are off by default. Recent screenshots stay in memory until you clear them or quit. AI questions use your installed CLI and may count against your provider’s allowance. [Read the setup and privacy guide](GUIDE.en.md).
 
-## Build and contribute
-
-NamiBar uses Rust, Direct2D and DirectComposition. Install stable Rust for `x86_64-pc-windows-msvc`, the Visual C++ build tools and the Windows SDK. Run `cargo build --release --locked --bin namibar` from the repository root. The executable is in `target/release`. Run `./tools/package_namibar.ps1` to include the license and notices.
-
-[Report a problem](https://github.com/phamthanhlong1272/NamiBar/issues) with your Windows version, display scaling and steps to reproduce it. Remove sensitive information from screenshots.
-
-NamiBar is an independent project based on [NotchNeik 2.2.3](https://github.com/toolbykien/NotchNeik). See the [MIT license](LICENSE) and [third-party notices](THIRD-PARTY-NOTICES.txt).
-
-[User guide in Vietnamese](NAMIBAR.md) · [Release notes](https://github.com/phamthanhlong1272/NamiBar/releases/latest)
+[MIT License](LICENSE)
