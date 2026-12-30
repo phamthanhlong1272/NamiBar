@@ -1,11 +1,17 @@
-# Introducing NamiBar
+# NamiBar for Windows
 
-NamiBar is a floating Windows toolbar that brings everyday controls and productivity tools together in one place. Adjust audio and brightness, capture and annotate screenshots, keep notes and tasks close, and access your AI sessions from a compact interface.
+## Launch post
 
-Built in Rust with native Windows graphics, NamiBar supports English and Vietnamese. You can position the bar around your screen and choose which features to use.
+Ever turned down the whole PC just to quiet the music during a call? NamiBar puts separate volume sliders for your apps in a floating panel. It also keeps your clipboard, focus timer and recent screenshots within reach.
 
-Download NamiBar for Windows x64 from the [latest release](https://github.com/phamthanhlong1272/NamiBar/releases/latest). The source code is available under the MIT license, with third-party notices included in the repository.
+Use Ctrl + Alt + F to find an open window, or preview a note before sending it to a Codex or Claude Code session.
 
-NamiBar is an independent project based on NotchNeik. Contributions and feedback are welcome through GitHub Issues and pull requests.
+NamiBar is free and open source under the MIT license. It runs on Windows 10 and 11 x64 and supports English and Vietnamese.
 
-Screenshots in the repository use sample data. Device integrations and performance may vary by hardware and Windows configuration.
+[Watch the 15-second tour](docs/promo/NamiBar-introduction-en.mp4) · [Download for Windows](https://github.com/phamthanhlong1272/NamiBar/releases/latest)
+
+## Images for sharing
+
+[Home](docs/promo/introduction.png) · [Audio controls](docs/promo/quick-controls.png) · [Download card](docs/promo/open-source.png)
+
+The English interface is rendered with example tasks, audio levels and AI projects. No real conversation is shown.
