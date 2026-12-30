@@ -6,7 +6,11 @@ NamiBar brings quick controls, screenshots, notes, search and AI session tools t
 
 [Download NamiBar 0.6.0](https://github.com/phamthanhlong1272/NamiBar/releases/latest) · [Vietnamese guide](NAMIBAR.md) · [What's new in 0.6.0](docs/namibar/CAP-NHAT-2026-12-29.md) · [License](LICENSE)
 
-![NamiBar control panel and quick settings, shown with sample data](docs/namibar/controls-light.png)
+[Watch the 12-second introduction](docs/promo/NamiBar-introduction-en.mp4) (silent, with English captions and sample screenshots).
+
+![NamiBar promotional image with its home panel](docs/promo/introduction.png)
+
+![NamiBar control panel and quick settings, shown with sample data](docs/promo/quick-controls.png)
 
 ### What you can do
 
