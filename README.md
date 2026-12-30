@@ -1,4 +1,53 @@
-# NamiBar 0.6.0 · Windows x64
+# NamiBar
+
+**A floating toolbar for everyday work on Windows.**
+
+NamiBar brings quick controls, screenshots, notes, search and AI session tools together in one compact interface. Built in Rust with native Windows graphics. Available in English and Vietnamese.
+
+[Download NamiBar 0.6.0](https://github.com/phamthanhlong1272/NamiBar/releases/latest) · [Vietnamese guide](NAMIBAR.md) · [What's new in 0.6.0](docs/namibar/CAP-NHAT-2026-12-29.md) · [License](LICENSE)
+
+[Watch the 12-second introduction](docs/promo/NamiBar-introduction-en.mp4) (silent, with English captions and sample screenshots).
+
+![NamiBar promotional image with its home panel](docs/promo/introduction.png)
+
+![NamiBar control panel and quick settings, shown with sample data](docs/promo/quick-controls.png)
+
+### What you can do
+
+- **Control your workspace:** adjust volume, microphone, brightness and individual app audio from the control panel.
+- **Capture and work with images:** take and annotate screenshots, use OCR, browse recent captures and export PNG or JPEG.
+- **Keep work close:** use quick notes, tasks, a Pomodoro timer, clipboard history and a temporary file shelf.
+- **Find and manage things:** search local files after opting in, perform calculations, find open windows and use text tools.
+- **Connect your tools:** view supported Claude Code and Codex sessions and limits, and ask a question from the AI panel using an installed CLI.
+- **Make it yours:** position the bar at a screen edge, adjust its size, choose a theme and optionally show it across monitors.
+
+### Install
+
+1. Download `NamiBar-0.6.0-x64.zip` from the [latest release](https://github.com/phamthanhlong1272/NamiBar/releases/latest).
+2. Extract the archive and open `NamiBar.exe`.
+3. If the bar covers browser tabs, open **Quick Settings** and choose a position on the left or right edge.
+
+Requires Windows 10 or 11 on x64. The release is unsigned, so Windows may display a warning. Some features depend on Windows, connected devices, optional models or third-party services.
+
+### Screenshots
+
+| Home | AI sessions |
+| --- | --- |
+| ![Home panel with sample data](docs/namibar/office.png) | ![AI sessions panel with sample data](docs/namibar/sessions.png) |
+
+The screenshots show sample data. Their labels are in Vietnamese; the application also supports English.
+
+### Privacy and project status
+
+Local file search is off by default. AI questions are sent only when you choose to send them and use the selected installed CLI. Some features can connect to external services when enabled; see the [user guide](NAMIBAR.md) for details. Hardware integrations and performance vary by device.
+
+NamiBar is an independent project based on [NotchNeik](https://github.com/toolbykien/NotchNeik). It is distributed under the [MIT License](LICENSE); see [third-party notices](THIRD-PARTY-NOTICES.txt). Contributions and feedback are welcome through GitHub Issues and pull requests.
+
+To build from source, use Rust stable for `x86_64-pc-windows-msvc` and the Windows SDK, then run `cargo build --release --locked --bin namibar`. See [AGENTS.md](AGENTS.md) for development and test instructions.
+
+---
+
+## Tiếng Việt · NamiBar 0.6.0
 
 [Tải NamiBar cho Windows x64](https://github.com/phamthanhlong1272/NamiBar/releases/latest) · [Hướng dẫn sử dụng](NAMIBAR.md) · [Cập nhật và kiểm thử 0.6.0](docs/namibar/CAP-NHAT-2026-12-29.md)
 
